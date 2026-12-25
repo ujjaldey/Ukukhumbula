@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Runs the Pi's Python under debugpy, listening on 127.0.0.1 only. The Mac-side
-# `scripts/remote.sh debug ...` forwards that port over SSH so a DAP client
-# (VS Code, Neovim, etc.) can attach.
+# `scripts/remote.sh debug ...` forwards that port over SSH so a DAP-compatible
+# debugger can attach.
 # Waits for a debugger to attach before running anything.
 #   ./scripts/rpi/debug.sh -m ukukhumbula --name Pi
 #   ./scripts/rpi/debug.sh some_script.py

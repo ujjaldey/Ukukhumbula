@@ -7,6 +7,7 @@ import logging
 import os
 import time
 from collections.abc import Mapping
+from datetime import datetime, timezone
 from logging.handlers import TimedRotatingFileHandler
 from pathlib import Path
 
@@ -15,8 +16,22 @@ LOG_RETENTION_DAYS = 7
 LOG_BACKUP_COUNT = LOG_RETENTION_DAYS - 1
 DEFAULT_LOG_DIR = "logs"
 DEFAULT_LOG_FILE = "ukukhumbula.log"
-LOG_FORMAT = "%(asctime)s %(levelname)s %(name)s: %(message)s"
 LOG_SUFFIX = "%Y-%m-%d"
+# ISO-8601 UTC timestamp | level | logger | pid | module:function:line - message
+LOG_FORMAT = (
+    "%(asctime)s %(levelname)-8s %(name)s [%(process)d] "
+    "%(module)s:%(funcName)s:%(lineno)d - %(message)s"
+)
+
+
+class IsoUtcFormatter(logging.Formatter):
+    """Formatter with ISO-8601 UTC timestamps in milliseconds (e.g. 2026-12-26T10:00:00.123Z)."""
+
+    def formatTime(self, record: logging.LogRecord, datefmt: str | None = None) -> str:
+        if datefmt:
+            return super().formatTime(record, datefmt)
+        created = datetime.fromtimestamp(record.created, tz=timezone.utc)
+        return created.isoformat(timespec="milliseconds").replace("+00:00", "Z")
 
 
 def log_file_from_env(env: Mapping[str, str] | None = None) -> Path:
@@ -60,6 +75,7 @@ def setup_logging(
 ) -> Path:
     """Configure console + file logging and return the log file path.
 
+    Both handlers share one `IsoUtcFormatter` so console and file lines match.
     The running log rotates at local midnight. Only the last `keep_days` days are
     kept: the handler bounds the number of daily backups, and rotated files older
     than `keep_days` days are deleted on startup (covers gaps when the app was not
@@ -74,7 +90,7 @@ def setup_logging(
         with contextlib.suppress(Exception):
             handler.close()
 
-    formatter = logging.Formatter(LOG_FORMAT)
+    formatter = IsoUtcFormatter(LOG_FORMAT)
 
     console = logging.StreamHandler()
     console.setFormatter(formatter)

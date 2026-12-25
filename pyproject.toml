@@ -40,7 +40,7 @@ dependencies = []
 dev = ["pytest>=8.0", "ruff>=0.6"]
 
 [project.scripts]
-ukukhumbula = "ukukhumbula.app:cli"
+ukukhumbula = "ukukhumbula.cli:cli"
 
 [build-system]
 requires = ["hatchling"]

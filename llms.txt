@@ -9,34 +9,44 @@ Verified on the Raspberry Pi via `make run` (Python 3.13.5, aarch64); connection
 details stay in local git-ignored `deploy.conf` and are never committed.
 
 ## Live docs (keep them updated)
-- `AGENTS.md`: guide/context for OpenCode and contributors, ground rules, progress log.
+- `AGENTS.md`: guide/context for OpenCode and contributors, standards, progress log.
 - `requirements.md`: all confirmed requirements up to date + open questions/TBDs.
 - `README.md`: user-facing quickstart and commands.
 
 ## What it does
 - `python -m ukukhumbula` logs `Hello, World!` plus `host=... machine=... python=... executable=...`
   to the console and the running log file; optional `--name X` logs `Hello, X!`.
-- Running log: `logs/ukukhumbula.log` (override with `--log-file`, `UKK_LOG_FILE`, `UKK_LOG_DIR`),
-  rotates daily at local midnight, keeps only the last 7 days, auto-deletes older rotated logs.
-  `logs/` is git-ignored, excluded from rsync, never committed.
+- Log format (shared console + file, ISO-8601 UTC ms):
+  `2026-12-26T10:00:00.000Z INFO     ukukhumbula [12345] app:run:27 - Hello, World!`
+  (`<ts> <LEVEL> <logger> [<pid>] <module>:<function>:<line> - <message>`).
+- Running log: `logs/ukukhumbula.log` (override `--log-file`, `UKK_LOG_FILE`, `UKK_LOG_DIR`),
+  rotates daily at local midnight, keeps only the last 7 days, auto-deletes older rotated
+  logs. `logs/` is git-ignored, excluded from rsync, never committed.
 - `make run` rsyncs the project to the Pi configured in local git-ignored `deploy.conf`,
   prepares `.venv`, and runs the app with the Pi's Python; output streams to the laptop.
 - `make test` / `make lint` run pytest/ruff locally with uv (no Pi needed).
-- `make debug` runs debugpy on the Pi + SSH tunnel; `make service-install` installs the
-  oneshot unit `deploy/ukukhumbula.service`; `make doctor` checks the whole setup.
+- `make debug` runs debugpy on the Pi (127.0.0.1:5678) + SSH tunnel; `make service-install`
+  installs the oneshot unit `deploy/ukukhumbula.service`; `make doctor` checks the setup.
 
-## Files
-- `src/ukukhumbula/app.py`: greet(), runtime_info(), parse_args(), cli() (logs greeting + runtime info).
-- `src/ukukhumbula/logging_setup.py`: setup_logging(), prune_old_logs(), log_file_from_env();
-  console + TimedRotatingFileHandler(midnight, backupCount=6), LOG_RETENTION_DAYS=7.
-- `tests/test_app.py`, `tests/test_logging_setup.py`: pytest tests (9 total).
-- `scripts/deploy.sh`, `scripts/remote.sh`, `scripts/doctor.sh`, `scripts/rpi/*.sh`.
+## Files / modular layout
+- `src/ukukhumbula/__init__.py`: package metadata.
+- `src/ukukhumbula/__main__.py`: `python -m ukukhumbula` entry shim.
+- `src/ukukhumbula/cli.py`: argparse (--name, --log-file), cli() entry point.
+- `src/ukukhumbula/app.py`: core logic — greet(), runtime_info(), run().
+- `src/ukukhumbula/logging_setup.py`: setup_logging(), prune_old_logs(), log_file_from_env(),
+  IsoUtcFormatter, LOG_FORMAT; TimedRotatingFileHandler(midnight, backupCount=6),
+  LOG_RETENTION_DAYS=7.
+- `tests/conftest.py`: shared autouse fixture closing logging handlers after each test.
+- `tests/test_app.py`, `tests/test_cli.py`, `tests/test_logging_setup.py`: 12 pytest tests.
+- `scripts/deploy.sh` (rsync + Pi bootstrap), `scripts/remote.sh`, `scripts/doctor.sh`,
+  `scripts/rpi/*.sh`.
 - `deploy/ukukhumbula.service`: oneshot systemd template (no hardware yet).
 - `deploy.conf.example` (template) and `deploy.conf` (local, git-ignored).
-- `Makefile`, `pyproject.toml` (uv, deps: none), `.github/workflows/ci.yml`; `uv.lock` is
-  generated locally and git-ignored.
+- `Makefile`, `pyproject.toml` (entry ukukhumbula.cli:cli, deps: none),
+  `.github/workflows/ci.yml`; `uv.lock` generated locally and git-ignored.
 - `AGENTS.md`, `requirements.md`, `README.md`, `llms.txt`.
-- `logs/`: runtime running log at runtime only; git-ignored (never committed).
+- `logs/`: runtime running log only; git-ignored (never committed).
+- No VS Code files/templates; IDE is PyCharm (`.idea/` local, git-ignored).
 
 ## Commands
 - `make install`, `make doctor`, `make test`, `make lint`, `make format`.
@@ -44,6 +54,13 @@ details stay in local git-ignored `deploy.conf` and are never committed.
 - `make script ARGS="path.py"`, `make python ARGS="--version"`.
 - `make debug`, `make debug-script ARGS="path.py"`, `make service-install`, `make logs`,
   `make status`, `make restart`, `make stop`.
+
+## Standards (mandatory, see AGENTS.md / requirements.md R-CODE-1..5)
+- Python best practices + PEP 8 via ruff (line length 100, rules E,F,I,UP,B,SIM), type
+  hints, docstrings, Python 3.9+ compatible, stdlib first.
+- DRY (shared helpers/fixtures), modular single-responsibility modules; tests mirror modules.
+- 24x7 efficiency on Pi: low CPU/memory, no busy loops, bounded state, close all
+  resources/handlers/images, no leaks, lazy imports and lazy %s logging.
 
 ## Defaults / current Pi
 - Pi connection comes from local git-ignored `deploy.conf` (template `deploy.conf.example`);
@@ -56,8 +73,8 @@ details stay in local git-ignored `deploy.conf` and are never committed.
 - Commit all significant development locally; push to origin only after finishing a
   feature/milestone or when the user asks explicitly. First push: `git push -u origin develop`.
 - Never commit unwanted/sensitive/generated files or info (deploy.conf, .env*, keys, tokens,
-  caches, logs, bytecode, .venv, .vscode, .idea, real IPs/hostnames/paths); review staged files
-  before every commit.
+  caches, logs, bytecode, .venv, .idea, uv.lock, real IPs/hostnames/paths); review staged
+  files before every commit.
 
 ## Not yet implemented
 - Anything e-ink or image related. Phase 1 scope is TBD in `requirements.md`; confirm with

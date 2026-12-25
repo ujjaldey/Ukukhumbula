@@ -52,6 +52,12 @@ Other:
 EOF
 }
 
+# Print the debugpy connection hint (shared by debug and debug-script).
+announce_debug() {
+  echo "==> debugpy is starting on the Pi and waiting for a debugger on localhost:$DEBUG_PORT"
+  echo "    Attach your DAP-compatible debugger to 127.0.0.1:$DEBUG_PORT (see README: Debugging)."
+}
+
 # Turn "$@" into a safely-quoted argument string (with a leading space when non-empty).
 quote_args() {
   local quoted=""
@@ -101,8 +107,7 @@ case "$cmd" in
       "cd '$RPI_DIR' && exec ./scripts/rpi/python.sh '$rel'$(quote_args "$@")"
     ;;
   debug)
-    echo "==> debugpy is starting on the Pi and waiting for a debugger on localhost:$DEBUG_PORT"
-    echo "    VS Code: run the 'Attach to Pi' launch config. Other clients: attach to 127.0.0.1:$DEBUG_PORT."
+    announce_debug
     # The tunnel makes the Pi's localhost-only debug port reachable from the Mac.
     # No ControlMaster here: this connection owns the forwarded port and closes it
     # when the debug session ends.
@@ -117,8 +122,7 @@ case "$cmd" in
     fi
     rel="$(project_relpath "$1")"
     shift
-    echo "==> debugpy is starting on the Pi and waiting for a debugger on localhost:$DEBUG_PORT"
-    echo "    VS Code: run the 'Attach to Pi' launch config. Other clients: attach to 127.0.0.1:$DEBUG_PORT."
+    announce_debug
     ssh -t -L "127.0.0.1:$DEBUG_PORT:127.0.0.1:$DEBUG_PORT" \
       -p "$RPI_PORT" -o ControlPath=none -o ExitOnForwardFailure=yes "$TARGET" \
       "cd '$RPI_DIR' && DEBUG_PORT='$DEBUG_PORT' exec ./scripts/rpi/debug.sh '$rel'$(quote_args "$@")"
