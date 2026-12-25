@@ -1,18 +1,16 @@
 [project]
-name = "pi_app"
+name = "ukukhumbula"
 version = "0.1.0"
-description = "Raspberry Pi IoT boilerplate: write and test Python on your Mac, run on the Pi's interpreter over SSH"
+description = "UKUKHUMBULA Raspberry Pi boilerplate: write Python on your Mac, run it on the Pi over SSH"
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
 keywords = [
     "raspberry-pi",
+    "raspberry-pi-zero",
     "raspberry-pi-4",
     "raspberry-pi-5",
-    "raspberry-pi-zero",
-    "iot",
-    "gpio",
-    "gpiozero",
+    "ukukhumbula",
     "remote-development",
     "remote-interpreter",
     "ssh",
@@ -23,7 +21,7 @@ keywords = [
     "template",
 ]
 classifiers = [
-    "Development Status :: 4 - Beta",
+    "Development Status :: 3 - Alpha",
     "Intended Audience :: Developers",
     "Operating System :: OS Independent",
     "Programming Language :: Python :: 3",
@@ -34,27 +32,22 @@ classifiers = [
     "Programming Language :: Python :: 3.13",
     "Programming Language :: Python :: 3.14",
     "Topic :: Software Development :: Embedded Systems",
-    "Topic :: Home Automation",
 ]
 requires-python = ">=3.9"
 dependencies = []
 
 [project.optional-dependencies]
-# Installed on the Pi only (see scripts/rpi/bootstrap.sh)
-rpi = ["gpiozero>=2.0"]
-# Optional: real DHT22 readings. Without it the Pi logs a simulated temperature.
-dht = ["adafruit-circuitpython-dht>=4.0"]
 dev = ["pytest>=8.0", "ruff>=0.6"]
 
 [project.scripts]
-pi_app = "pi_app.app:cli"
+ukukhumbula = "ukukhumbula.app:cli"
 
 [build-system]
 requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
-packages = ["src/pi_app"]
+packages = ["src/ukukhumbula"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

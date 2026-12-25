@@ -1,0 +1,15 @@
+[Unit]
+Description=ukukhumbula hello-world boilerplate
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+# The hello-world app prints its greeting and exits, so this unit is a oneshot.
+# Switch to Type=simple once the app becomes a long-running service (e-ink loop).
+Type=oneshot
+User=__USER__
+WorkingDirectory=__DIR__
+ExecStart=__DIR__/scripts/rpi/run.sh
+
+[Install]
+WantedBy=multi-user.target

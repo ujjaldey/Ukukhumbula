@@ -1,66 +1,65 @@
-# Raspberry Pi IoT Boilerplate (pi_app)
+# ukukhumbula
 
-> Python IoT starter template: develop and test on a Mac/Linux laptop, deploy over SSH
-> with rsync, and run or debug on a headless Raspberry Pi using the Pi's own Python
-> interpreter (remote interpreter workflow without PyCharm).
+> UKUKHUMBULA: personal Python-based Raspberry Pi IoT project (planned: show images on an
+> e-ink display). Current phase: minimal hello-world boilerplate that develops on a Mac
+> and runs on the Pi over SSH. E-ink development has NOT started yet.
 
-License: MIT. Language: Python (3.9+, works through 3.14) + bash glue. Hardware library: gpiozero.
-Works with any Raspberry Pi model that has a 40-pin GPIO header (Zero, Zero 2 W, 3, 4, 5, Compute Module).
+License: MIT. Language: Python (3.9+, works through 3.14) + bash glue. No runtime deps yet.
+Verified on the Raspberry Pi via `make run` (Python 3.13.5, aarch64); connection
+details stay in local git-ignored `deploy.conf` and are never committed.
+
+## Live docs (keep them updated)
+- `AGENTS.md`: guide/context for OpenCode and contributors, ground rules, progress log.
+- `requirements.md`: all confirmed requirements up to date + open questions/TBDs.
+- `README.md`: user-facing quickstart and commands.
 
 ## What it does
-- `make run` syncs the project to the Pi and runs `python -m pi_app` there; logs stream to the laptop.
-- Default demo: blinks an LED on BCM GPIO27 every 500 ms, logs one JSON line per toggle
-  (`host`, `pin`, `led`, `temperature_c`, `threshold_c`). `--no-blink` switches to
-  temperature-threshold mode; `--simulate` runs without GPIO.
-- `make debug` starts debugpy on the Pi (127.0.0.1:5678), tunnels it over SSH, and waits
-  for a DAP client. `make deploy` generates a git-ignored .vscode/ folder (launch.json
-  with pathMappings, plus tasks.json/extensions.json copied from tracked editors/vscode/).
-- `make service-install` installs/starts a systemd unit (`pi_app.service`).
-- `make test` runs pytest on the laptop with simulated hardware (no Pi needed).
-- `make doctor` checks tools, deploy.conf, SSH, Pi Python, gpiozero, debugpy, sudo, service.
+- `python -m ukukhumbula` logs `Hello, World!` plus `host=... machine=... python=... executable=...`
+  to the console and the running log file; optional `--name X` logs `Hello, X!`.
+- Running log: `logs/ukukhumbula.log` (override with `--log-file`, `UKK_LOG_FILE`, `UKK_LOG_DIR`),
+  rotates daily at local midnight, keeps only the last 7 days, auto-deletes older rotated logs.
+  `logs/` is git-ignored, excluded from rsync, never committed.
+- `make run` rsyncs the project to the Pi configured in local git-ignored `deploy.conf`,
+  prepares `.venv`, and runs the app with the Pi's Python; output streams to the laptop.
+- `make test` / `make lint` run pytest/ruff locally with uv (no Pi needed).
+- `make debug` runs debugpy on the Pi + SSH tunnel; `make service-install` installs the
+  oneshot unit `deploy/ukukhumbula.service`; `make doctor` checks the whole setup.
 
 ## Files
-- `src/pi_app/app.py`: Config (env IOT_* + CLI flags), CLI, read_once(), run loop, JSON logs.
-- `src/pi_app/hardware.py`: `Hardware` protocol, `SimulatedHardware`, `GpioHardware` (lazy gpiozero import).
-- `tests/test_app.py`: pytest tests using stub/simulated hardware.
-- `examples/gpio_check.py`: prints Pi/Python/GPIO info and pulses GPIO27 once.
-- `scripts/deploy.sh`: rsync laptop -> Pi, runs bootstrap, refreshes local .vscode/ from editors/vscode/ + deploy.conf.
-- `scripts/remote.sh`: laptop-side runner (run, simulate, script, python, debug, debug-script, logs, status, restart, stop, service-install, ssh).
-- `scripts/doctor.sh`: health check.
-- `scripts/rpi/`: Pi-side helpers (python.sh resolves Pi interpreter, run.sh, debug.sh, bootstrap.sh, install-service.sh).
-- `deploy/pi_app.service`: systemd unit template.
-- `editors/vscode/`: optional VS Code templates (tasks.json, extensions.json); .vscode/ is generated locally and git-ignored.
-- `pi_app` is only a placeholder package name; rename it freely (see README "Rename the project").
-- `deploy.conf.example`: copy to `deploy.conf` (git-ignored) and set RPI_HOST, RPI_USER, RPI_PORT, RPI_DIR.
-- `Makefile`, `pyproject.toml` (uv), `.github/workflows/ci.yml`.
+- `src/ukukhumbula/app.py`: greet(), runtime_info(), parse_args(), cli() (logs greeting + runtime info).
+- `src/ukukhumbula/logging_setup.py`: setup_logging(), prune_old_logs(), log_file_from_env();
+  console + TimedRotatingFileHandler(midnight, backupCount=6), LOG_RETENTION_DAYS=7.
+- `tests/test_app.py`, `tests/test_logging_setup.py`: pytest tests (9 total).
+- `scripts/deploy.sh`, `scripts/remote.sh`, `scripts/doctor.sh`, `scripts/rpi/*.sh`.
+- `deploy/ukukhumbula.service`: oneshot systemd template (no hardware yet).
+- `deploy.conf.example` (template) and `deploy.conf` (local, git-ignored).
+- `Makefile`, `pyproject.toml` (uv, deps: none), `.github/workflows/ci.yml`; `uv.lock` is
+  generated locally and git-ignored.
+- `AGENTS.md`, `requirements.md`, `README.md`, `llms.txt`.
+- `logs/`: runtime running log at runtime only; git-ignored (never committed).
 
 ## Commands
-- `cp deploy.conf.example deploy.conf` then edit host/user.
-- `make install` (uv sync --extra dev), `make doctor`, `make test`, `make lint`.
-- `make run` [ARGS="--interval 1 --led-pin 27 --no-blink --once --simulate"].
-- `make debug`, `make debug-script ARGS="examples/gpio_check.py"`, `make deploy`,
-  `make run-remote`, `make script ARGS="examples/gpio_check.py"`, `make python ARGS="--version"`,
-  `make service-install`, `make logs`, `make status`, `make restart`, `make stop`.
+- `make install`, `make doctor`, `make test`, `make lint`, `make format`.
+- `make run [ARGS="--name Pi"]`, `make run-local`, `make run-remote`, `make deploy`.
+- `make script ARGS="path.py"`, `make python ARGS="--version"`.
+- `make debug`, `make debug-script ARGS="path.py"`, `make service-install`, `make logs`,
+  `make status`, `make restart`, `make stop`.
 
-## Defaults
-- LED: BCM GPIO27 (physical pin 13) via resistor to LED to GND.
-- Interval: 0.5 s. Blink mode on by default; threshold 25.0 C for --no-blink.
-- Env vars: IOT_LED_PIN, IOT_INTERVAL, IOT_BLINK, IOT_THRESHOLD_C, IOT_SIMULATE, IOT_DHT_PIN.
+## Defaults / current Pi
+- Pi connection comes from local git-ignored `deploy.conf` (template `deploy.conf.example`);
+  never commit it or copy real IP/hostname/username/remote-path values into tracked files.
+- Current Pi: Python 3.13.5, aarch64; passwordless SSH key login and rsync confirmed.
 
-## Pi requirements
-- Any Raspberry Pi with a 40-pin GPIO header running Raspberry Pi OS, passwordless SSH key login,
-  rsync, python3 (3.9+; whatever the OS ships), gpiozero (system package or apt).
-- python3-venv NOT required: bootstrap creates .venv with `--without-pip --system-site-packages`
-  and falls back to system python3. Optional: debugpy (`python -m pip install --user debugpy`).
-- Sync happens only inside `make run`, `make blink`, `make debug`, `make debug-script`,
-  `make service-install`, `make deploy`; `make run-remote`, `make script`, `make python` do not sync.
+## Git
+- origin = git@github.com:ujjaldey/Ukukhumbula.git (project repo, branch develop);
+  template = Raspberry-PI-Remote-Development (reference only).
+- Commit all significant development locally; push to origin only after finishing a
+  feature/milestone or when the user asks explicitly. First push: `git push -u origin develop`.
+- Never commit unwanted/sensitive/generated files or info (deploy.conf, .env*, keys, tokens,
+  caches, logs, bytecode, .venv, .vscode, .idea, real IPs/hostnames/paths); review staged files
+  before every commit.
 
-## Tested with
-Verified on a Raspberry Pi Zero 2 W (Raspbian 11 bullseye, Python 3.9.2, gpiozero 1.6.2,
-debugpy 1.8.21) and macOS laptop (Python 3.14 via uv); tests pass on Python 3.9, 3.12 and 3.14
-(CI matrix). Nothing is model-specific, so other Pi models (3, 4, 5, Zero, CM) work the same way.
-Verified: rsync deploy, remote run, GPIO27 toggling every 500 ms (raspi-gpio level=1/0),
-debugpy breakpoint over SSH tunnel, systemd service start.
-
-## More
-See README.md for full docs, troubleshooting and FAQ. License: MIT (LICENSE).
+## Not yet implemented
+- Anything e-ink or image related. Phase 1 scope is TBD in `requirements.md`; confirm with
+  the user before implementing. A paused earlier draft is in `git stash` (stash@{0}) only
+  for reference and is not approved scope.

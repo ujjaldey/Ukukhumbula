@@ -2,7 +2,7 @@ UV ?= uv
 SHELL := /bin/bash
 
 .DEFAULT_GOAL := help
-.PHONY: help install doctor test lint format run blink run-local run-remote simulate script python debug debug-script deploy logs status restart stop service-install
+.PHONY: help install doctor test lint format run run-local run-remote script python debug debug-script deploy logs status restart stop service-install
 
 help: ## List available targets
 	@awk 'BEGIN {FS = ":.*## "} /^[a-zA-Z_-]+:.*## / {printf "  \033[36m%-16s\033[0m %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -10,10 +10,10 @@ help: ## List available targets
 install: ## Create/refresh the local dev environment (macOS/Linux)
 	$(UV) sync --extra dev
 
-doctor: ## Check local tools, deploy.conf, SSH access and the Pi's Python/GPIO setup
+doctor: ## Check local tools, deploy.conf, SSH access and the Pi's Python setup
 	./scripts/doctor.sh
 
-test: ## Run the test suite locally (no hardware needed)
+test: ## Run the test suite locally (no Pi needed)
 	$(UV) run pytest -q
 
 lint: ## Check formatting and lint rules
@@ -22,27 +22,20 @@ lint: ## Check formatting and lint rules
 format: ## Auto-format the code
 	$(UV) run ruff format . && $(UV) run ruff check --fix .
 
-run: ## Sync to the Pi and run there: blinks LED on GPIO27 every 500 ms, logs to this console
+run: ## Sync to the Pi and run there: prints "Hello, World!" from the Pi
 	./scripts/deploy.sh
 	./scripts/remote.sh run $(ARGS)
 
-blink: ## Same as `run` in blink mode (ARGS="--interval 1 --led-pin 17")
-	./scripts/deploy.sh
-	./scripts/remote.sh run --blink $(ARGS)
-
-run-local: ## Run on the Mac with the Mac's Python (simulated LED, no GPIO)
-	$(UV) run pi_app --simulate
+run-local: ## Run on the Mac with the Mac's Python
+	$(UV) run ukukhumbula $(ARGS)
 
 run-remote: ## Run the already-deployed code on the Pi (no sync)
 	./scripts/remote.sh run $(ARGS)
 
-simulate: ## Run the app on the Pi in simulation mode (no GPIO access needed)
-	./scripts/remote.sh simulate
-
 python: ## Run the Pi's Python directly, e.g. make python ARGS="--version"
 	./scripts/remote.sh python $(ARGS)
 
-script: ## Run a project .py file on the Pi, e.g. make script ARGS="examples/blink.py"
+script: ## Run a project .py file on the Pi, e.g. make script ARGS="path/to/script.py"
 	./scripts/remote.sh script $(ARGS)
 
 debug: ## Sync, start the app under debugpy on the Pi, wait for "Attach to Pi"
@@ -59,7 +52,7 @@ deploy: ## Sync code to the Pi over SSH and prepare its virtualenv
 logs: ## Follow the systemd service logs on the Pi
 	./scripts/remote.sh logs
 
-status: ## Show systemd service status on the Pi
+status: ## Show the systemd service status on the Pi
 	./scripts/remote.sh status
 
 restart: ## Restart the systemd service on the Pi

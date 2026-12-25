@@ -49,7 +49,7 @@ set +a
 RPI_HOST="${RPI_HOST:-}"
 RPI_USER="${RPI_USER:-}"
 RPI_PORT="${RPI_PORT:-22}"
-RPI_DIR="${RPI_DIR:-pi_app}"
+RPI_DIR="${RPI_DIR:-ukukhumbula}"
 if [[ -n "$RPI_HOST" ]]; then ok "RPI_HOST=$RPI_HOST"; else fail "RPI_HOST is empty"; fi
 if [[ -n "$RPI_USER" ]]; then ok "RPI_USER=$RPI_USER"; else fail "RPI_USER is empty"; fi
 if [[ "$RPI_DIR" == "~"* ]]; then
@@ -92,23 +92,17 @@ else
 fi
 
 if remote "test -d '$RPI_DIR'"; then
-  ok "project directory exists on the Pi: ~/$RPI_DIR"
+  ok "project directory exists on the Pi: $RPI_DIR"
 else
   warn "project not deployed yet (~/$RPI_DIR missing) - run: make deploy"
 fi
 
 PY="$RPI_DIR/.venv/bin/python"
 if remote "test -x '$PY'"; then
-  ok "project virtualenv found: ~/$PY ($(remote "'$PY' -c 'import sys; print(sys.version.split()[0])'"))"
+  ok "project virtualenv found: $PY ($(remote "'$PY' -c 'import sys; print(sys.version.split()[0])'"))"
 else
   PY="python3"
   warn "virtualenv not found - run 'make deploy' to create it (falling back to system python3 for checks)"
-fi
-
-if remote "'$PY' -c 'import gpiozero'"; then
-  ok "gpiozero importable: $(remote "'$PY' -c 'import gpiozero; print(gpiozero.__file__)'")"
-else
-  fail "gpiozero not importable - on the Pi run: sudo apt install -y python3-gpiozero"
 fi
 
 if remote "'$PY' -c 'import debugpy'"; then
@@ -124,10 +118,10 @@ else
 fi
 
 if remote 'command -v systemctl >/dev/null'; then
-  if remote 'systemctl list-unit-files pi_app.service >/dev/null 2>&1 && systemctl is-active --quiet pi_app'; then
-    ok "systemd service 'pi_app' is active"
+  if remote 'systemctl list-unit-files ukukhumbula.service >/dev/null 2>&1 && systemctl is-active --quiet ukukhumbula'; then
+    ok "systemd service 'ukukhumbula' is active"
   else
-    warn "systemd service 'pi_app' is not installed/running - use: make service-install"
+    warn "systemd service 'ukukhumbula' is not installed/running - use: make service-install"
   fi
 else
   warn "systemctl not found on the Pi - service targets are unavailable"

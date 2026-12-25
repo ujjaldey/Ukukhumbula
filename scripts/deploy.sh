@@ -17,7 +17,7 @@ fi
 : "${RPI_HOST:?Set RPI_HOST in deploy.conf (copy deploy.conf.example and edit it)}"
 : "${RPI_USER:?Set RPI_USER in deploy.conf (copy deploy.conf.example and edit it)}"
 RPI_PORT="${RPI_PORT:-22}"
-RPI_DIR="${RPI_DIR:-pi_app}"
+RPI_DIR="${RPI_DIR:-ukukhumbula}"
 
 SSH_OPTS=(
   -p "$RPI_PORT"
@@ -56,6 +56,7 @@ rsync -az --delete \
   --exclude 'deploy.conf' \
   --exclude '.env' \
   --exclude '.env.*' \
+  --exclude 'logs/' \
   "$ROOT/" "$TARGET:$RPI_DIR/"
 
 echo "==> Preparing the virtualenv on the Pi"
@@ -75,7 +76,7 @@ cat > "$ROOT/.vscode/launch.json" <<EOF
   "version": "0.2.0",
   "configurations": [
     {
-      "name": "Attach to Pi (pi_app)",
+      "name": "Attach to Pi (ukukhumbula)",
       "type": "debugpy",
       "request": "attach",
       "connect": { "host": "127.0.0.1", "port": ${DEBUG_PORT:-5678} },

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Runs ON the Raspberry Pi (invoked by scripts/deploy.sh). Idempotent.
-# Creates .venv reusing system packages (gpiozero etc.). Falls back to system
-# python3 if a virtualenv cannot be created at all.
+# Creates .venv reusing system packages. Falls back to system python3 if a
+# virtualenv cannot be created at all.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -22,11 +22,4 @@ fi
 PYTHON="$VENV/bin/python"
 [[ -x "$PYTHON" ]] || PYTHON="$(command -v python3)"
 
-if ! "$PYTHON" -c 'import gpiozero' >/dev/null 2>&1; then
-  echo "--> gpiozero not found; installing it"
-  "$PYTHON" -m pip install --quiet gpiozero
-fi
-
-echo "--> Interpreter: $PYTHON ($("$PYTHON" --version 2>&1)), gpiozero $(
-  "$PYTHON" -c 'import importlib.metadata as m; print(m.version("gpiozero"))' 2>/dev/null || echo present
-)"
+echo "--> Interpreter: $PYTHON ($("$PYTHON" --version 2>&1))"

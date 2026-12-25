@@ -17,7 +17,7 @@ fi
 : "${RPI_HOST:?Set RPI_HOST in deploy.conf (copy deploy.conf.example and edit it)}"
 : "${RPI_USER:?Set RPI_USER in deploy.conf (copy deploy.conf.example and edit it)}"
 RPI_PORT="${RPI_PORT:-22}"
-RPI_DIR="${RPI_DIR:-pi_app}"
+RPI_DIR="${RPI_DIR:-ukukhumbula}"
 DEBUG_PORT="${DEBUG_PORT:-5678}"
 
 SSH_OPTS=(
@@ -34,7 +34,6 @@ Usage: scripts/remote.sh <command> [args...]
 
 Run / debug (uses the Pi's Python interpreter through scripts/rpi/python.sh):
   run [args...]             Run the app on the Pi in the foreground (args go to the app)
-  simulate                  Run the app on the Pi in simulation mode (no GPIO access)
   script <path> [args...]   Run any .py file from this project on the Pi
   python [args...]          Run the Pi's Python directly (--version, -c '...', -m pip, ...)
   debug [args...]           Start the app under debugpy on the Pi and wait for an attach
@@ -87,10 +86,6 @@ case "$cmd" in
     ssh -t "${SSH_OPTS[@]}" "$TARGET" \
       "cd '$RPI_DIR' && exec ./scripts/rpi/run.sh$(quote_args "$@")"
     ;;
-  simulate)
-    ssh -t "${SSH_OPTS[@]}" "$TARGET" \
-      "cd '$RPI_DIR' && exec ./scripts/rpi/run.sh --simulate"
-    ;;
   python)
     ssh -t "${SSH_OPTS[@]}" "$TARGET" \
       "cd '$RPI_DIR' && exec ./scripts/rpi/python.sh$(quote_args "$@")"
@@ -113,7 +108,7 @@ case "$cmd" in
     # when the debug session ends.
     ssh -t -L "127.0.0.1:$DEBUG_PORT:127.0.0.1:$DEBUG_PORT" \
       -p "$RPI_PORT" -o ControlPath=none -o ExitOnForwardFailure=yes "$TARGET" \
-      "cd '$RPI_DIR' && DEBUG_PORT='$DEBUG_PORT' exec ./scripts/rpi/debug.sh -m pi_app$(quote_args "$@")"
+      "cd '$RPI_DIR' && DEBUG_PORT='$DEBUG_PORT' exec ./scripts/rpi/debug.sh -m ukukhumbula$(quote_args "$@")"
     ;;
   debug-script)
     if [[ $# -eq 0 ]]; then
@@ -129,16 +124,16 @@ case "$cmd" in
       "cd '$RPI_DIR' && DEBUG_PORT='$DEBUG_PORT' exec ./scripts/rpi/debug.sh '$rel'$(quote_args "$@")"
     ;;
   logs)
-    ssh "${SSH_OPTS[@]}" "$TARGET" "journalctl -u pi_app -f -n 50"
+    ssh "${SSH_OPTS[@]}" "$TARGET" "journalctl -u ukukhumbula -f -n 50"
     ;;
   status)
-    ssh "${SSH_OPTS[@]}" "$TARGET" "systemctl status pi_app --no-pager"
+    ssh "${SSH_OPTS[@]}" "$TARGET" "systemctl status ukukhumbula --no-pager"
     ;;
   restart)
-    ssh "${SSH_OPTS[@]}" "$TARGET" "sudo systemctl restart pi_app"
+    ssh "${SSH_OPTS[@]}" "$TARGET" "sudo systemctl restart ukukhumbula"
     ;;
   stop)
-    ssh "${SSH_OPTS[@]}" "$TARGET" "sudo systemctl stop pi_app"
+    ssh "${SSH_OPTS[@]}" "$TARGET" "sudo systemctl stop ukukhumbula"
     ;;
   service-install)
     ssh "${SSH_OPTS[@]}" "$TARGET" "cd '$RPI_DIR' && ./scripts/rpi/install-service.sh"
