@@ -49,7 +49,7 @@ details stay in local git-ignored `deploy.conf` and are never committed.
 - No VS Code files/templates; IDE is PyCharm (`.idea/` local, git-ignored).
 
 ## Commands
-- `make install`, `make doctor`, `make test`, `make lint`, `make format`.
+- `make install`, `make install-deps`, `make doctor`, `make test`, `make lint`, `make format`.
 - `make run [ARGS="--name Pi"]`, `make run-local`, `make run-remote`, `make deploy`.
 - `make script ARGS="path.py"`, `make python ARGS="--version"`.
 - `make debug`, `make debug-script ARGS="path.py"`, `make service-install`, `make logs`,
@@ -67,16 +67,38 @@ details stay in local git-ignored `deploy.conf` and are never committed.
   never commit it or copy real IP/hostname/username/remote-path values into tracked files.
 - Current Pi: Python 3.13.5, aarch64; passwordless SSH key login and rsync confirmed.
 
+## Display (confirmed hardware) & Pi dependencies
+- Waveshare 5.65inch e-Paper Module (F): 600x448, 7 colours (black, white, green, blue,
+  red, yellow, orange), SPI0 CE0 (DIN pin 19, CLK 23, CS 24, DC GPIO25 pin 22, RST GPIO17
+  pin 11, BUSY GPIO24 pin 18), refresh <35 s, driver `waveshare_epd.epd5in65f` (`EPD`:
+  init/Clear/getbuffer/display/sleep). Panel care: sleep after refresh, clear on wake,
+  interval >=180 s and refresh at least once every 24 h.
+- `make install-deps` -> `scripts/rpi/install-deps.sh` (python3 on Pi): apt packages
+  python3-pil, python3-numpy, python3-spidev, python3-gpiozero (+pip/git), SPI + group
+  checks, Waveshare library pinned at commit d28b3c4cfc78eef1c6cd6e6e3013654e449d2864
+  installed into project `.deps/` via pip --target --no-deps --no-cache-dir (no sudo,
+  no system Python pollution), import + 600x448 verification; idempotent.
+- `scripts/rpi/env.sh` resolves $PYTHON and adds `src/` + `.deps/` to PYTHONPATH;
+  `.deps/` is git-ignored and rsync-excluded.
+- Current Pi: Raspberry Pi 4 Model B Rev 1.4, Debian 13 trixie, Python 3.13.5, SPI
+  enabled, user in spi/gpio groups, Pillow 11.1.0, numpy 2.2.4, spidev 3.6,
+  gpiozero 2.0.1. App behaviour (image source, refresh timing, selection, processing,
+  service) is still TBD in requirements.md.
+
 ## Git
 - origin = git@github.com:ujjaldey/Ukukhumbula.git (project repo, branch develop);
   template = Raspberry-PI-Remote-Development (reference only).
 - Commit all significant development locally; push to origin only after finishing a
   feature/milestone or when the user asks explicitly. First push: `git push -u origin develop`.
 - Never commit unwanted/sensitive/generated files or info (deploy.conf, .env*, keys, tokens,
-  caches, logs, bytecode, .venv, .idea, uv.lock, real IPs/hostnames/paths); review staged
+  caches, logs, bytecode, .venv, .deps, .idea, uv.lock, real IPs/hostnames/paths); review staged
   files before every commit.
+- ALWAYS update README.md setup/install/usage instructions when commands, dependencies,
+  display hardware or configuration change (and keep AGENTS.md, requirements.md, llms.txt
+  in sync).
 
 ## Not yet implemented
-- Anything e-ink or image related. Phase 1 scope is TBD in `requirements.md`; confirm with
-  the user before implementing. A paused earlier draft is in `git stash` (stash@{0}) only
-  for reference and is not approved scope.
+- E-ink app behaviour (display rendering loop, image source/processing, refresh schedule).
+  Hardware + dependencies are installed and verified on the Pi; Phase 1 scope details are
+  TBD in `requirements.md`; confirm with the user before implementing. A paused earlier
+  draft is in `git stash` (stash@{0}) only for reference and is not approved scope.

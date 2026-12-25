@@ -8,8 +8,8 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-PYTHON="$ROOT/.venv/bin/python"
-[[ -x "$PYTHON" ]] || PYTHON="$(command -v python3)"
+# shellcheck source=scripts/rpi/env.sh
+source "$ROOT/scripts/rpi/env.sh"
 PORT="${DEBUG_PORT:-5678}"
 
 if ! "$PYTHON" -c 'import debugpy' >/dev/null 2>&1; then
@@ -18,5 +18,4 @@ if ! "$PYTHON" -c 'import debugpy' >/dev/null 2>&1; then
   exit 1
 fi
 
-export PYTHONPATH="$ROOT/src${PYTHONPATH:+:$PYTHONPATH}"
 exec "$PYTHON" -m debugpy --listen "127.0.0.1:$PORT" --wait-for-client "$@"

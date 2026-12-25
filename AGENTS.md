@@ -11,9 +11,16 @@ _Last updated: 2026-12-26_
 
 - **Name:** UKUKHUMBULA — a personal, Python-based Raspberry Pi IoT project.
 - **End goal:** display images on an e-ink display attached to the Raspberry Pi.
-- **Current phase:** Phase 0 — minimal hello-world boilerplate, verified on the Pi
-  over SSH. **Do not start e-ink/image development until the user confirms Phase 1
-  scope and requirements.**
+- **Display (confirmed):** Waveshare **5.65inch e-Paper Module (F)** — 600×448 px,
+  7 colours (black, white, green, blue, red, yellow, orange), SPI (SPI0 CE0; DC=GPIO25,
+  RST=GPIO17, BUSY=GPIO24; DIN/MOSI pin 19, CLK pin 23, CS pin 24), driver
+  `waveshare_epd.epd5in65f` (`EPD`, methods `init/Clear/getbuffer/display/sleep`).
+- **Current phase:** Phase 1 started — display hardware and dependencies are confirmed
+  and installed on the Pi (Pi 4 Model B Rev 1.4, Debian 13 trixie, Python 3.13.5, SPI
+  enabled, user in `spi`/`gpio` groups). **The app itself is still the hello-world
+  boilerplate**; app behaviour (image source, refresh timing, selection, processing,
+  service) still has open questions in `requirements.md` — confirm with the user
+  before implementing those.
 - **Rule of thumb:** build only what `requirements.md` lists as confirmed. If the
   user asks for something new, capture it in `requirements.md` first (mark confirmed
   vs. open question), then implement.
@@ -44,6 +51,17 @@ _Last updated: 2026-12-26_
   Python 3.13.5, aarch64, `rsync` present.
 - Local tooling: `uv` (manages `.venv` and Python), `pytest`, `ruff`, `make`.
 - Local tests/lint never need the Pi: `make test`, `make lint`, `make format`.
+- **Pi dependencies:** `make install-deps` syncs and runs
+  `scripts/rpi/install-deps.sh` on the Pi. It ensures apt packages `python3-pil`,
+  `python3-numpy`, `python3-spidev`, `python3-gpiozero` (plus `python3-pip`, `git`),
+  checks SPI (`/dev/spidev0.0`) and installs the Waveshare e-Paper library pinned to
+  commit `d28b3c4cfc78eef1c6cd6e6e3013654e449d2864` into the project-local `.deps/`
+  folder with `pip --target --no-deps --no-cache-dir` (no sudo / no system Python
+  pollution). `.deps/` is git-ignored and excluded from rsync.
+- **Pi Python path:** `scripts/rpi/env.sh` (sourced by `python.sh`, `debug.sh`,
+  `run.sh` via `python.sh`) resolves the project `.venv` Python and exports
+  `PYTHONPATH=$ROOT/src:$ROOT/.deps`. Use `scripts/rpi/python.sh` (or `make python`)
+  rather than calling `python3` directly when testing dependencies.
 
 ## Commands cheat sheet
 
@@ -51,7 +69,8 @@ _Last updated: 2026-12-26_
 | --- | --- |
 | `make help` | List targets |
 | `make install` | `uv sync --extra dev` (local dev env) |
-| `make doctor` | Health check: tools, deploy.conf, SSH, Pi Python, debugpy, sudo, service |
+| `make install-deps` | Sync to Pi + install e-Paper system packages and Waveshare driver in `.deps/` |
+| `make doctor` | Health check: tools, deploy.conf, SSH, Pi Python, e-Paper deps/driver, SPI, debugpy, sudo, service |
 | `make test` | Run pytest locally (no Pi) |
 | `make lint` / `make format` | ruff check + format check / auto-format |
 | `make run [ARGS=...]` | Sync to Pi + run `python -m ukukhumbula` there (logs Hello, World!) |
@@ -77,8 +96,10 @@ Sync only happens in `make run`, `make debug`, `make debug-script`, `make deploy
    (e-ink) needs the user's go-ahead and answers to the open questions.
 3. **Keep the living docs current:** after every meaningful change, update
    `requirements.md` (requirements, decisions, status, open questions) and this file
-   (state, code map, progress log). Keep `README.md` and `llms.txt` consistent with
-   real behaviour and commands.
+   (state, code map, progress log). **Always update the instructions in `README.md`**
+   whenever setup, dependencies, install steps, commands, display hardware or
+   configuration change — README must always reflect how to install and run the
+   project. Keep `llms.txt` consistent too.
 4. **Be factual:** mark unverified things as TBD; record real outputs/checks. Don't
    claim a remote run unless you actually ran it.
 5. **Verify before finishing:** run `make lint` and `make test`; for anything that runs
@@ -168,13 +189,19 @@ All development code must follow these rules (tracked as `R-CODE-1..5` in
 - `tests/test_app.py`, `tests/test_cli.py`, `tests/test_logging_setup.py` — 12 pytest
   tests total (core logic, CLI output/log file, format, rotation config, 7-day
   pruning, handler replacement).
-- `scripts/deploy.sh` — rsync laptop → Pi (exclusions) + `scripts/rpi/bootstrap.sh`.
-- `scripts/remote.sh` — laptop-side runner: `run`, `script`, `python`, `debug`,
-  `debug-script`, `logs`, `status`, `restart`, `stop`, `service-install`, `ssh`.
-- `scripts/doctor.sh` — read-only health check.
-- `scripts/rpi/python.sh` — runs Pi Python (project `.venv` if present, else system
-  `python3`) with `PYTHONPATH=src`.
+- `scripts/deploy.sh` — rsync laptop → Pi (exclusions incl. `.deps/`, `logs/`) +
+  `scripts/rpi/bootstrap.sh`.
+- `scripts/remote.sh` — laptop-side runner: `run`, `script`, `python`, `install-deps`,
+  `debug`, `debug-script`, `logs`, `status`, `restart`, `stop`, `service-install`, `ssh`.
+- `scripts/doctor.sh` — read-only health check (now also Python deps, Waveshare
+  driver, SPI).
+- `scripts/rpi/env.sh` — sourced helper: resolves `$PYTHON` (project `.venv` else
+  system python3) and exports `PYTHONPATH` with `src/` + `.deps/`.
+- `scripts/rpi/python.sh` — sources `env.sh`, then runs the Pi's Python.
 - `scripts/rpi/run.sh` — `python.sh -m ukukhumbula "$@"`.
+- `scripts/rpi/install-deps.sh` — Pi-side dependency installer for the Waveshare
+  5.65" (F) panel (apt packages if missing, SPI/group checks, pinned Waveshare
+  library into `.deps/`, import + panel-size verification; idempotent).
 - `scripts/rpi/debug.sh` — same under `debugpy` on `127.0.0.1:$DEBUG_PORT`.
 - `scripts/rpi/bootstrap.sh` — creates `.venv --system-site-packages --without-pip`,
   prints interpreter.
@@ -192,7 +219,11 @@ All development code must follow these rules (tracked as `R-CODE-1..5` in
 - Tests: `tests/`, `pythonpath = ["src"]`, run with `uv run pytest -q`.
 - Package lives in `src/ukukhumbula/`; console entry point
   `ukukhumbula = "ukukhumbula.cli:cli"`.
-- No runtime dependencies yet (Phase 0).
+- No runtime dependencies yet in `pyproject.toml` (Phase 0 app code).
+- Pi dependencies: apt `python3-pil`, `python3-numpy`, `python3-spidev`,
+  `python3-gpiozero`; Waveshare `waveshare_epd` (pinned commit, installed into
+  `.deps/` by `make install-deps`, git-ignored, rsync-excluded). Never `sudo pip
+  install` into system Python; never commit `.deps/`.
 - `uv.lock` is generated by `uv`; it is git-ignored and never committed (it stays in
   the local working copy and is regenerated by `uv sync` / `uv lock`).
 - No VS Code/editor-specific files or templates; PyCharm `.idea/` is local/ignored.
@@ -235,5 +266,19 @@ All development code must follow these rules (tracked as `R-CODE-1..5` in
   - `make lint` clean, `make test` → 12 passed; `make run` on the Pi logged the new
     format (`app:run:27` / `app:run:28`) and wrote `logs/ukukhumbula.log` on the Pi.
     Committed locally on `develop` (not pushed).
-- **Next:** wait for the user to confirm Phase 1 (e-ink) requirements from
-  `requirements.md`; do not start e-ink work before that.
+- **2026-12-26 — Phase 1 started: display + dependencies:** User confirmed display is
+  Waveshare 5.65inch e-Paper Module (F) (manual reviewed): 600×448, 7 colours, SPI0
+  CE0, DC=GPIO25, RST=GPIO17, BUSY=GPIO24, driver `waveshare_epd.epd5in65f`. Added
+  `scripts/rpi/install-deps.sh`, `scripts/rpi/env.sh` (shared Python/PYTHONPATH
+  helper; DRY), `make install-deps`, `remote.sh install-deps`, doctor checks for
+  Python deps/Waveshare driver/SPI, `.deps/` gitignore + rsync exclude. Documented the
+  display, wiring table, `make install-deps` steps and panel-care rules in `README.md`
+  (plus `llms.txt`/`requirements.md`; rule added: always update README instructions).
+  Verified on the Pi (Pi 4B, Debian 13 trixie, Python 3.13.5): install clean and
+  idempotent (pillow 11.1.0, numpy 2.2.4, spidev 3.6, gpiozero 2.0.1; driver pinned at
+  `d28b3c4cfc78`), buffer conversion offline (white 0x11 / red 0x44 / black 0x00,
+  134400 bytes), `make doctor` ok. No panel refresh performed yet. App behaviour still
+  pending open questions.
+- **Next:** confirm Phase 1 behaviour hints with the user (image source, refresh
+  timing, selection, processing, service), then implement the display feature
+  incrementally with tests and commit locally on `develop`.

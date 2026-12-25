@@ -37,6 +37,7 @@ echo "==> Syncing $ROOT -> $TARGET:$RPI_DIR"
 rsync -az --delete \
   -e "ssh ${SSH_OPTS[*]}" \
   --exclude '.venv/' \
+  --exclude '.deps/' \
   --exclude 'venv/' \
   --exclude '__pycache__/' \
   --exclude '*.py[cod]' \

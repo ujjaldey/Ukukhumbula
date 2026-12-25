@@ -11,7 +11,7 @@ are added, changed, clarified, completed or ruled out._
 | ID | Requirement | Status |
 | --- | --- | --- |
 | R-PROD-1 | UKUKHUMBULA is a personal, Python-based Raspberry Pi IoT application. | ✅ |
-| R-PROD-2 | UKUKHUMBULA displays images on an e-ink display attached to the Raspberry Pi. | 🚧 Phase 1 (planned, details TBD) |
+| R-PROD-2 | UKUKHUMBULA displays images on an e-ink display attached to the Raspberry Pi. | 🚧 Phase 1 in progress |
 | R-PROD-3 | It is a personal project (no multi-user, commercial or scaling requirements stated). | ✅ |
 
 ## 2. Development workflow & environment
@@ -26,20 +26,20 @@ are added, changed, clarified, completed or ruled out._
 | R-DEV-6 | Maintain an OpenCode-readable guide (`AGENTS.md`) that agents read and refer to during development. | ✅ |
 | R-DEV-7 | Maintain `requirements.md` capturing all requirements up to date. | ✅ |
 | R-DEV-8 | Keep `AGENTS.md` and `requirements.md` updated as development progresses (every meaningful change). | ✅ (ongoing rule) |
-| R-DEV-9 | Keep `README.md` and `llms.txt` consistent with actual commands and behaviour. | ✅ (ongoing rule) |
+| R-DEV-9 | Keep `README.md` and `llms.txt` consistent with actual commands and behaviour. **Always update the instructions in `README.md`** whenever setup, dependencies, install steps, commands, display hardware or configuration change. | ✅ (ongoing rule) |
 | R-DEV-10 | The project has its own Git repository: `origin` = `git@github.com:ujjaldey/Ukukhumbula.git`; the original template remote is kept as `template`. | ✅ |
 | R-DEV-11 | Commit all significant development locally (branch `develop`); push to `origin` only after finishing a feature/milestone or when explicitly asked. | ✅ (ongoing rule) |
-| R-DEV-12 | Do not commit unwanted, generated or sensitive files/info to GitHub: no `deploy.conf`, `.env*`, SSH keys/tokens, `.venv/`, `.idea/`, caches, `uv.lock`, logs, bytecode, or real IP/hostname/username/remote paths in tracked docs (use placeholders). Review staged files before every commit. | ✅ (ongoing rule) |
+| R-DEV-12 | Do not commit unwanted, generated or sensitive files/info to GitHub: no `deploy.conf`, `.env*`, SSH keys/tokens, `.venv/`, `.deps/`, `.idea/`, caches, `uv.lock`, logs, bytecode, or real IP/hostname/username/remote paths in tracked docs (use placeholders). Review staged files before every commit. | ✅ (ongoing rule) |
 | R-DEV-13 | The user's IDE is **PyCharm**. No VS Code templates or `.vscode/` folders are generated or committed; IDE tooling stays IDE-agnostic (`make` + scripts) and `.idea/` stays local and git-ignored. | ✅ |
 
-## 3. Phase 0 — Boilerplate + Hello World on the remote Pi (current)
+## 3. Phase 0 — Boilerplate + Hello World on the remote Pi
 
 | ID | Requirement | Status |
 | --- | --- | --- |
 | R-P0-1 | Create minimal boilerplate code for UKUKHUMBULA (package, remote scripts, Makefile, tests, systemd template, docs). | ✅ |
 | R-P0-2 | Print "Hello, World!" on the remote Raspberry Pi via SSH using the boilerplate (not on the laptop). | ✅ verified 2026-12-26 |
 | R-P0-3 | The greeting line identifies where it ran (host / machine / Python / executable). | ✅ |
-| R-P0-4 | Do not jump into e-ink application development yet; wait for the user's go-ahead. | ✅ |
+| R-P0-4 | Do not jump into e-ink application development yet; wait for the user's go-ahead. | ✅ (superseded — Phase 1 started 2026-12-26 at user's request) |
 
 **Verification record (2026-12-26):** `make run` synced to `<RPI_DIR>` on the Pi and
 logged (host/path redacted in this tracked doc):
@@ -76,40 +76,65 @@ on the Pi.
 | R-CODE-4 | Efficient for 24×7 operation on a Raspberry Pi: low CPU and memory footprint — no busy-wait loops (wait on events/sleeps), bounded state (no unbounded lists/caches/histories), process one item at a time and release large objects, lazy imports for heavy/hardware libraries. | ✅ (ongoing rule) |
 | R-CODE-5 | No memory leaks, handle leaks or overhead: close files/images/handlers/threads properly (context managers or explicit `close()`), replace/close logging handlers on reconfigure, handle SIGINT/SIGTERM cleanly, lazy `%s` log formatting, recover from per-cycle errors without crashing. | ✅ verified 2026-12-26 (handler-cleanup fixture + handler-replacement test) |
 
-## 6. Phase 1 — E-ink image display (planned; NOT started)
+## 6. Phase 1 — E-ink image display (in progress)
 
-Confirmed so far:
+### 6.1 Confirmed display hardware & dependencies
+
+Source: Waveshare wiki "5.65inch e-Paper Module (F) Manual" (retrieved 2026-12-26) and
+the Waveshare `e-Paper` Python library (`RaspberryPi_JetsonNano/python`).
 
 | ID | Requirement | Status |
 | --- | --- | --- |
-| R-EINK-1 | Display images on an e-ink display connected to the Raspberry Pi. | 🚧 (details below TBD) |
+| R-EINK-1 | Display images on an e-ink display connected to the Raspberry Pi. | 🚧 Phase 1 in progress |
+| R-EINK-2 | **Display panel:** Waveshare 5.65inch e-Paper Module (F) — 600×448 px, 7 colours (black, white, green, blue, red, yellow, orange), 2 grey levels, SPI interface, refresh time < 35 s, operating temperature 15–35 °C, power 3.3 V/5 V + GND. | ✅ hardware confirmed |
+| R-EINK-3 | **Wiring / SPI:** HAT plugs onto the 40-pin header or via 8-pin cable: DIN=MOSI (pin 19), CLK=SCLK (pin 23), CS=CE0 (pin 24), DC=GPIO25 (pin 22), RST=GPIO17 (pin 11), BUSY=GPIO24 (pin 18), VCC=3.3 V/5 V, GND. SPI must be enabled (`sudo raspi-config` → Interface Options → SPI → Yes). | ✅ verified on Pi (`/dev/spidev0.0` present; user in `spi`/`gpio` groups; SPI opens) |
+| R-EINK-4 | **Driver library:** Waveshare `waveshare_epd` Python library, module `epd5in65f` (class `EPD`, 600×448). Methods: `init()`, `Clear()`, `getbuffer(image)`, `display(buffer)`, `sleep()`, `reset()`. `getbuffer()` accepts a 600×448 RGB image (448×600 auto-rotates), quantizes to the 7-colour palette (black, white, green, blue, red, yellow, orange) and packs two 4-bit pixels per byte → 134,400-byte buffer. | ✅ verified on Pi (offline: white `0x11`, red `0x44`, black `0x00`, 134,400 bytes) |
+| R-EINK-5 | **Dependency install script (clean, idempotent, python3 on Pi):** `make install-deps` → `scripts/rpi/install-deps.sh`. Ensures apt packages `python3-pil`, `python3-numpy`, `python3-spidev`, `python3-gpiozero` (plus `python3-pip`, `git` if missing), installs the Waveshare library pinned to commit `d28b3c4cfc78eef1c6cd6e6e3013654e449d2864` into project-local `.deps/` with `pip --target --no-deps --no-cache-dir` (no sudo, no system Python pollution), verifies SPI + imports + panel size. `.deps/` is git-ignored and excluded from rsync. `scripts/rpi/env.sh` adds `src/` and `.deps/` to `PYTHONPATH` for all Pi-side scripts. | ✅ verified 2026-12-26 on Pi (Pi 4 Model B Rev 1.4, Debian 13 trixie, Python 3.13.5; two clean runs) |
+| R-EINK-6 | **Panel care (from manual):** put the panel to deep sleep after every refresh (`sleep()`); clear on first/wake refresh; wait/re-init after sleep before refreshing again; recommended refresh interval ≥ 180 s and refresh at least once every 24 h; never leave the panel powered in high-voltage state for long periods. | 🚧 guideline for implementation |
+| R-EINK-7 | **7-colour rendering:** images prepared at 600×448 and mapped to the panel's 7-colour palette (Floyd–Steinberg dithering via Pillow/driver `getbuffer`); border colour comes from driver init (`0x3C`/`0x50`). | 🚧 to implement |
 
-Open questions — must be confirmed with the user before implementation:
+**Verification record — dependency install (2026-12-26):** `make install-deps` output
+on the Pi:
 
-- ❓ **Display hardware:** exact e-ink panel model, driver library, resolution
-  (width × height), colour capability (B/W, B/W/Red, 7-colour, greyscale), connection
-  (SPI HAT, etc.).
+```text
+==> Checking system dependencies on <pi-host> with <RPI_DIR>/.venv/bin/python (Python 3.13.5)
+==> Installing Waveshare e-Paper driver into <RPI_DIR>/.deps (ref d28b3c4cfc78)
+==> Verifying imports and driver constants
+--> epd5in65f ready: 600x448, 7 colours
+--> pillow 11.1.0, numpy 2.2.4, spidev 3.6, gpiozero 2.0.1
+==> Dependencies installed cleanly.
+```
+
+Re-run was clean and idempotent; `make doctor` shows ok for Python deps, Waveshare
+driver and SPI. No panel refresh has been performed yet.
+
+### 6.2 Open questions — confirm before implementing app behaviour
+
 - ❓ **Image source:** where images come from and how they get to the Pi (local folder
   synced over rsync, URL download, phone/cloud upload, etc.).
-- ❓ **When to refresh:** fixed interval, time of day, manual trigger, button, remote
-  command, or a mix.
+- ❓ **When to refresh:** fixed interval (must respect ≥ 180 s and at least once/24 h),
+  time of day, manual trigger, button, remote command, or a mix.
 - ❓ **Image selection:** order (sequential, random, favourites/curated list) and
   whether position must persist across restarts.
-- ❓ **Image processing:** crop/fit vs. letterbox, rotation, dithering/grayscale,
-  handling of photo orientation/EXIF.
-- ❓ **How it runs:** manually via `make run`, as a systemd service at boot, or both.
+- ❓ **Image processing details:** crop/fill vs. letterbox, rotation, handling of photo
+  orientation/EXIF, border colour.
+- ❓ **How it runs:** manually via `make run`, as a systemd service/timer at boot, or
+  both.
 - ❓ **Control/monitoring:** any web page, API, buttons, or specific logging needs.
-- ❓ **Pi details:** exact Pi model and Raspberry Pi OS version (Python 3.13.5 and
-  aarch64 are known; connection details stay in local `deploy.conf`).
+
+Confirmed environment: Raspberry Pi 4 Model B Rev 1.4, Debian GNU/Linux 13 (trixie),
+aarch64, Python 3.13.5, SPI enabled.
 
 ## 7. Constraints
 
 - Build only confirmed requirements; ask/capture open questions before adding scope.
-- Keep Pi-only dependencies out of the local venv so local tests stay portable.
+- Keep Pi-only dependencies out of the local venv so local tests stay portable. On
+  the Pi use `python3` with apt system packages + project-local `.deps/` (never
+  `sudo pip install` into the system Python or commit `.deps/`).
 - All code must follow section 5 (PEP 8/ruff, DRY, modular layout, 24×7 efficiency, no
   leaks) and section 4 (running log with proper format and 7-day rotation).
 - Never commit unwanted, generated or sensitive files/info: `deploy.conf`, `.env*`,
-  `.venv/`, `.idea/`, `.vscode/`, caches, `__pycache__/`, `*.pyc`, `logs/`, `*.log`,
+  `.venv/`, `.deps/`, `.idea/`, caches, `__pycache__/`, `*.pyc`, `logs/`, `*.log`,
   build output, `uv.lock` (generated by uv), `.DS_Store`, SSH keys/tokens, or real IP
   addresses/hostnames/usernames/remote paths in tracked docs (use placeholders like
   `<pi-host>`, `<RPI_DIR>`). Review `git status` / staged files before every commit.
@@ -135,3 +160,9 @@ Open questions — must be confirmed with the user before implementation:
   artifacts), and section 5 R-CODE-1..5 (Python best practices/PEP 8, DRY, modular
   organization, 24×7 efficiency, no memory/handle leaks); code split into `cli.py` /
   `app.py` / `logging_setup.py`; VS Code templates and `.vscode/` generation removed.
+- **2026-12-26:** Phase 1 started. Confirmed display: Waveshare 5.65inch e-Paper
+  Module (F), 600×448, 7 colours, driver `waveshare_epd.epd5in65f`. Added R-EINK-2..7
+  (hardware, wiring/SPI, driver API, clean install script `make install-deps` with
+  pinned Waveshare library in `.deps/`, panel care, 7-colour rendering). Verified
+  install, imports, buffer conversion and `make doctor` on the Pi; updated remaining
+  open questions.

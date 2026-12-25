@@ -105,6 +105,24 @@ else
   warn "virtualenv not found - run 'make deploy' to create it (falling back to system python3 for checks)"
 fi
 
+if remote "'$PY' -c 'import PIL, numpy, spidev, gpiozero'"; then
+  ok "e-Paper Python dependencies importable (Pillow, numpy, spidev, gpiozero)"
+else
+  fail "missing system Python dependencies - on the Pi run: make install-deps"
+fi
+
+if remote "PYTHONPATH='$RPI_DIR/src:$RPI_DIR/.deps' '$PY' -c 'from waveshare_epd import epd5in65f'"; then
+  ok "Waveshare e-Paper driver importable (epd5in65f, 600x448)"
+else
+  fail "Waveshare e-Paper driver not installed - run: make install-deps"
+fi
+
+if remote 'test -e /dev/spidev0.0'; then
+  ok "SPI enabled (/dev/spidev0.0)"
+else
+  fail "SPI not enabled - on the Pi run 'sudo raspi-config' (Interface Options -> SPI -> Yes) and reboot"
+fi
+
 if remote "'$PY' -c 'import debugpy'"; then
   ok "debugpy importable (needed for 'make debug')"
 else

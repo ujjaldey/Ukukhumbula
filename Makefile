@@ -2,7 +2,7 @@ UV ?= uv
 SHELL := /bin/bash
 
 .DEFAULT_GOAL := help
-.PHONY: help install doctor test lint format run run-local run-remote script python debug debug-script deploy logs status restart stop service-install
+.PHONY: help install install-deps doctor test lint format run run-local run-remote script python debug debug-script deploy logs status restart stop service-install
 
 help: ## List available targets
 	@awk 'BEGIN {FS = ":.*## "} /^[a-zA-Z_-]+:.*## / {printf "  \033[36m%-16s\033[0m %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -10,7 +10,11 @@ help: ## List available targets
 install: ## Create/refresh the local dev environment (macOS/Linux)
 	$(UV) sync --extra dev
 
-doctor: ## Check local tools, deploy.conf, SSH access and the Pi's Python setup
+install-deps: ## Sync to the Pi and install the e-Paper system + Python dependencies there
+	./scripts/deploy.sh
+	./scripts/remote.sh install-deps
+
+doctor: ## Check local tools, deploy.conf, SSH access, Pi Python and e-Paper dependencies
 	./scripts/doctor.sh
 
 test: ## Run the test suite locally (no Pi needed)

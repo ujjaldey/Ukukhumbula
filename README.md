@@ -50,10 +50,69 @@ any e-ink feature work starts.
 ## Requirements
 
 - **Laptop:** `bash`, `ssh`, `rsync`, `make`, `git`, and [`uv`](https://docs.astral.sh/uv/).
-- **Pi:** any Raspberry Pi on the same network, running Raspberry Pi OS with SSH key
-  login, `rsync`, and Python 3.9+ (the current Pi runs Python 3.13.5).
+- **Pi:** any Raspberry Pi on the same network, running Raspberry Pi OS / Debian with
+  SSH key login, `rsync`, and Python 3.9+ (current Pi: Raspberry Pi 4 Model B Rev 1.4,
+  Debian 13 trixie, aarch64, Python 3.13.5, SPI enabled).
 - **Optional:** `debugpy` on the Pi for `make debug`, passwordless `sudo` for
   `make service-install`.
+
+## Display & dependencies (Waveshare 5.65inch e-Paper Module (F))
+
+Confirmed target panel: **Waveshare 5.65inch e-Paper Module (F)** — 600×448 px,
+7 colours (black, white, green, blue, red, yellow, orange), SPI interface, refresh
+time < 35 s. Waveshare Python driver: `waveshare_epd.epd5in65f` (`EPD` with
+`init()`, `Clear()`, `getbuffer(image)`, `display(buffer)`, `sleep()`).
+
+Wiring (plug the HAT onto the 40-pin header, or use an 8-pin cable):
+
+| e-Paper | Raspberry Pi | Header pin |
+| --- | --- | --- |
+| VCC | 3.3 V / 5 V | — |
+| GND | GND | — |
+| DIN | MOSI | 19 |
+| CLK | SCLK | 23 |
+| CS | CE0 | 24 |
+| DC | GPIO25 | 22 |
+| RST | GPIO17 | 11 |
+| BUSY | GPIO24 | 18 |
+
+**Enable SPI once** on the Pi (`sudo raspi-config` → *Interface Options* → *SPI* →
+*Yes*, then reboot). Confirm `/dev/spidev0.0` exists.
+
+**Install the dependencies from your laptop:**
+
+```bash
+make install-deps
+```
+
+This runs `scripts/rpi/install-deps.sh` on the Pi (using the Pi's `python3`):
+
+- checks/installs the apt packages `python3-pil`, `python3-numpy`, `python3-spidev`,
+  `python3-gpiozero` (plus `python3-pip` and `git` if missing) — sudo is only needed
+  if something is missing;
+- checks that `/dev/spidev0.0` exists and the login user is in the `spi` and `gpio`
+  groups;
+- installs the official Waveshare e-Paper library, pinned to commit
+  `d28b3c4cfc78eef1c6cd6e6e3013654e449d2864`, into the project-local `.deps/` folder
+  with `pip --target --no-deps --no-cache-dir` (no sudo, no system Python pollution);
+- verifies the imports and driver constants (`epd5in65f`, 600×448, 7 colours).
+
+It is clean and idempotent — safe to re-run. `scripts/rpi/env.sh` puts `src/` and
+`.deps/` on `PYTHONPATH` for all Pi-side scripts, and `.deps/` is git-ignored and
+excluded from rsync. Check everything with `make doctor` or:
+
+```bash
+make python ARGS="-c 'from waveshare_epd import epd5in65f; print(epd5in65f.EPD_WIDTH, epd5in65f.EPD_HEIGHT)'"
+```
+
+**Panel care (from the Waveshare manual):** put the panel to deep sleep after every
+refresh, clear on first/wake refresh, wait for the refresh to finish before sleeping,
+keep refresh intervals ≥ 180 s and refresh at least once every 24 h; operating
+temperature 15–35 °C.
+
+_Status:_ hardware and dependencies are ready on the Pi; the image display behaviour
+in the app is still to be built (open questions are tracked in
+[`requirements.md`](requirements.md)).
 
 ## Getting started
 
@@ -107,7 +166,8 @@ Run from the project folder. `make help` lists everything.
 | `make python ARGS="--version"` | Run the Pi's Python directly |
 | `make debug [ARGS=...]` | Sync, start the app under debugpy on the Pi, wait for a debugger |
 | `make debug-script ARGS="path.py"` | Same, for any `.py` file in the project |
-| `make doctor` | Check tools, config, SSH, Pi Python, debugpy, sudo, service |
+| `make install-deps` | Sync to the Pi and install e-Paper system packages + Waveshare driver (`.deps/`) |
+| `make doctor` | Check tools, config, SSH, Pi Python, Pillow/numpy/spidev/gpiozero, Waveshare driver, SPI, debugpy, sudo, service |
 | `make test` / `make lint` / `make format` | Local pytest / ruff check + format check / auto-format |
 | `make service-install` | Sync, install or update the systemd unit, enable at boot, restart |
 | `make logs` / `make status` / `make restart` / `make stop` | Service management on the Pi |
@@ -126,9 +186,9 @@ Saving a file does not sync anything by itself:
 | `make logs`, `status`, `restart`, `stop` | no | service management only |
 
 rsync mirrors the project, so files deleted or renamed on the laptop are removed on
-the Pi too. Not copied: `.venv/`, `__pycache__/`, `.git/`, `.github/`, `.idea/`,
-`tests/`, caches, `deploy.conf`, `.env*`, `.DS_Store`, and `logs/` (so the Pi keeps its
-own running log).
+the Pi too. Not copied: `.venv/`, `.deps/`, `__pycache__/`, `.git/`, `.github/`,
+`.idea/`, `tests/`, caches, `deploy.conf`, `.env*`, `.DS_Store`, and `logs/` (so the
+Pi keeps its installed driver deps and its own running log).
 
 ## Logging
 
@@ -236,14 +296,17 @@ tests/
 logs/               runtime running log (git-ignored, not synced)
 scripts/
   deploy.sh         rsync to Pi + bootstrap
-  remote.sh         laptop-side commands (run, script, python, debug, logs, service-install, ssh, ...)
-  doctor.sh         read-only health check
+  remote.sh         laptop-side commands (run, script, python, install-deps, debug, logs, service-install, ssh, ...)
+  doctor.sh         read-only health check (includes e-Paper deps, driver, SPI)
   rpi/              scripts that run on the Pi:
-    python.sh       runs the Pi's Python (venv if present, else system python3)
+    env.sh          shared helper: resolves $PYTHON and adds src/ + .deps/ to PYTHONPATH
+    python.sh       sources env.sh, runs the Pi's Python
     run.sh          python.sh -m ukukhumbula
     debug.sh        python.sh under debugpy
+    install-deps.sh apt deps check + pinned Waveshare driver install into .deps/ + verification
     bootstrap.sh    creates the venv, prints the interpreter
     install-service.sh  renders and installs the systemd unit
+.deps/              Pi-only installed Python deps (Waveshare library; git-ignored, not synced)
 deploy/
   ukukhumbula.service  systemd unit template (oneshot for now)
 .github/workflows/ci.yml  ruff + pytest on Python 3.9, 3.12, 3.14
@@ -266,14 +329,17 @@ LICENSE               MIT
 - Pushes go to `origin` only after a feature/milestone is finished, or when explicitly
   requested. First push: `git push -u origin develop`.
 - Never commit secrets, local-only files, IDE config or **generated/runtime artifacts**
-  (`deploy.conf`, `.env*`, SSH keys/tokens, `.idea/`, `logs/`, `.venv/`, `__pycache__/`,
-  caches, `.DS_Store`, `uv.lock`) or real IPs/hostnames/remote paths in tracked docs.
+  (`deploy.conf`, `.env*`, SSH keys/tokens, `.idea/`, `logs/`, `.venv/`, `.deps/`,
+  `__pycache__/`, caches, `.DS_Store`, `uv.lock`) or real IPs/hostnames/remote paths
+  in tracked docs.
 
 ## Roadmap
 
-Phase 0 (hello world on the Pi over SSH) is done. Phase 1, the e-ink image display
-application, is planned but **not started** — its open questions and confirmed
-requirements are tracked in [`requirements.md`](requirements.md).
+Phase 0 (hello world on the Pi over SSH) is done. Phase 1 (e-ink image display) has
+started: the display hardware is confirmed (Waveshare 5.65inch e-Paper Module (F),
+600×448, 7 colours) and the dependency install (`make install-deps`) is verified on the
+Pi. The app behaviour is next — image source, refresh timing, selection and processing
+are still open in [`requirements.md`](requirements.md).
 
 ## License
 

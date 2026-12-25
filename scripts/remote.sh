@@ -36,6 +36,7 @@ Run / debug (uses the Pi's Python interpreter through scripts/rpi/python.sh):
   run [args...]             Run the app on the Pi in the foreground (args go to the app)
   script <path> [args...]   Run any .py file from this project on the Pi
   python [args...]          Run the Pi's Python directly (--version, -c '...', -m pip, ...)
+  install-deps              Install/update the Pi's e-Paper system + Python dependencies
   debug [args...]           Start the app under debugpy on the Pi and wait for an attach
   debug-script <path> [args...]  Same, for any .py file in this project
                             (tunnel: localhost:$DEBUG_PORT -> Pi 127.0.0.1:$DEBUG_PORT)
@@ -95,6 +96,10 @@ case "$cmd" in
   python)
     ssh -t "${SSH_OPTS[@]}" "$TARGET" \
       "cd '$RPI_DIR' && exec ./scripts/rpi/python.sh$(quote_args "$@")"
+    ;;
+  install-deps)
+    ssh -t "${SSH_OPTS[@]}" "$TARGET" \
+      "cd '$RPI_DIR' && exec ./scripts/rpi/install-deps.sh"
     ;;
   script)
     if [[ $# -eq 0 ]]; then
