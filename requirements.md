@@ -28,7 +28,7 @@ are added, changed, clarified, completed or ruled out._
 | R-DEV-8 | Keep `AGENTS.md` and `requirements.md` updated as development progresses (every meaningful change). | ✅ (ongoing rule) |
 | R-DEV-9 | Keep `README.md` and `llms.txt` consistent with actual commands and behaviour. **Always update the instructions in `README.md`** whenever setup, dependencies, install steps, commands, display hardware or configuration change. | ✅ (ongoing rule) |
 | R-DEV-10 | The project has its own Git repository: `origin` = `git@github.com:ujjaldey/Ukukhumbula.git`; the original template remote is kept as `template`. | ✅ |
-| R-DEV-11 | Commit all significant development locally (branch `develop`); push to `origin` only after finishing a feature/milestone or when explicitly asked. | ✅ (ongoing rule) |
+| R-DEV-11 | **Never commit anything unless the user explicitly asks — ask the user before every commit.** When asked to commit, commit locally (branch `develop`); push to `origin` only after finishing a feature/milestone or when explicitly asked. | ✅ (ongoing rule) |
 | R-DEV-12 | Do not commit unwanted, generated or sensitive files/info to GitHub: no `deploy.conf`, `.env*`, SSH keys/tokens, `.venv/`, `.deps/`, `.idea/`, caches, `uv.lock`, logs, bytecode, or real IP/hostname/username/remote paths in tracked docs (use placeholders). Review staged files before every commit. | ✅ (ongoing rule) |
 | R-DEV-13 | The user's IDE is **PyCharm**. No VS Code templates or `.vscode/` folders are generated or committed; IDE tooling stays IDE-agnostic (`make` + scripts) and `.idea/` stays local and git-ignored. | ✅ |
 
@@ -45,11 +45,12 @@ are added, changed, clarified, completed or ruled out._
 logged (host/path redacted in this tracked doc):
 
 ```text
-2026-12-26T10:00:00.000Z INFO     ukukhumbula [<pid>] app:run:27 - Hello, World!
-2026-12-26T10:00:00.000Z INFO     ukukhumbula [<pid>] app:run:28 - from host=<pi-host> machine=aarch64 python=3.13.5 executable=<RPI_DIR>/.venv/bin/python
+2026-12-26T10:00:00.000Z INFO     ukukhumbula [<pid>] app:run:29 - Hello, World!
+2026-12-26T10:00:00.000Z INFO     ukukhumbula [<pid>] app:run:30 - from host=<pi-host> machine=aarch64 python=3.13.5 executable=<RPI_DIR>/.venv/bin/python
+2026-12-26T10:00:00.000Z INFO     ukukhumbula [<pid>] app:run:31 - display=epd5in65f size=600x448
 ```
 
-Local `make test` → 12 passed; `make lint` → all checks passed.
+Local `make test` → 24 passed; `make lint` → all checks passed.
 
 ## 4. Logging (running log, 7-day retention)
 
@@ -62,7 +63,7 @@ Local `make test` → 12 passed; `make lint` → all checks passed.
 | R-LOG-5 | Proper logging format: every line is `<ISO-8601 UTC timestamp with ms> <LEVEL:8> <logger> [<pid>] <module>:<function>:<line> - <message>` (e.g. `2026-12-26T10:00:00.000Z INFO     ukukhumbula [12345] app:run:27 - Hello, World!`). Console and file handlers share one formatter; setup happens once in the CLI; messages use lazy `%s` formatting. | ✅ verified 2026-12-26 |
 
 Verification record: pytest covers console+file parity, the exact log-line format,
-midnight rotation settings, 7-day pruning and handler replacement (part of the 12
+midnight rotation settings, 7-day pruning and handler replacement (part of the 24
 tests); `make run` on the Pi logged the new format and wrote `logs/ukukhumbula.log`
 on the Pi.
 
@@ -92,6 +93,7 @@ the Waveshare `e-Paper` Python library (`RaspberryPi_JetsonNano/python`).
 | R-EINK-5 | **Dependency install script (clean, idempotent, python3 on Pi):** `make install-deps` → `scripts/rpi/install-deps.sh`. Ensures apt packages `python3-pil`, `python3-numpy`, `python3-spidev`, `python3-gpiozero` (plus `python3-pip`, `git` if missing), installs the Waveshare library pinned to commit `d28b3c4cfc78eef1c6cd6e6e3013654e449d2864` into project-local `.deps/` with `pip --target --no-deps --no-cache-dir` (no sudo, no system Python pollution), verifies SPI + imports + panel size. `.deps/` is git-ignored and excluded from rsync. `scripts/rpi/env.sh` adds `src/` and `.deps/` to `PYTHONPATH` for all Pi-side scripts. | ✅ verified 2026-12-26 on Pi (Pi 4 Model B Rev 1.4, Debian 13 trixie, Python 3.13.5; two clean runs) |
 | R-EINK-6 | **Panel care (from manual):** put the panel to deep sleep after every refresh (`sleep()`); clear on first/wake refresh; wait/re-init after sleep before refreshing again; recommended refresh interval ≥ 180 s and refresh at least once every 24 h; never leave the panel powered in high-voltage state for long periods. | 🚧 guideline for implementation |
 | R-EINK-7 | **7-colour rendering:** images prepared at 600×448 and mapped to the panel's 7-colour palette (Floyd–Steinberg dithering via Pillow/driver `getbuffer`); border colour comes from driver init (`0x3C`/`0x50`). | 🚧 to implement |
+| R-EINK-8 | **Configurable display selection (any Waveshare e-Paper panel):** `config.ini` `[display]` holds `driver` (module name under `waveshare_epd`, default dev panel `epd5in65f`), `width`, `height`; `--config PATH` / `UKK_CONFIG` override the path. `config.py` loads/validates it, the app logs the selected display at startup, `make install-deps` reads it (skips the download if that driver is already in `.deps/`, otherwise fetches the pinned Waveshare library; verifies the `EPD` class and that `EPD_WIDTH`×`EPD_HEIGHT` match `width`×`height`), and `make doctor` validates the selected display + driver. After switching panels the user edits `config.ini` and re-runs `make install-deps` (re-running the installer is expected/okay). | ✅ verified 2026-12-26 |
 
 **Verification record — dependency install (2026-12-26):** `make install-deps` output
 on the Pi:
@@ -107,6 +109,17 @@ on the Pi:
 
 Re-run was clean and idempotent; `make doctor` shows ok for Python deps, Waveshare
 driver and SPI. No panel refresh has been performed yet.
+
+**Verification record — configurable display (2026-12-26):** `config.ini` defaults to
+`driver = epd5in65f`, `width = 600`, `height = 448` (app logs
+`display=epd5in65f size=600x448`). `make install-deps`: fresh install selects
+`epd5in65f (600x448)`, installs the pinned library, reports
+`waveshare_epd.epd5in65f ready: 600x448`; a second run reports
+`already installed ... (skipping download)` and is clean. Switching `[display]` to
+`epd7in5_V2` 800×480: installer reports `epd7in5_V2 (800x480)` → `already installed`
+→ `waveshare_epd.epd7in5_V2 ready: 800x480`, `make doctor` ok; restored to
+`epd5in65f` 600×448. Local: 24 tests pass, lint clean. Committed as the checkpoint
+commit before banner work (at the user's request).
 
 ### 6.2 Open questions — confirm before implementing app behaviour
 
@@ -128,6 +141,11 @@ aarch64, Python 3.13.5, SPI enabled.
 ## 7. Constraints
 
 - Build only confirmed requirements; ask/capture open questions before adding scope.
+- Display choice is configuration (`config.ini` `[display]`), never hardcoded in app
+  code; after switching panels re-run `make install-deps` and `make doctor`.
+- **Git:** never commit unless the user explicitly asks — ask the user before every
+  commit. Push to `origin` only after a finished feature/milestone or on explicit
+  request.
 - Keep Pi-only dependencies out of the local venv so local tests stay portable. On
   the Pi use `python3` with apt system packages + project-local `.deps/` (never
   `sudo pip install` into the system Python or commit `.deps/`).
@@ -166,3 +184,11 @@ aarch64, Python 3.13.5, SPI enabled.
   pinned Waveshare library in `.deps/`, panel care, 7-colour rendering). Verified
   install, imports, buffer conversion and `make doctor` on the Pi; updated remaining
   open questions.
+- **2026-12-26:** Added R-EINK-8 — configurable display selection for any Waveshare
+  e-Paper panel via `config.ini` `[display]` (`driver`, `width`, `height`; dev default
+  `epd5in65f` 600×448); app loads/logs it, installer reads config and skips/fetches +
+  verifies the selected driver & resolution, doctor validates it; verified fresh
+  install, skip-on-rerun and switch to `epd7in5_V2` 800×480 and back. Updated
+  R-DEV-11 and constraints: **never commit unless the user explicitly asks** (ask
+  first). README instructions updated with display/config/install steps. Committed
+  as the checkpoint commit before banner work (at the user's request).

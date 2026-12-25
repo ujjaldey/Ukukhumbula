@@ -13,8 +13,9 @@ on your Mac, sync it over SSH, and run it on the Raspberry Pi.
 the Pi's own Python, and logs:
 
 ```text
-2026-12-26T10:00:00.000Z INFO     ukukhumbula [12345] app:run:27 - Hello, World!
-2026-12-26T10:00:00.000Z INFO     ukukhumbula [12345] app:run:28 - from host=<pi-hostname> machine=aarch64 python=3.13.5 executable=<RPI_DIR>/.venv/bin/python
+2026-12-26T10:00:00.000Z INFO     ukukhumbula [12345] app:run:29 - Hello, World!
+2026-12-26T10:00:00.000Z INFO     ukukhumbula [12345] app:run:30 - from host=<pi-hostname> machine=aarch64 python=3.13.5 executable=<RPI_DIR>/.venv/bin/python
+2026-12-26T10:00:00.000Z INFO     ukukhumbula [12345] app:run:31 - display=epd5in65f size=600x448
 ```
 
 (Real values are filled in at runtime; your Pi's connection details stay in the local,
@@ -63,6 +64,32 @@ Confirmed target panel: **Waveshare 5.65inch e-Paper Module (F)** — 600×448 p
 time < 35 s. Waveshare Python driver: `waveshare_epd.epd5in65f` (`EPD` with
 `init()`, `Clear()`, `getbuffer(image)`, `display(buffer)`, `sleep()`).
 
+### Selecting the display (any Waveshare e-Paper panel)
+
+The panel is configured in **`config.ini`** at the project root:
+
+```ini
+[display]
+# Waveshare driver module under `waveshare_epd` (e.g. epd5in65f, epd7in5_V2, epd7in5b_V2)
+driver = epd5in65f
+# Panel resolution in pixels (from the Waveshare wiki / driver)
+width = 600
+height = 448
+```
+
+- The default (development) panel is **`epd5in65f`**, 600×448.
+- To use any other Waveshare e-Paper panel, set `driver` to its module name under
+  `waveshare_epd` and set `width`/`height` to the panel's resolution, then run
+  `make install-deps` again. The installer reads `config.ini`, checks whether that
+  driver is already installed in `.deps/` (skips the download if so, otherwise
+  fetches the pinned Waveshare library), and verifies that the driver module exists
+  and its resolution (`EPD_WIDTH`×`EPD_HEIGHT`) matches `width`×`height`.
+  Re-running the installer after switching the display is expected.
+- The app loads `config.ini` at startup and logs the selected panel
+  (`display=<driver> size=<width>x<height>`). Use `--config PATH` or
+  `UKK_CONFIG=/path/config.ini` to point to a different config file.
+- `make doctor` also validates the selected display config and driver on the Pi.
+
 Wiring (plug the HAT onto the 40-pin header, or use an 8-pin cable):
 
 | e-Paper | Raspberry Pi | Header pin |
@@ -87,15 +114,19 @@ make install-deps
 
 This runs `scripts/rpi/install-deps.sh` on the Pi (using the Pi's `python3`):
 
+- reads the selected display from `config.ini` (`[display] driver`, `width`, `height`);
 - checks/installs the apt packages `python3-pil`, `python3-numpy`, `python3-spidev`,
   `python3-gpiozero` (plus `python3-pip` and `git` if missing) — sudo is only needed
   if something is missing;
 - checks that `/dev/spidev0.0` exists and the login user is in the `spi` and `gpio`
   groups;
-- installs the official Waveshare e-Paper library, pinned to commit
+- skips the download if the selected driver is already in `.deps/`; otherwise
+  installs the official Waveshare e-Paper library, pinned to commit
   `d28b3c4cfc78eef1c6cd6e6e3013654e449d2864`, into the project-local `.deps/` folder
   with `pip --target --no-deps --no-cache-dir` (no sudo, no system Python pollution);
-- verifies the imports and driver constants (`epd5in65f`, 600×448, 7 colours).
+- verifies the selected driver module, its `EPD` class and that its resolution matches
+  `width`×`height` in `config.ini` (the `.deps/` library includes every Waveshare
+  panel driver at that commit).
 
 It is clean and idempotent — safe to re-run. `scripts/rpi/env.sh` puts `src/` and
 `.deps/` on `PYTHONPATH` for all Pi-side scripts, and `.deps/` is git-ignored and
@@ -110,9 +141,9 @@ refresh, clear on first/wake refresh, wait for the refresh to finish before slee
 keep refresh intervals ≥ 180 s and refresh at least once every 24 h; operating
 temperature 15–35 °C.
 
-_Status:_ hardware and dependencies are ready on the Pi; the image display behaviour
-in the app is still to be built (open questions are tracked in
-[`requirements.md`](requirements.md)).
+_Status:_ hardware, configurable display selection and dependencies are ready on the
+Pi; the image display behaviour in the app is still to be built (open questions are
+tracked in [`requirements.md`](requirements.md)).
 
 ## Getting started
 
@@ -285,14 +316,17 @@ restart policy) once the app becomes a long-running service. To remove the unit:
 src/ukukhumbula/
   __init__.py       package metadata / version
   __main__.py       `python -m ukukhumbula` entry point
-  cli.py            argparse (--name, --log-file), cli() entry point
-  app.py            core logic: greet(), runtime_info(), run()
+  cli.py            argparse (--name, --config, --log-file), cli() entry point
+  app.py            core logic: greet(), runtime_info(), run() (logs greeting + display info)
+  config.py         load_config(): reads [display] driver/width/height from config.ini
   logging_setup.py  console + daily rotating file log, ISO-8601 UTC format, 7-day retention
 tests/
   conftest.py       shared fixture: closes logging handlers after each test
   test_app.py       tests for greet(), runtime_info(), run()
-  test_cli.py       tests for CLI arguments and log-file output
+  test_cli.py       tests for CLI arguments, config flag and log-file output
+  test_config.py    config.ini loading, defaults and validation tests
   test_logging_setup.py  format, rotation settings, 7-day pruning, handler replacement
+config.ini          app config: [display] driver (epd5in65f), width (600), height (448)
 logs/               runtime running log (git-ignored, not synced)
 scripts/
   deploy.sh         rsync to Pi + bootstrap
@@ -303,7 +337,7 @@ scripts/
     python.sh       sources env.sh, runs the Pi's Python
     run.sh          python.sh -m ukukhumbula
     debug.sh        python.sh under debugpy
-    install-deps.sh apt deps check + pinned Waveshare driver install into .deps/ + verification
+    install-deps.sh reads config.ini, installs pinned Waveshare driver into .deps/ if needed, verifies driver + resolution
     bootstrap.sh    creates the venv, prints the interpreter
     install-service.sh  renders and installs the systemd unit
 .deps/              Pi-only installed Python deps (Waveshare library; git-ignored, not synced)
@@ -325,9 +359,10 @@ LICENSE               MIT
 
 - `origin` is this project's repository: `git@github.com:ujjaldey/Ukukhumbula.git`.
   The original template is kept as the `template` remote for reference.
-- Significant development is committed locally on `develop` as it happens.
+- **Never commit anything unless the user explicitly asks — ask the user before
+  committing.** When approved, commit locally on `develop` with a clear message.
 - Pushes go to `origin` only after a feature/milestone is finished, or when explicitly
-  requested. First push: `git push -u origin develop`.
+  requested (and only to `origin`, never `template`).
 - Never commit secrets, local-only files, IDE config or **generated/runtime artifacts**
   (`deploy.conf`, `.env*`, SSH keys/tokens, `.idea/`, `logs/`, `.venv/`, `.deps/`,
   `__pycache__/`, caches, `.DS_Store`, `uv.lock`) or real IPs/hostnames/remote paths

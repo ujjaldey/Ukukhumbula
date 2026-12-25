@@ -1,10 +1,12 @@
-"""Core application logic: the greeting and runtime details this app reports."""
+"""Core application logic: greeting, runtime details and selected display info."""
 
 from __future__ import annotations
 
 import logging
 import platform
 import sys
+
+from .config import Config
 
 log = logging.getLogger("ukukhumbula")
 
@@ -22,7 +24,13 @@ def runtime_info() -> str:
     )
 
 
-def run(name: str = "World") -> None:
-    """Log the greeting and the runtime information."""
+def run(name: str, config: Config) -> None:
+    """Log the greeting, runtime information and selected display config."""
     log.info("%s", greet(name))
     log.info("%s", runtime_info())
+    log.info(
+        "display=%s size=%dx%d",
+        config.display.driver,
+        config.display.width,
+        config.display.height,
+    )

@@ -15,12 +15,15 @@ _Last updated: 2026-12-26_
   7 colours (black, white, green, blue, red, yellow, orange), SPI (SPI0 CE0; DC=GPIO25,
   RST=GPIO17, BUSY=GPIO24; DIN/MOSI pin 19, CLK pin 23, CS pin 24), driver
   `waveshare_epd.epd5in65f` (`EPD`, methods `init/Clear/getbuffer/display/sleep`).
-- **Current phase:** Phase 1 started — display hardware and dependencies are confirmed
-  and installed on the Pi (Pi 4 Model B Rev 1.4, Debian 13 trixie, Python 3.13.5, SPI
-  enabled, user in `spi`/`gpio` groups). **The app itself is still the hello-world
-  boilerplate**; app behaviour (image source, refresh timing, selection, processing,
-  service) still has open questions in `requirements.md` — confirm with the user
-  before implementing those.
+  The panel is selectable in **`config.ini`** (`[display] driver`, `width`, `height`;
+  default dev panel `epd5in65f` 600×448) so any Waveshare e-Paper panel can be used;
+  the installer, doctor and app read that config.
+- **Current phase:** Phase 1 started — display hardware, configurable display selection
+  and dependencies are confirmed and installed on the Pi (Pi 4 Model B Rev 1.4,
+  Debian 13 trixie, Python 3.13.5, SPI enabled, user in `spi`/`gpio` groups). **The app
+  itself is still the hello-world boilerplate** (it logs the selected display config);
+  app behaviour (image source, refresh timing, selection, processing, service) still
+  has open questions in `requirements.md` — confirm with the user before implementing.
 - **Rule of thumb:** build only what `requirements.md` lists as confirmed. If the
   user asks for something new, capture it in `requirements.md` first (mark confirmed
   vs. open question), then implement.
@@ -39,10 +42,12 @@ _Last updated: 2026-12-26_
     (created empty by the user; no push yet).
   - `template` = `https://github.com/ujjaldey/Raspberry-PI-Remote-Development.git` —
     the remote-development template the project started from (reference only).
-- Git workflow: commit every significant development locally on `develop` with a clear
-  message; **push to `origin` only after finishing a feature/milestone, or when the
-  user asks explicitly**. Local `develop` has no upstream yet — the first push is
-  `git push -u origin develop`. Never push to `template`.
+- Git workflow: **never commit anything unless the user explicitly asks — ask the
+  user before every commit.** When the user approves, commit locally on `develop` with
+  a clear message. **Push to `origin` only after finishing a feature/milestone, or
+  when the user asks explicitly** — never push to `template`. Check
+  `git branch -vv` before pushing (use `git push -u origin develop` if there is no
+  upstream).
 - Pi connection lives in local, git-ignored `deploy.conf` (template:
   `deploy.conf.example`). Read it locally when needed; **never copy its contents** (host/IP,
   username, port, remote directory) or any real IP/hostname/remote path/username into
@@ -57,7 +62,12 @@ _Last updated: 2026-12-26_
   checks SPI (`/dev/spidev0.0`) and installs the Waveshare e-Paper library pinned to
   commit `d28b3c4cfc78eef1c6cd6e6e3013654e449d2864` into the project-local `.deps/`
   folder with `pip --target --no-deps --no-cache-dir` (no sudo / no system Python
-  pollution). `.deps/` is git-ignored and excluded from rsync.
+  pollution).
+  The script reads `[display] driver/width/height` from `config.ini`: it skips the
+  download when the selected driver is already in `.deps/`, otherwise installs the
+  pinned library; it then verifies the driver module has an `EPD` class and its
+  `EPD_WIDTH`×`EPD_HEIGHT` match `config.ini`. Re-run `make install-deps` after
+  switching panels. `.deps/` is git-ignored and excluded from rsync.
 - **Pi Python path:** `scripts/rpi/env.sh` (sourced by `python.sh`, `debug.sh`,
   `run.sh` via `python.sh`) resolves the project `.venv` Python and exports
   `PYTHONPATH=$ROOT/src:$ROOT/.deps`. Use `scripts/rpi/python.sh` (or `make python`)
@@ -105,11 +115,12 @@ Sync only happens in `make run`, `make debug`, `make debug-script`, `make deploy
 5. **Verify before finishing:** run `make lint` and `make test`; for anything that runs
    on the Pi, run `make run` (or the relevant remote command) and report the real
    output. Use `make doctor` when SSH/Pi setup is in doubt.
-6. **Git workflow & secrets:** commit all significant development (meaningful, verified
-   changes) locally on `develop` with clear messages. **Push only after finishing a
-   feature/milestone, or when the user explicitly asks** — and only to `origin`
-   (`Ukukhumbula`), never to `template`. Record significant commits and pushes in the
-   progress log below.
+6. **Git workflow & secrets:** **never commit anything until the user explicitly asks
+   — ask the user before every commit.** When they ask for a commit, commit locally on
+   `develop` with clear messages. **Push only after finishing a feature/milestone, or
+   when the user explicitly asks** — and only to `origin` (`Ukukhumbula`), never to
+   `template`. Record significant changes (including uncommitted work awaiting
+   approval) and approved commits/pushes in the progress log below.
    - **Never commit unwanted, sensitive or generated files:** `deploy.conf`, `.env*`,
      SSH keys, tokens, passwords, certificates, `.venv/`, `.idea/`, `.vscode/`, caches
      (`.pytest_cache/`, `.ruff_cache/`), `__pycache__/`, `*.pyc`, `logs/`, `*.log`,
@@ -178,30 +189,40 @@ All development code must follow these rules (tracked as `R-CODE-1..5` in
 
 - `src/ukukhumbula/__init__.py` — package docstring + `__version__ = "0.1.0"`.
 - `src/ukukhumbula/__main__.py` — `python -m ukukhumbula` entry shim → `cli.cli()`.
-- `src/ukukhumbula/cli.py` — `parse_args()` (`--name`, `--log-file`), `cli()`:
-  sets up logging then calls `app.run()`.
-- `src/ukukhumbula/app.py` — core logic: `greet(name)`, `runtime_info()`, `run(name)`
-  (logs the greeting and `host=/machine=/python=/executable=` line).
+- `src/ukukhumbula/cli.py` — `parse_args()` (`--name`, `--config`, `--log-file`),
+  `cli()`: sets up logging, loads/validates `config.ini` (or `UKK_CONFIG`), then calls
+  `app.run(name, config)`; returns 2 on invalid config.
+- `src/ukukhumbula/app.py` — core logic: `greet(name)`, `runtime_info()`,
+  `run(name, config)` logs the greeting, the `host=/machine=/python=/executable=` line
+  and `display=<driver> size=<width>x<height>`.
+- `src/ukukhumbula/config.py` — `DisplayConfig(driver, width, height)` with `.module`
+  (`waveshare_epd.<driver>`), `Config(display)`, `config_path()` (arg > `UKK_CONFIG` >
+  `./config.ini`), `load_config()` + `ConfigError` validation.
 - `src/ukukhumbula/logging_setup.py` — `setup_logging()`, `prune_old_logs()`,
   `log_file_from_env()`, `IsoUtcFormatter`, `LOG_FORMAT`, `LOG_RETENTION_DAYS = 7`
   (`backupCount = 6` daily backups), `UKK_LOG_FILE` / `UKK_LOG_DIR`.
+- `config.ini` — app config; `[display] driver = epd5in65f`, `width = 600`,
+  `height = 448` (default dev panel Waveshare 5.65" F; change for any Waveshare panel).
 - `tests/conftest.py` — autouse fixture closing logging handlers after each test.
-- `tests/test_app.py`, `tests/test_cli.py`, `tests/test_logging_setup.py` — 12 pytest
-  tests total (core logic, CLI output/log file, format, rotation config, 7-day
-  pruning, handler replacement).
+- `tests/test_app.py`, `tests/test_cli.py`, `tests/test_config.py`,
+  `tests/test_logging_setup.py` — 24 pytest tests total (core logic, CLI/config flag,
+  config validation/defaults, log format, rotation config, 7-day pruning, handler
+  replacement).
 - `scripts/deploy.sh` — rsync laptop → Pi (exclusions incl. `.deps/`, `logs/`) +
   `scripts/rpi/bootstrap.sh`.
 - `scripts/remote.sh` — laptop-side runner: `run`, `script`, `python`, `install-deps`,
   `debug`, `debug-script`, `logs`, `status`, `restart`, `stop`, `service-install`, `ssh`.
-- `scripts/doctor.sh` — read-only health check (now also Python deps, Waveshare
-  driver, SPI).
+- `scripts/doctor.sh` — read-only health check (also Python deps, selected display
+  config + Waveshare driver resolution, SPI).
 - `scripts/rpi/env.sh` — sourced helper: resolves `$PYTHON` (project `.venv` else
   system python3) and exports `PYTHONPATH` with `src/` + `.deps/`.
 - `scripts/rpi/python.sh` — sources `env.sh`, then runs the Pi's Python.
 - `scripts/rpi/run.sh` — `python.sh -m ukukhumbula "$@"`.
-- `scripts/rpi/install-deps.sh` — Pi-side dependency installer for the Waveshare
-  5.65" (F) panel (apt packages if missing, SPI/group checks, pinned Waveshare
-  library into `.deps/`, import + panel-size verification; idempotent).
+- `scripts/rpi/install-deps.sh` — config-driven Pi dependency installer: reads
+  `[display]` from `config.ini`; apt packages if missing; SPI/group checks; skips the
+  download when the selected driver is already in `.deps/`, otherwise installs the
+  pinned Waveshare library; verifies the `EPD` class and `EPD_WIDTH`×`EPD_HEIGHT`
+  match `config.ini`; idempotent.
 - `scripts/rpi/debug.sh` — same under `debugpy` on `127.0.0.1:$DEBUG_PORT`.
 - `scripts/rpi/bootstrap.sh` — creates `.venv --system-site-packages --without-pip`,
   prints interpreter.
@@ -219,11 +240,17 @@ All development code must follow these rules (tracked as `R-CODE-1..5` in
 - Tests: `tests/`, `pythonpath = ["src"]`, run with `uv run pytest -q`.
 - Package lives in `src/ukukhumbula/`; console entry point
   `ukukhumbula = "ukukhumbula.cli:cli"`.
-- No runtime dependencies yet in `pyproject.toml` (Phase 0 app code).
+- No third-party dependencies yet in `pyproject.toml` (app code is stdlib only).
 - Pi dependencies: apt `python3-pil`, `python3-numpy`, `python3-spidev`,
   `python3-gpiozero`; Waveshare `waveshare_epd` (pinned commit, installed into
   `.deps/` by `make install-deps`, git-ignored, rsync-excluded). Never `sudo pip
   install` into system Python; never commit `.deps/`.
+- Display selection lives only in `config.ini` `[display]` (`driver`, `width`,
+  `height`), parsed by `config.py`; don't hardcode a panel/driver in app logic. The
+  dev default is `epd5in65f` 600×448. Any Waveshare `waveshare_epd` driver can be
+  selected; after changing it, run `make install-deps` + `make doctor` and update
+  README/tests/config docs. Never hardcode panel dimensions in the install script.
+- **Git:** never commit unless the user explicitly asks; ask before every commit.
 - `uv.lock` is generated by `uv`; it is git-ignored and never committed (it stays in
   the local working copy and is regenerated by `uv sync` / `uv lock`).
 - No VS Code/editor-specific files or templates; PyCharm `.idea/` is local/ignored.
@@ -279,6 +306,21 @@ All development code must follow these rules (tracked as `R-CODE-1..5` in
   `d28b3c4cfc78`), buffer conversion offline (white 0x11 / red 0x44 / black 0x00,
   134400 bytes), `make doctor` ok. No panel refresh performed yet. App behaviour still
   pending open questions.
-- **Next:** confirm Phase 1 behaviour hints with the user (image source, refresh
-  timing, selection, processing, service), then implement the display feature
-  incrementally with tests and commit locally on `develop`.
+- **2026-12-26 — configurable display selection (checkpoint commit before banner
+  work, per user request):** Added `config.ini` with `[display] driver/width/height` (dev default
+  `epd5in65f`, 600×448) and `src/ukukhumbula/config.py` (`load_config`, `config_path`,
+  `ConfigError`, `DisplayConfig`/`Config`). CLI gets `--config` / `UKK_CONFIG`;
+  `app.run(name, config)` logs `display=<driver> size=<W>x<H>`; tests split into
+  `test_config.py` + updated `test_cli.py`/`test_app.py` (24 pass, lint clean).
+  `install-deps.sh` now reads the selected display from config.ini, skips the pip
+  download when that driver is already in `.deps/`, otherwise installs the pinned
+  Waveshare library, and verifies the `EPD` class + `EPD_WIDTH`×`EPD_HEIGHT` match
+  config. `doctor.sh` validates the selected display config + driver dynamically.
+  Verified on Pi: fresh install, skip-on-rerun, and simulated switch to
+  `epd7in5_V2` 800×480 then back to `epd5in65f` 600×448; make doctor ok. README/llms
+  updated. **Git rule: never commit unless the user explicitly asks; ask first.**
+  (The earlier dependency commit `ba2c3cd` happened before this rule; this checkpoint
+  was committed at the user's explicit request before starting banner work.)
+- **Next:** implement the banner screen feature (show banner for `banner_seconds`,
+  clear + sleep on finish/interrupt/error, clean exit on SIGINT/SIGTERM); keep it
+  uncommitted until the user asks to commit.

@@ -3,10 +3,14 @@
 from __future__ import annotations
 
 import argparse
+import logging
 from collections.abc import Sequence
 
 from .app import run
+from .config import CONFIG_ENV_VAR, DEFAULT_CONFIG_FILE, ConfigError, load_config
 from .logging_setup import DEFAULT_LOG_DIR, DEFAULT_LOG_FILE, LOG_RETENTION_DAYS, setup_logging
+
+log = logging.getLogger("ukukhumbula")
 
 
 def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
@@ -16,6 +20,12 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
         description="Hello-world boilerplate that runs on the Raspberry Pi over SSH.",
     )
     parser.add_argument("--name", default="World", help="who to greet (default: World)")
+    parser.add_argument(
+        "--config",
+        default=None,
+        metavar="PATH",
+        help=f"application config file (env: {CONFIG_ENV_VAR}, default {DEFAULT_CONFIG_FILE})",
+    )
     parser.add_argument(
         "--log-file",
         default=None,
@@ -28,8 +38,13 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
 
 
 def cli(argv: Sequence[str] | None = None) -> int:
-    """Entry point: parse arguments, set up logging and run the app."""
+    """Entry point: parse arguments, set up logging/configuration and run the app."""
     args = parse_args(argv)
     setup_logging(args.log_file)
-    run(args.name)
+    try:
+        config = load_config(args.config)
+    except ConfigError as exc:
+        log.error("invalid configuration: %s", exc)
+        return 2
+    run(args.name, config)
     return 0

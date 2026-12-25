@@ -14,10 +14,12 @@ details stay in local git-ignored `deploy.conf` and are never committed.
 - `README.md`: user-facing quickstart and commands.
 
 ## What it does
-- `python -m ukukhumbula` logs `Hello, World!` plus `host=... machine=... python=... executable=...`
-  to the console and the running log file; optional `--name X` logs `Hello, X!`.
+- `python -m ukukhumbula` loads `config.ini` ([display] driver/width/height; override
+  `--config PATH` or `UKK_CONFIG`), logs `Hello, World!`, host/Python info and
+  `display=<driver> size=<W>x<H>` to the console and the running log file; optional
+  `--name X` logs `Hello, X!`.
 - Log format (shared console + file, ISO-8601 UTC ms):
-  `2026-12-26T10:00:00.000Z INFO     ukukhumbula [12345] app:run:27 - Hello, World!`
+  `2026-12-26T10:00:00.000Z INFO     ukukhumbula [12345] app:run:29 - Hello, World!`
   (`<ts> <LEVEL> <logger> [<pid>] <module>:<function>:<line> - <message>`).
 - Running log: `logs/ukukhumbula.log` (override `--log-file`, `UKK_LOG_FILE`, `UKK_LOG_DIR`),
   rotates daily at local midnight, keeps only the last 7 days, auto-deletes older rotated
@@ -25,27 +27,41 @@ details stay in local git-ignored `deploy.conf` and are never committed.
 - `make run` rsyncs the project to the Pi configured in local git-ignored `deploy.conf`,
   prepares `.venv`, and runs the app with the Pi's Python; output streams to the laptop.
 - `make test` / `make lint` run pytest/ruff locally with uv (no Pi needed).
+- `make install-deps` runs `scripts/rpi/install-deps.sh` on the Pi: reads selected display
+  from `config.ini`, ensures apt packages, checks SPI/groups, installs pinned Waveshare
+  library into `.deps/` only if selected driver is missing, verifies EPD class + resolution.
+  Re-run after switching displays (`make install-deps` again is expected/okay).
 - `make debug` runs debugpy on the Pi (127.0.0.1:5678) + SSH tunnel; `make service-install`
-  installs the oneshot unit `deploy/ukukhumbula.service`; `make doctor` checks the setup.
+  installs the oneshot unit `deploy/ukukhumbula.service`; `make doctor` checks the setup
+  incl. selected display config + driver + SPI.
 
 ## Files / modular layout
+- `config.ini`: app config `[display] driver = epd5in65f`, `width = 600`, `height = 448`
+  (dev default = Waveshare 5.65" F; any Waveshare e-Paper driver under `waveshare_epd`
+  can be selected with its resolution).
 - `src/ukukhumbula/__init__.py`: package metadata.
 - `src/ukukhumbula/__main__.py`: `python -m ukukhumbula` entry shim.
-- `src/ukukhumbula/cli.py`: argparse (--name, --log-file), cli() entry point.
-- `src/ukukhumbula/app.py`: core logic — greet(), runtime_info(), run().
+- `src/ukukhumbula/cli.py`: argparse (--name, --config, --log-file), cli() entry point.
+- `src/ukukhumbula/app.py`: core logic — greet(), runtime_info(), run(name, config) logs
+  greeting + runtime info + `display=<driver> size=<W>x<H>`.
+- `src/ukukhumbula/config.py`: load_config(), config_path(), ConfigError, DisplayConfig,
+  Config; validates config.ini; env UKK_CONFIG.
 - `src/ukukhumbula/logging_setup.py`: setup_logging(), prune_old_logs(), log_file_from_env(),
   IsoUtcFormatter, LOG_FORMAT; TimedRotatingFileHandler(midnight, backupCount=6),
   LOG_RETENTION_DAYS=7.
 - `tests/conftest.py`: shared autouse fixture closing logging handlers after each test.
-- `tests/test_app.py`, `tests/test_cli.py`, `tests/test_logging_setup.py`: 12 pytest tests.
-- `scripts/deploy.sh` (rsync + Pi bootstrap), `scripts/remote.sh`, `scripts/doctor.sh`,
-  `scripts/rpi/*.sh`.
+- `tests/test_app.py`, `tests/test_cli.py`, `tests/test_config.py`,
+  `tests/test_logging_setup.py`: 24 pytest tests.
+- `scripts/deploy.sh` (rsync + Pi bootstrap), `scripts/remote.sh` (incl. install-deps),
+  `scripts/doctor.sh`, `scripts/rpi/*.sh` (env.sh, python.sh, run.sh, debug.sh,
+  install-deps.sh, bootstrap.sh, install-service.sh).
 - `deploy/ukukhumbula.service`: oneshot systemd template (no hardware yet).
 - `deploy.conf.example` (template) and `deploy.conf` (local, git-ignored).
 - `Makefile`, `pyproject.toml` (entry ukukhumbula.cli:cli, deps: none),
   `.github/workflows/ci.yml`; `uv.lock` generated locally and git-ignored.
 - `AGENTS.md`, `requirements.md`, `README.md`, `llms.txt`.
 - `logs/`: runtime running log only; git-ignored (never committed).
+- `.deps/`: Pi-only locally installed Waveshare driver (git-ignored, rsync-excluded).
 - No VS Code files/templates; IDE is PyCharm (`.idea/` local, git-ignored).
 
 ## Commands
@@ -68,11 +84,13 @@ details stay in local git-ignored `deploy.conf` and are never committed.
 - Current Pi: Python 3.13.5, aarch64; passwordless SSH key login and rsync confirmed.
 
 ## Display (confirmed hardware) & Pi dependencies
-- Waveshare 5.65inch e-Paper Module (F): 600x448, 7 colours (black, white, green, blue,
-  red, yellow, orange), SPI0 CE0 (DIN pin 19, CLK 23, CS 24, DC GPIO25 pin 22, RST GPIO17
-  pin 11, BUSY GPIO24 pin 18), refresh <35 s, driver `waveshare_epd.epd5in65f` (`EPD`:
-  init/Clear/getbuffer/display/sleep). Panel care: sleep after refresh, clear on wake,
-  interval >=180 s and refresh at least once every 24 h.
+- Waveshare 5.65inch e-Paper Module (F) (dev default): 600x448, 7 colours (black, white,
+  green, blue, red, yellow, orange), SPI0 CE0 (DIN pin 19, CLK 23, CS 24, DC GPIO25 pin 22,
+  RST GPIO17 pin 11, BUSY GPIO24 pin 18), refresh <35 s, driver `waveshare_epd.epd5in65f`
+  (`EPD`: init/Clear/getbuffer/display/sleep). Any Waveshare e-Paper panel can be selected
+  via `config.ini` [display] driver/width/height; installer/doctor/app all read it.
+  Panel care: sleep after refresh, clear on wake, interval >=180 s and refresh at least
+  once every 24 h.
 - `make install-deps` -> `scripts/rpi/install-deps.sh` (python3 on Pi): apt packages
   python3-pil, python3-numpy, python3-spidev, python3-gpiozero (+pip/git), SPI + group
   checks, Waveshare library pinned at commit d28b3c4cfc78eef1c6cd6e6e3013654e449d2864
@@ -88,17 +106,19 @@ details stay in local git-ignored `deploy.conf` and are never committed.
 ## Git
 - origin = git@github.com:ujjaldey/Ukukhumbula.git (project repo, branch develop);
   template = Raspberry-PI-Remote-Development (reference only).
-- Commit all significant development locally; push to origin only after finishing a
-  feature/milestone or when the user asks explicitly. First push: `git push -u origin develop`.
+- NEVER commit anything unless the user explicitly asks; ask the user before every commit.
+- Push to origin only after finishing a feature/milestone or when the user asks explicitly;
+  never push to template.
 - Never commit unwanted/sensitive/generated files or info (deploy.conf, .env*, keys, tokens,
   caches, logs, bytecode, .venv, .deps, .idea, uv.lock, real IPs/hostnames/paths); review staged
   files before every commit.
 - ALWAYS update README.md setup/install/usage instructions when commands, dependencies,
-  display hardware or configuration change (and keep AGENTS.md, requirements.md, llms.txt
-  in sync).
+  display hardware/selection or configuration change (and keep AGENTS.md, requirements.md,
+  llms.txt in sync).
 
 ## Not yet implemented
 - E-ink app behaviour (display rendering loop, image source/processing, refresh schedule).
-  Hardware + dependencies are installed and verified on the Pi; Phase 1 scope details are
-  TBD in `requirements.md`; confirm with the user before implementing. A paused earlier
-  draft is in `git stash` (stash@{0}) only for reference and is not approved scope.
+  Hardware, dependencies and configurable display selection (`config.ini`) are installed and
+  verified on the Pi; app behaviour details are still TBD in `requirements.md`; confirm with
+  the user before implementing. A paused earlier draft is in `git stash` (stash@{0}) only for
+  reference and is not approved scope.

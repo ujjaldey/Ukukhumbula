@@ -1,11 +1,13 @@
 #!/usr/bin/env bash
-# Runs ON the Raspberry Pi. Installs the dependencies for the Waveshare 5.65inch
-# e-Paper Module (F) and verifies the driver imports with the project's Python.
-# Idempotent: safe to run repeatedly. System packages use apt + sudo; the
-# Waveshare driver is installed into the project-local .deps/ folder (no sudo).
+# Runs ON the Raspberry Pi. Installs the dependencies for the Waveshare e-Paper
+# panel selected in config.ini and verifies its driver with the project's Python.
+# Idempotent and clean: system packages use apt + sudo only if missing; the
+# Waveshare driver library goes into the project-local .deps/ folder (no sudo).
+# Re-run `make install-deps` after switching [display] in config.ini.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+cd "$ROOT"
 # shellcheck source=scripts/rpi/env.sh
 source "$ROOT/scripts/rpi/env.sh"
 
@@ -59,34 +61,64 @@ if [[ "$groups" != *" spi "* || "$groups" != *" gpio "* ]]; then
   echo "         Run: sudo usermod -aG spi,gpio $(id -un)   then reconnect." >&2
 fi
 
-echo "==> Installing Waveshare e-Paper driver into $DEPS_DIR (ref ${WAVESHARE_EPD_REF:0:12})"
-tmp_dir="$ROOT/.deps.tmp.$$"
-rm -rf "$tmp_dir"
-trap 'rm -rf "$tmp_dir"' EXIT
+if ! selected="$("$PYTHON" - <<'PY'
+import sys
 
-PIP_DISABLE_PIP_VERSION_CHECK=1 "$PYTHON" -m pip install \
-  --quiet --no-cache-dir --no-deps --target "$tmp_dir" "$WAVESHARE_EPD_SRC"
+from ukukhumbula.config import ConfigError, load_config
 
-rm -rf "$DEPS_DIR"
-mv "$tmp_dir" "$DEPS_DIR"
-trap - EXIT
+try:
+    display = load_config().display
+except ConfigError as exc:
+    sys.exit(str(exc))
+print(display.driver, display.width, display.height)
+PY
+)"; then
+  echo "ERROR: invalid or missing config.ini on the Pi - fix it and retry." >&2
+  exit 1
+fi
+read -r SELECTED_DRIVER SELECTED_WIDTH SELECTED_HEIGHT <<< "$selected"
+echo "==> Selected display from config.ini: $SELECTED_DRIVER (${SELECTED_WIDTH}x${SELECTED_HEIGHT})"
 
-echo "==> Verifying imports and driver constants"
-"$PYTHON" - <<'PY'
+if "$PYTHON" -c "import waveshare_epd.${SELECTED_DRIVER}" >/dev/null 2>&1; then
+  echo "--> Waveshare driver library already installed in $DEPS_DIR (skipping download)"
+else
+  echo "==> Installing Waveshare e-Paper library into $DEPS_DIR (ref ${WAVESHARE_EPD_REF:0:12})"
+  tmp_dir="$ROOT/.deps.tmp.$$"
+  rm -rf "$tmp_dir"
+  trap 'rm -rf "$tmp_dir"' EXIT
+  PIP_DISABLE_PIP_VERSION_CHECK=1 "$PYTHON" -m pip install \
+    --quiet --no-cache-dir --no-deps --target "$tmp_dir" "$WAVESHARE_EPD_SRC"
+  rm -rf "$DEPS_DIR"
+  mv "$tmp_dir" "$DEPS_DIR"
+  trap - EXIT
+fi
+
+echo "==> Verifying selected driver and installed package versions"
+"$PYTHON" - "$SELECTED_DRIVER" "$SELECTED_WIDTH" "$SELECTED_HEIGHT" <<'PY'
+import importlib
 import importlib.metadata as metadata
+import sys
 
-from waveshare_epd import epd5in65f
-
-panel = epd5in65f.EPD()
-if (panel.width, panel.height) != (600, 448):
-    raise SystemExit(f"unexpected panel size: {panel.width}x{panel.height}")
+driver, width, height = sys.argv[1], int(sys.argv[2]), int(sys.argv[3])
+module = importlib.import_module(f"waveshare_epd.{driver}")
+if not hasattr(module, "EPD"):
+    raise SystemExit(
+        f"ERROR: waveshare_epd.{driver} has no EPD class; check [display] driver in config.ini"
+    )
+module_width = getattr(module, "EPD_WIDTH", width)
+module_height = getattr(module, "EPD_HEIGHT", height)
+if (int(module_width), int(module_height)) != (width, height):
+    raise SystemExit(
+        f"ERROR: config.ini says {width}x{height} but waveshare_epd.{driver} is "
+        f"{module_width}x{module_height}; fix [display] width/height in config.ini"
+    )
 versions = []
 for name in ("pillow", "numpy", "spidev", "gpiozero"):
     try:
         versions.append(f"{name} {metadata.version(name)}")
     except metadata.PackageNotFoundError:
         versions.append(name)
-print(f"--> epd5in65f ready: {panel.width}x{panel.height}, 7 colours")
+print(f"--> waveshare_epd.{driver} ready: {module_width}x{module_height}")
 print("--> " + ", ".join(versions))
 PY
 

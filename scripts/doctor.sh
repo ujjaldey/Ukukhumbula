@@ -111,10 +111,11 @@ else
   fail "missing system Python dependencies - on the Pi run: make install-deps"
 fi
 
-if remote "PYTHONPATH='$RPI_DIR/src:$RPI_DIR/.deps' '$PY' -c 'from waveshare_epd import epd5in65f'"; then
-  ok "Waveshare e-Paper driver importable (epd5in65f, 600x448)"
+CHECK_DISPLAY_PY="from ukukhumbula.config import load_config; import importlib; c=load_config(); m=importlib.import_module(c.display.module); w=getattr(m, \"EPD_WIDTH\", c.display.width); h=getattr(m, \"EPD_HEIGHT\", c.display.height); assert hasattr(m, \"EPD\") and (int(w), int(h)) == (c.display.width, c.display.height); print(c.display.driver + \" \" + str(c.display.width) + \"x\" + str(c.display.height))"
+if display_info=$(remote "cd '$RPI_DIR' 2>/dev/null && ./scripts/rpi/python.sh -c '$CHECK_DISPLAY_PY'"); then
+  ok "display config + Waveshare driver ready: $display_info (config.ini)"
 else
-  fail "Waveshare e-Paper driver not installed - run: make install-deps"
+  fail "display config/driver not ready - check [display] in config.ini, then run: make deploy && make install-deps"
 fi
 
 if remote 'test -e /dev/spidev0.0'; then
