@@ -108,7 +108,8 @@ journalctl -u memorias3 -f
 ## Using Memorias3
 
 - Open the web UI by hostname:
-  **`http://<hostname>.local:8080/`** (for example `http://raspberrypi.local:8080/`).
+  **`http://<hostname>.local/`** (for example `http://raspberrypi.local/`; default
+  port 80, no port suffix needed).
   The QR code on the startup banner opens this same URL.
 - **Status:** current photo, slideshow status card (auto-refreshes every 3s) showing
   lifecycle statuses: **Initiating** (banner/startup), **Loading** (loading the photo
@@ -150,7 +151,8 @@ journalctl -u memorias3 -f
 
 `/opt/memorias3/config.ini` is the user-editable configuration file. You can change
 any parameter there — display driver/size/color mode, web `host`/`port`/`hostname`
-(even low ports such as `port = 80`; the service is granted `CAP_NET_BIND_SERVICE`),
+(port 80 is the default and works because the service is granted
+`CAP_NET_BIND_SERVICE`; change `port` and include `:port` in the URL if needed),
 heartbeat pin, and paths — then apply with:
 
 ```bash

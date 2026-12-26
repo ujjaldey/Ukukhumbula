@@ -249,7 +249,7 @@ fi
 echo
 echo "==> Memorias3 installed successfully."
 echo "    Manage service: memorias3 start | stop | restart | status | logs"
-echo "    Web UI:         http://$(hostname).local:8080/ (or your configured hostname)"
+echo "    Web UI:         http://$(hostname).local/ (port 80 default; see config.ini)"
 echo "    Version:        $INSTALL_DIR/version.txt ($WHEEL_VERSION)"
 echo "    Photos folder:  $LINK_PATH/photos"
 echo "    Config file:    $LINK_PATH/config.ini"

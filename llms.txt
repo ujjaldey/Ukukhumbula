@@ -166,7 +166,7 @@ aarch64, Python 3.13.5, SPI enabled; connection details only in local git-ignore
 - Single instance: `InstanceLock(<db_path>.lock)`; second app start logs owner pid/path and exits code 3 without touching display/photos. Uploader is not blocked.
 
 ## Web UI / controls / heartbeat (2026-12-26)
-- `[web]` in config.ini: `host=0.0.0.0`, `port=8080`, `hostname=` (empty auto `<system-hostname>.local`); access by hostname `http://<hostname>:8080/`; banner QR encodes this URL.
+- `[web]` in config.ini: `host=0.0.0.0`, `port=80`, `hostname=` (empty auto `<system-hostname>.local`); access by hostname `http://<hostname>/`; banner QR encodes this URL.
 - Bootstrap 5 dark + Font Awesome responsive UI menus: Status (full-width current photo+thumbnail, Previous/Pause/Next controls, history thumbnail strip with Latest), Upload Photos (overwrite checked default, sliders), List Photos (search, pagination, thumbnails, live display counts, click modal metadata + visible/favorite toggles), Settings.
 - APIs: GET /api/status|settings|photos?page&page_size&search, /api/photos/<id>/thumbnail|preview; POST /api/settings|control(pause/resume/toggle_pause/next/previous)|upload; PATCH /api/photos/<id> visible/favorite.
 - `[heartbeat]` config.ini: enabled=true, pin=22 (BCM; PWM calm breathing via gpiozero PWMLED); reserved display GPIO pins 8,10,11,17,18,24,25 rejected. Banner defaults: banner_seconds=5, show_banner=true. **202 tests**.

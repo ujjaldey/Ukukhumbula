@@ -36,7 +36,7 @@ def test_shipped_config_selects_dev_panel_and_slideshow_defaults() -> None:
     assert cfg.display.color_mode == "auto"
     assert cfg.display.module == "waveshare_epd.epd5in65f"
     assert cfg.slideshow == SlideshowConfig(photos_dir="photos", db_path="data/ukukhumbula.db")
-    assert cfg.web == WebConfig(host="0.0.0.0", port=8080, hostname="")
+    assert cfg.web == WebConfig(host="0.0.0.0", port=80, hostname="")
     assert cfg.heartbeat == HeartbeatConfig(enabled=True, pin=22)
 
 
@@ -114,7 +114,8 @@ def test_web_base_url_uses_configured_or_auto_hostname(
 ) -> None:
     monkeypatch.setattr("ukukhumbula.config.platform.node", lambda: "photo-frame")
     assert WebConfig().public_hostname() == "photo-frame.local"
-    assert WebConfig().base_url() == "http://photo-frame.local:8080/"
+    assert WebConfig().base_url() == "http://photo-frame.local/"
+    assert WebConfig(port=8080, hostname="frame.lan").base_url() == "http://frame.lan:8080/"
     explicit = WebConfig(port=9090, hostname="frame.lan")
     assert explicit.public_hostname() == "frame.lan"
     assert explicit.base_url() == "http://frame.lan:9090/"

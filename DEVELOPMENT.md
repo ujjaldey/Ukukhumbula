@@ -33,7 +33,7 @@ Banner layout — everything is centred in one column, in order:
 
 1. **“Memorias 3”** — largest headline in **Alkatra** (variable bold weight, capped
    to 82% of panel width, ~95 px at 600×448) with padding above/below
-2. Sample **QR code** — centred, placed low on the panel (opens the built-in web UI URL from `[web] hostname/port`; default `<system-hostname>.local:8080`)
+2. Sample **QR code** — centred, placed low on the panel (opens the built-in web UI URL from `[web] hostname/port`; default `http://<system-hostname>.local/` (port 80))
 3. Attribution lines at the bottom: **“Project Ukukhumbula”** and
    **“Designed and Built by **Ujjal Dey**.”** (“Ujjal Dey” bold) — smaller text
    (about 19 px / 14 px at 600×448), no italic, no date/time
@@ -409,7 +409,7 @@ before exiting cleanly.
   are mutually exclusive.
 - **Web UI / API (`web_server.py` + `web_ui.html`):** stdlib ThreadingHTTPServer
   started in `app.run(web=True)` from CLI; `[web]` in `config.ini` holds `host`
-  (default `0.0.0.0`), `port` (default `8080`), `hostname` (empty = auto
+  (default `0.0.0.0`), `port` (default `80`), `hostname` (empty = auto
   `<platform.node()>.local`); `WebConfig.base_url()` builds the public URL used for
   browser access **and the banner QR code** (`show_banner(..., qr_data=config.web.base_url())`).
   API: `GET /`, `/api/photos/<id>` (single photo metadata), `/api/status` (display, slideshow control state, sleep state,
