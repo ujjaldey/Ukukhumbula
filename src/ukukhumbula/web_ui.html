@@ -570,6 +570,8 @@
   function updateControlButtonStates() {
     const busy = state.actionBusy || state.restarting;
     const slide = state.status && state.status.slideshow ? state.status.slideshow : null;
+    const loading = !!slide && slide.phase === "loading";
+    const blocked = busy || loading;
     const sleep = state.status && state.status.sleep ? state.status.sleep : null;
     const mode = slide ? (slide.mode || "idle") : "idle";
     const sleeping = mode === "sleep" || (!!sleep && !!sleep.active_now && mode !== "single_photo");
@@ -588,12 +590,12 @@
     for (const id of ACTION_BUTTON_IDS) {
       const btn = $(id);
       if (!btn) continue;
-      btn.disabled = busy || (Object.prototype.hasOwnProperty.call(enabled, id) && !enabled[id]);
+      btn.disabled = blocked || (Object.prototype.hasOwnProperty.call(enabled, id) && !enabled[id]);
     }
     const headerRefresh = $("btn-header-refresh");
-    if (headerRefresh) headerRefresh.disabled = busy || state.refreshingPage;
+    if (headerRefresh) headerRefresh.disabled = blocked || state.refreshingPage;
     const restartBtn = $("btn-restart-app");
-    if (restartBtn) restartBtn.disabled = busy || state.refreshingPage;
+    if (restartBtn) restartBtn.disabled = blocked || state.refreshingPage;
     const confirmRestartBtn = $("btn-confirm-restart");
     if (confirmRestartBtn) confirmRestartBtn.disabled = busy;
   }
@@ -784,7 +786,7 @@
     else if (mode === "single_photo" && !phaseLabels[slide.phase]) statusText = "Single photo";
     else if (mode === "no_photos" && !phaseLabels[slide.phase]) statusText = "No photos";
     if (slide.paused && slide.phase !== "terminating") statusText = "Displaying";
-    if (state.actionBusy && state.busyAction === "next") statusText = "Changing photo…";
+    if (state.actionBusy && state.busyAction === "next") statusText = "Changing photo";
     else if (state.actionBusy && state.busyAction === "wake_now") statusText = "Waking…";
     state.slideshowPhase = slide.phase || "";
     state.slideshowStatusText = statusText;

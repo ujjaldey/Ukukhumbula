@@ -732,6 +732,10 @@ All development code must follow these rules (tracked as `R-CODE-1..5` in
   `Displaying · next in <duration>` with 1 s local tick and 3 s periodic status/photo
   refresh; shared `formatCountdownDuration` with Favorites-only; paused freezes as
   `Displaying · next in ...`. **229 tests pass**, lint clean.
+- **2026-12-26 — disable controls while loading (uncommitted):** Status control buttons,
+  modal actions, header Refresh and Restart App are disabled while slideshow phase is
+  `loading` (photo load/e-ink refresh) in addition to in-flight actions. **229 tests
+  pass**, lint clean.
 - **2026-12-26 — default web port 80 (uncommitted):** Changed default `[web] port`
   from 8080 to **80** across `config.py` (`DEFAULT_WEB_PORT = 80`), shipped `config.ini`,
   installer output, release notes, and docs/tests. URLs omit the port suffix on 80

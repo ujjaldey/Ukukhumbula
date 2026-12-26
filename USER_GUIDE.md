@@ -118,7 +118,8 @@ journalctl -u memorias3 -f
   **Offline** (app not running/unreachable); while displaying it shows a live 1s
   countdown to the next photo using the same duration format as the Favorites-only
   button, e.g. `Displaying · next in 1m` / `Displaying · next in 45s`; when paused the
-  countdown freezes as `Displaying · next in ...`), slideshow controls (Previous, Pause/Resume, Next,
+  countdown freezes as `Displaying · next in ...`), slideshow controls disabled while
+  an image is loading/refreshing (Previous, Pause/Resume, Next,
   Sleep now, Wake up now, **Favorites only** — its label shows the configured
   favorites-only duration in hours, default 6h**) and photo history (click any history
   thumbnail to show that photo again). **Favorites only** shows only visible favorite
