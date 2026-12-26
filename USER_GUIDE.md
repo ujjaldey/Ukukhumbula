@@ -142,8 +142,9 @@ journalctl -u memorias3 -f
   sharpness/saturation, choose overwrite behavior, and upload. Supported formats
   include JPG, PNG, WEBP, HEIC/HEIF and RAW/DNG. Vertical photos are skipped with a
   message.
-- **List Photos:** search/paginate photos, open a photo for details, mark favorites,
-  hide/unhide photos, or click **Show now**.
+- **List Photos:** search/paginate photos (up to 60 per page in a responsive 3/4/6-column
+  grid), open a photo for details, mark favorites, hide/unhide photos, or click
+  **Show now**.
 - **Settings:** configure the startup banner, sleep schedule, slide interval,
   **Slideshow order** (Bootstrap dropdown: Fair random / Random / Sequential filename
   A–Z / Newest first), **Favorites-only duration** (in hours; decimals supported, e.g.

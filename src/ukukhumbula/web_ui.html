@@ -89,7 +89,9 @@
   .history-item { cursor: pointer; transition: border-color .15s; }
   .history-item:hover { border-color: var(--ukk-accent); }
   .history-item:focus-visible { outline: 2px solid var(--ukk-accent); outline-offset: 2px; }
-  .photo-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(165px, 1fr)); gap: .85rem; }
+  .photo-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .6rem; }
+  @media (min-width: 576px) { .photo-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .75rem; } }
+  @media (min-width: 992px) { .photo-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: .85rem; } }
   .photo-card .thumb { height: 92px; }
   .photo-card { cursor: pointer; transition: border-color .15s, transform .1s; }
   .photo-card:hover { border-color: var(--ukk-accent); }
@@ -143,7 +145,6 @@
   @media (max-width: 575.98px) {
     main.container-xl { padding-left: .75rem; padding-right: .75rem; padding-top: .9rem !important; }
     .navbar-brand { font-size: 1.05rem; }
-    .photo-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .6rem; }
     .history-strip { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .5rem; }
     .current-thumb-wrap { width: 116px; max-width: 38%; }
     .photo-card .thumb { height: 84px; }
@@ -480,7 +481,7 @@
     slideshowPaused: false,
     nextChangeAt: null,
     nextChangeRemaining: null,
-    photos: { page: 1, pageSize: 12, search: "", filter: "all", totalPages: 1, total: 0 },
+    photos: { page: 1, pageSize: 60, search: "", filter: "all", totalPages: 1, total: 0 },
     activeSection: "status"
   };
 

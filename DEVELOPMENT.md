@@ -446,7 +446,8 @@ before exiting cleanly.
   in-progress operation — and history thumbnails highlighted by `current` (primary border,
   no Latest label); optimistic status updates + `/api/status` polling
   (`waitForStatus`) reflect actions before the e-paper refresh completes; List Photos search + grouped Bootstrap filter radio buttons (All/Hidden/Favorites)/pagination/thumbnail cards (live count polling via `refreshPhotoLive` while active) (shown-count
-  overlay, one-line filename; fixed 12 per page with pagination, no page-size selector)
+  overlay, one-line filename; responsive 3/4/6-column grid, max 60 photos per page with
+  pagination controls, no page-size selector)
   + click modal with preview, Visible/Favorite/Display count
   as pill badges, Show now + visible/favorite toggles; Upload overwrite checkbox checked
   by default (unchecked -> `_2`, `_3` names + new DB rows), selected previews and results

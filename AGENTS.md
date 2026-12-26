@@ -767,3 +767,7 @@ All development code must follow these rules (tracked as `R-CODE-1..5` in
   updated to Raspberry Pi any model (including Zero) and Raspberry Pi OS
   (Debian-based); tests badge 230 passed; README/USER_GUIDE/DEVELOPMENT wording notes
   any Pi model incl. Pi Zero and Raspberry Pi OS (generic Debian also works).
+- **2026-12-26 — List Photos responsive grid + 60/page (uncommitted):** List Photos grid
+  now uses explicit responsive columns 3 (mobile) / 4 (>=576px) / 6 (>=992px); page size
+  default and API max clamp both 60 (`DEFAULT_PHOTOS_PAGE_SIZE`/`MAX_PHOTOS_PAGE_SIZE`)
+  with existing pagination controls. Docs/tests updated. **230 tests pass**, lint clean.
