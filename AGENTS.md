@@ -583,7 +583,8 @@ All development code must follow these rules (tracked as `R-CODE-1..5` in
   history display, README/DEVELOPMENT/requirements updates. **202 tests pass**, lint clean.
 - **Next:** verify slideshow/color modes/no-photos screen/upload tool on Pi; confirm service mode
   and remaining questions. Favorites-only selection is implemented as the
-  **Favorites only (6h)** control (in-memory timer; reverts after 6h; not persisted).
+  **Favorites only** control (in-memory timer from DB `favorites_only_hours`; label
+  shows configured hours; reverts after expiry; not persisted).
 - **2026-12-26 — split docs into user + developer READMEs (uncommitted):** Rewrote
   `README.md` as end-user setup/run instructions for installing directly on the
   Raspberry Pi (`bash scripts/rpi/install-deps.sh`, `bash scripts/rpi/run.sh`,
@@ -703,10 +704,21 @@ All development code must follow these rules (tracked as `R-CODE-1..5` in
   `/opt/memorias3/README.md`. Public-repo download instructions (latest API /
   version-specific curl / gh, no private/token steps) and release notes template
   updated. **221 tests pass**, lint clean.
-- **2026-12-26 — Favorites only (6h) control (uncommitted):** Header/slideshow controls add
-  **Favorites only (6h)** button; `/api/control` action `favorites_only` requires a
-  visible favorite photo, sets an in-memory 6-hour timer in `SlideshowControl`, wakes
-  the loop to show only visible favorite photos, displays remaining time on the button,
-  resets timer on click, and reverts to normal slideshow on expiry (or early fallback
-  if no favorites remain; not persisted across restarts). `pick_next_photo` gained
-  `favorites_only`. **224 tests pass**, lint clean.
+- **2026-12-26 — Favorites only control (uncommitted):** Header/slideshow controls add
+  **Favorites only** button; `/api/control` action `favorites_only` requires a visible
+  favorite photo, sets an in-memory timer configured by DB `favorites_only_hours`,
+  wakes the loop to show only visible favorite photos, displays remaining time on the
+  button, resets timer on click, and reverts to normal slideshow on expiry (or early
+  fallback if no favorites remain; not persisted across restarts). `pick_next_photo`
+  gained `favorites_only`. **224 tests pass**, lint clean.
+- **2026-12-26 — Favorites-only duration setting (uncommitted):** Added DB setting
+  `favorites_only_hours` (default 6.0, positive float, decimals supported) exposed in
+  Settings under Slideshow (input with `hours` addon); `/api/control`
+  `favorites_only` reads it and sets the in-memory timer (`hours*3600`), UI button label
+  reflects configured hours and remaining countdown, toast dynamic. **225 tests pass**,
+  lint clean.
+- **2026-12-26 — Slideshow order setting (uncommitted):** Added DB setting
+  `slideshow_order` (`fair` default / `random` / `sequential` filename A-Z / `newest`
+  id desc) exposed as Bootstrap `form-select` dropdown in Settings; `pick_next_photo`
+  supports order + `after_photo_id` for sequential/newest wrap; slideshow passes current
+  id. **227 tests pass**, lint clean.

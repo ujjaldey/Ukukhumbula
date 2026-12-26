@@ -21,6 +21,7 @@ from .photo_library import (
     get_interval_minutes,
     get_photo_history_limit,
     get_sleep_schedule,
+    get_slideshow_order,
     increment_display_count,
     pick_next_photo,
     resolve_photo,
@@ -342,6 +343,7 @@ def run_slideshow(
     slideshow = config.slideshow
     photo_size = (config.display.width, config.display.height)
     shown = 0
+    last_shown_id: int | None = None
     display_touched = False
     reset_after_sleep = False
     last_sleep_position: tuple[int, int] | None = None
@@ -437,8 +439,20 @@ def run_slideshow(
             interval_minutes = get_interval_minutes(active)
             interval_seconds = interval_minutes * 60.0
             favorites_only = control is not None and control.favorites_only_active()
+            order = get_slideshow_order(active)
+            after_photo_id = None
+            if control is not None:
+                current_id = control.status().get("current_photo_id")
+                after_photo_id = int(current_id) if current_id is not None else None
+            elif shown:
+                after_photo_id = last_shown_id
             item = pick_next_photo(
-                active, rng=rng, exclude_ids=failed_ids, favorites_only=favorites_only
+                active,
+                rng=rng,
+                exclude_ids=failed_ids,
+                favorites_only=favorites_only,
+                order=order,
+                after_photo_id=after_photo_id,
             )
             if item is None and favorites_only:
                 log.info(
@@ -448,7 +462,13 @@ def run_slideshow(
                 if control is not None:
                     control.clear_favorites_only()
                 favorites_only = False
-                item = pick_next_photo(active, rng=rng, exclude_ids=failed_ids)
+                item = pick_next_photo(
+                    active,
+                    rng=rng,
+                    exclude_ids=failed_ids,
+                    order=order,
+                    after_photo_id=after_photo_id,
+                )
             if item is None:
                 if control is not None:
                     control.set_mode("no_photos")
@@ -512,6 +532,7 @@ def run_slideshow(
                     break
                 continue
             increment_display_count(active, item.id)
+            last_shown_id = item.id
             shown += 1
             while not stop.is_set():
                 result = _wait_interval_result(control, stop, interval_seconds)
@@ -544,7 +565,7 @@ def run_slideshow(
                         _show_history_at_index(display, active_history, target_index, control)
                     continue
                 if result is WaitResult.FAVORITES_ONLY:
-                    log.info("slideshow: favorites-only mode activated for 6 hours")
+                    log.info("slideshow: favorites-only mode activated")
                     break
                 if result is WaitResult.SLEEP_NOW:
                     sleep_until = get_sleep_schedule(active).next_end(clock())

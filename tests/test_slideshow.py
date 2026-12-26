@@ -557,6 +557,26 @@ def test_slideshow_next_keeps_favorites_only_until_timer_expires(
     assert any("fav2.png" in line for line in shown_lines)
 
 
+def test_slideshow_respects_sequential_order(
+    tmp_path: Path, recording_display, caplog: pytest.LogCaptureFixture
+) -> None:
+    config = _make_config(tmp_path, names=("b.png", "c.png", "a.png"))
+    _set_interval(config, 0.001)
+    connection = ensure_library(config.slideshow.db_path, config.slideshow.photos_dir)
+    set_setting(connection, "slideshow_order", "sequential")
+    connection.close()
+    stop = ScriptedStop(lambda n, event: event.set() if n >= 3 else None)
+    with caplog.at_level(logging.INFO, logger="ukukhumbula.slideshow"):
+        shown = run_slideshow(recording_display, config, stop, now_fn=_midday)
+    assert shown == 3
+    showing = [
+        line.split("showing ", 1)[1].split(" (id=", 1)[0]
+        for line in caplog.text.splitlines()
+        if "slideshow: showing " in line
+    ]
+    assert showing == ["a.png", "b.png", "c.png"]
+
+
 def test_slideshow_favorites_only_without_favorites_resumes_normal(
     tmp_path: Path, recording_display, caplog: pytest.LogCaptureFixture
 ) -> None:

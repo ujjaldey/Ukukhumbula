@@ -7,8 +7,6 @@ import threading
 import time
 from enum import Enum
 
-FAVORITES_ONLY_SECONDS = 6 * 60 * 60
-
 
 class WaitResult(str, Enum):
     """Why a slideshow wait ended."""
@@ -102,8 +100,8 @@ class SlideshowControl:
             self._history_index = None
             return index
 
-    def request_favorites_only(self, duration_seconds: float = FAVORITES_ONLY_SECONDS) -> None:
-        """Show only favorite photos for `duration_seconds` (default 6 hours)."""
+    def request_favorites_only(self, duration_seconds: float) -> None:
+        """Show only favorite photos for `duration_seconds`."""
         duration = float(duration_seconds)
         if duration <= 0:
             raise ValueError("favorites-only duration must be > 0")

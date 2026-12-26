@@ -120,7 +120,15 @@ def test_web_server_starts_on_ephemeral_port_and_serves_ui(web) -> None:
     assert "modal-display-count" in html
     assert 'state.activeSection === "photos") refreshPhotoLive()' in html
     assert 'id="btn-favorites-only"' in html
-    assert "Favorites only (6h)" in html
+    assert 'id="set-favorites-hours" name="favorites_only_hours"' in html
+    assert 'id="set-order" name="slideshow_order"' in html
+    assert "Slideshow order" in html and "Fair random (least shown)" in html
+    assert "Favorites-only duration" in html
+    assert "Slideshow &amp; history" not in html
+    assert "Favorites only (6h)" not in html
+    assert "Show only favorite photos for the next 6 hours" not in html
+    assert "Favorites only</button>" in html
+    assert "favoritesOnlyHoursSetting" in html
     assert '"favorites_only": slideshow' in html or '"btn-favorites-only": slideshow' in html
     assert 'id="btn-restart-app"' in html
     assert 'id="restart-modal"' in html
@@ -214,6 +222,8 @@ def test_web_status_settings_and_photos_endpoints(web) -> None:
         "sleep_start": "01:00",
         "sleep_end": "07:00",
         "photo_history_limit": 10,
+        "favorites_only_hours": 6.0,
+        "slideshow_order": "fair",
     }
     assert payload["history"] == []
     status, photos = _json(server, "GET", "/api/photos")
@@ -237,6 +247,8 @@ def test_web_settings_update_validates_and_persists(web) -> None:
             "sleep_start": "23:30",
             "sleep_end": "06:15",
             "photo_history_limit": 25,
+            "favorites_only_hours": 1.5,
+            "slideshow_order": "sequential",
         },
     )
     assert status == 200
@@ -245,6 +257,8 @@ def test_web_settings_update_validates_and_persists(web) -> None:
     assert payload["settings"]["sleep_enabled"] is False
     assert payload["settings"]["sleep_start"] == "23:30"
     assert payload["settings"]["photo_history_limit"] == 25
+    assert payload["settings"]["favorites_only_hours"] == 1.5
+    assert payload["settings"]["slideshow_order"] == "sequential"
     connection = open_library(config.slideshow.db_path)
     try:
         row = connection.execute(
@@ -261,6 +275,9 @@ def test_web_settings_update_validates_and_persists(web) -> None:
         {"sleep_end": "7:00"},
         {"photo_history_limit": -1},
         {"photo_history_limit": 1.5},
+        {"favorites_only_hours": 0},
+        {"favorites_only_hours": -1},
+        {"slideshow_order": "alphabetical"},
         {"sleep_enabled": "maybe"},
         {"unknown_key": 1},
     ):
@@ -336,13 +353,15 @@ def test_web_favorites_only_action_requires_visible_favorite(web) -> None:
 
     PhotoUploader.from_config(config).upload_image(Image.new("RGB", (60, 40), "red"), "fav")
     _json(server, "PATCH", "/api/photos/1", {"favorite": True})
+    _json(server, "POST", "/api/settings", {"favorites_only_hours": 1.5})
     status, payload = _json(server, "POST", "/api/control", {"action": "favorites_only"})
     assert status == 200 and payload["action"] == "favorites_only"
     assert control.favorites_only_active() is True
     status, status_payload = _json(server, "GET", "/api/status")
     assert status == 200
     assert status_payload["slideshow"]["favorites_only"] is True
-    assert status_payload["slideshow"]["favorites_only_remaining_seconds"] > 5 * 3600
+    remaining = status_payload["slideshow"]["favorites_only_remaining_seconds"]
+    assert 1.4 * 3600 < remaining <= 1.5 * 3600
 
 
 def test_web_status_reports_sleep_active_when_in_sleep_mode(web) -> None:

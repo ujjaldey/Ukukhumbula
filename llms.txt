@@ -159,7 +159,8 @@ aarch64, Python 3.13.5, SPI enabled; connection details only in local git-ignore
 - Final Pi hardware verification of slideshow + colour modes + palette seed photos.
 - Systemd service mode (`Type=simple` + restart policy) pending user confirmation.
 - Favourites weighting/UI, web control/monitoring still open in requirements.md section 6.2.
-  Favorites only (6h) control (in-memory timer; reverts after expiry; not persisted);
+  Favorites only control (in-memory timer configured by `favorites_only_hours`; label
+  shows configured hours; reverts after expiry; not persisted);
   minutes, then revert to normal selection.
 
 - Single instance: `InstanceLock(<db_path>.lock)`; second app start logs owner pid/path and exits code 3 without touching display/photos. Uploader is not blocked.

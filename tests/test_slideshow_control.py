@@ -164,9 +164,9 @@ def test_favorites_only_timer_request_and_expiry() -> None:
     time.sleep(0.06)
     assert control.favorites_only_active() is False
     assert control.status()["favorites_only"] is False
-    control.request_favorites_only()
+    control.request_favorites_only(3600)
     assert control.favorites_only_active() is True
-    assert int(control.status()["favorites_only_remaining_seconds"]) > 5 * 3600
+    assert 3000 < int(control.status()["favorites_only_remaining_seconds"]) <= 3600
     control.clear_favorites_only()
     assert control.favorites_only_active() is False
 

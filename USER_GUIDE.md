@@ -111,10 +111,11 @@ journalctl -u memorias3 -f
   **`http://<hostname>.local:8080/`** (for example `http://raspberrypi.local:8080/`).
   The QR code on the startup banner opens this same URL.
 - **Status:** current photo, slideshow controls (Previous, Pause/Resume, Next,
-  Sleep now, Wake up now, **Favorites only (6h)**) and photo history (click any
-  history thumbnail to show that photo again). **Favorites only (6h)** shows only
-  visible favorite photos for 6 hours (countdown on the button; click again resets to
-  6 hours), then reverts to the normal slideshow. It is in-memory only (not persisted
+  Sleep now, Wake up now, **Favorites only** — its label shows the configured
+  favorites-only duration in hours, default 6h**) and photo history (click any history
+  thumbnail to show that photo again). **Favorites only** shows only visible favorite
+  photos for the configured duration (countdown on the button; click again resets the
+  timer), then reverts to the normal slideshow. It is in-memory only (not persisted
   across app restarts).
 - **Upload Photos:** drag/drop or choose photos, adjust brightness/contrast/
   sharpness/saturation, choose overwrite behavior, and upload. Supported formats
@@ -122,8 +123,10 @@ journalctl -u memorias3 -f
   message.
 - **List Photos:** search/paginate photos, open a photo for details, mark favorites,
   hide/unhide photos, or click **Show now**.
-- **Settings:** configure the startup banner, sleep schedule, slide interval and
-  photo history limit.
+- **Settings:** configure the startup banner, sleep schedule, slide interval,
+  **Slideshow order** (Bootstrap dropdown: Fair random / Random / Sequential filename
+  A–Z / Newest first), **Favorites-only duration** (in hours; decimals supported, e.g.
+  `0.5` = 30 minutes), and photo history limit.
 
 ## Files and configuration
 

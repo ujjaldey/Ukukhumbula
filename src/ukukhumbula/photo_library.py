@@ -62,8 +62,13 @@ SETTING_SLEEP_ENABLED = "sleep_enabled"
 SETTING_SLEEP_START = "sleep_start"
 SETTING_SLEEP_END = "sleep_end"
 SETTING_PHOTO_HISTORY_LIMIT = "photo_history_limit"
+SETTING_FAVORITES_ONLY_HOURS = "favorites_only_hours"
+SETTING_SLIDESHOW_ORDER = "slideshow_order"
 SEED_SLEEP_ENABLED = True
 DEFAULT_PHOTO_HISTORY_LIMIT = 10
+DEFAULT_FAVORITES_ONLY_HOURS = 6.0
+DEFAULT_SLIDESHOW_ORDER = "fair"
+SLIDESHOW_ORDERS = ("fair", "random", "sequential", "newest")
 _TRUTHY = {"1", "true", "yes", "on"}
 _FALSY = {"0", "false", "no", "off"}
 
@@ -148,6 +153,33 @@ def get_banner_seconds(
 ) -> float:
     """Banner duration in seconds from DB settings; falls back to `default` if invalid."""
     return _get_positive_float(connection, SETTING_BANNER_SECONDS, default)
+
+
+def get_favorites_only_hours(
+    connection: sqlite3.Connection, default: float = DEFAULT_FAVORITES_ONLY_HOURS
+) -> float:
+    """Favorites-only duration in hours from DB settings (decimals supported)."""
+    return _get_positive_float(connection, SETTING_FAVORITES_ONLY_HOURS, default)
+
+
+def get_slideshow_order(
+    connection: sqlite3.Connection, default: str = DEFAULT_SLIDESHOW_ORDER
+) -> str:
+    """Slideshow selection order from DB settings; invalid values use `default`."""
+    raw = get_setting(connection, SETTING_SLIDESHOW_ORDER)
+    if raw is None:
+        return default
+    value = raw.strip().lower()
+    if value not in SLIDESHOW_ORDERS:
+        log.warning(
+            "invalid settings.%s value %r; expected one of %s, using %s",
+            SETTING_SLIDESHOW_ORDER,
+            raw,
+            SLIDESHOW_ORDERS,
+            default,
+        )
+        return default
+    return value
 
 
 def _get_bool(connection: sqlite3.Connection, key: str, default: bool) -> bool:
@@ -261,6 +293,8 @@ def ensure_library(db_path: str | Path, photos_dir: str | Path) -> sqlite3.Conne
         SETTING_SLEEP_START: DEFAULT_SLEEP_START,
         SETTING_SLEEP_END: DEFAULT_SLEEP_END,
         SETTING_PHOTO_HISTORY_LIMIT: str(DEFAULT_PHOTO_HISTORY_LIMIT),
+        SETTING_FAVORITES_ONLY_HOURS: str(DEFAULT_FAVORITES_ONLY_HOURS),
+        SETTING_SLIDESHOW_ORDER: DEFAULT_SLIDESHOW_ORDER,
     }
     for key, value in defaults.items():
         if get_setting(connection, key) is None:
@@ -296,12 +330,16 @@ def pick_next_photo(
     rng: random.Random | None = None,
     exclude_ids: Collection[int] = (),
     favorites_only: bool = False,
+    order: str = DEFAULT_SLIDESHOW_ORDER,
+    after_photo_id: int | None = None,
 ) -> PhotoItem | None:
-    """Pick a random visible photo with priority for the least-displayed ones.
+    """Pick the next visible photo according to the configured slideshow order.
 
     Only rows with visible = 1 are eligible (and favorite = 1 when `favorites_only`
-    is True). Among them, the minimum display_count is found and a random photo is
-    chosen from those with that count, so every eligible photo gets a fair turn.
+    is True). Orders: `fair` (random among least-shown, default), `random`,
+    `sequential` (filename A-Z), `newest` (DB id descending). For sequential/newest,
+    `after_photo_id` identifies the currently displayed photo so selection advances
+    from it (wrapping around); without it the first item in that order is returned.
     """
     where = "visible = 1 AND favorite = 1" if favorites_only else "visible = 1"
     rows = connection.execute(
@@ -312,9 +350,21 @@ def pick_next_photo(
     items = [_row_to_photo(row) for row in rows if int(row["id"]) not in excluded]
     if not items:
         return None
+    chooser = random.Random() if rng is None else rng
+    if order == "random":
+        return chooser.choice(items)
+    if order in ("sequential", "newest"):
+        if order == "sequential":
+            ordered = sorted(items, key=lambda item: (item.filename.casefold(), item.id))
+        else:
+            ordered = sorted(items, key=lambda item: item.id, reverse=True)
+        if after_photo_id is not None:
+            for index, item in enumerate(ordered):
+                if item.id == after_photo_id:
+                    return ordered[(index + 1) % len(ordered)]
+        return ordered[0]
     least_shown = min(item.display_count for item in items)
     candidates = [item for item in items if item.display_count == least_shown]
-    chooser = random.Random() if rng is None else rng
     return chooser.choice(candidates)
 
 

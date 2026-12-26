@@ -428,8 +428,8 @@ before exiting cleanly.
   Status shows current photo name + uncropped thumbnail whose frame uses the panel
   aspect ratio (`--panel-ratio`, refined from image natural size on load), mode badge `Banner`/`Sleeping`
   etc., controls Previous(primary) / Pause(warning)/Resume(info) / Next(success),
-  Sleep now (danger) / Wake up now (info) / Favorites only (6h) (outline-warning,
-  active warning with countdown); clicking a history thumbnail sends
+  Sleep now (danger) / Wake up now (info) / Favorites only (outline-warning, active
+  warning with countdown; label uses configured `favorites_only_hours`); clicking a history thumbnail sends
   `show_history` with the oldest-based `index` (UI computes `len-1-listIndex`) and
   `_show_history_at_index` moves the PhotoHistory cursor there and displays it; status
   exposes `history_index` for settling polls — button enabled/disabled from status
@@ -444,7 +444,7 @@ before exiting cleanly.
   as pill badges, Show now + visible/favorite toggles; Upload overwrite checkbox checked
   by default (unchecked -> `_2`, `_3` names + new DB rows), selected previews and results
   with thumbnails; Settings are full-width group cards (Startup banner / Sleep schedule
-  / Slideshow & history) with fields inside in a responsive 3-column row (blank+disabled
+  / Slideshow) with fields inside in a responsive 3-column row (blank+disabled
   when toggled off). Control guide/help texts were
   removed. The single right-aligned
   header Refresh button (`btn-header-refresh`, `refreshCurrentPage()`) reloads the
@@ -727,11 +727,11 @@ screen are verified on the Pi, and the slideshow + SQLite photo library is imple
 (202 local tests, docs updated; final Pi run pending). Remaining open questions (e.g.
 running as a systemd service) are in [`requirements.md`](requirements.md).
 
-**Favorites only (6h):** Status has a **Favorites only (6h)** button
-(`/api/control` action `favorites_only`) restricting selection to visible favorite
-photos for an in-memory 6-hour timer (Next stays favorites-only), showing remaining
-time on the button and reverting to normal selection after expiry; not persisted across
-restarts.
+**Favorites only:** Status has a **Favorites only** button (`/api/control` action
+`favorites_only`) restricting selection to visible favorite photos for an in-memory
+timer configured by DB `favorites_only_hours` (Next stays favorites-only); label shows
+configured hours and remaining time, reverting to normal selection after expiry; not
+persisted across restarts.
 
 ## License
 

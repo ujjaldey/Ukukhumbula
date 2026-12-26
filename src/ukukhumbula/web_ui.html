@@ -225,7 +225,7 @@
         <div class="d-flex flex-wrap gap-2 controls-row mt-2">
           <button class="btn btn-outline-danger" id="btn-sleep-now"><i class="fa-solid fa-moon me-2"></i>Sleep now</button>
           <button class="btn btn-outline-info" id="btn-wake-now" disabled><i class="fa-solid fa-sun me-2"></i>Wake up now</button>
-          <button class="btn btn-outline-warning" id="btn-favorites-only" title="Show only favorite photos for the next 6 hours"><i class="fa-regular fa-star me-2"></i>Favorites only (6h)</button>
+          <button class="btn btn-outline-warning" id="btn-favorites-only" title="Show only favorite photos"><i class="fa-regular fa-star me-2"></i>Favorites only</button>
         </div>
       </div>
     </div>
@@ -359,13 +359,29 @@
 
       <div class="card mb-3">
         <div class="card-body">
-          <h2 class="h6 text-uppercase text-secondary mb-3"><i class="fa-solid fa-sliders me-2"></i>Slideshow &amp; history</h2>
+          <h2 class="h6 text-uppercase text-secondary mb-3"><i class="fa-solid fa-sliders me-2"></i>Slideshow</h2>
           <div class="row g-3">
             <div class="col-12 col-md-4">
               <label class="form-label small text-secondary" for="set-interval">Slide interval</label>
               <div class="input-group">
                 <input class="form-control" id="set-interval" name="interval_minutes" type="number" min="0.01" step="any" required>
                 <span class="input-group-text">minutes</span>
+              </div>
+            </div>
+            <div class="col-12 col-md-4">
+              <label class="form-label small text-secondary" for="set-order">Slideshow order</label>
+              <select class="form-select" id="set-order" name="slideshow_order" required>
+                <option value="fair">Fair random (least shown)</option>
+                <option value="random">Random</option>
+                <option value="sequential">Sequential (filename A–Z)</option>
+                <option value="newest">Newest first</option>
+              </select>
+            </div>
+            <div class="col-12 col-md-4">
+              <label class="form-label small text-secondary" for="set-favorites-hours">Favorites-only duration</label>
+              <div class="input-group">
+                <input class="form-control" id="set-favorites-hours" name="favorites_only_hours" type="number" min="0.01" step="any" required>
+                <span class="input-group-text">hours</span>
               </div>
             </div>
             <div class="col-12 col-md-4">
@@ -655,6 +671,15 @@
     return { entry: target, historyIndex: items.length - 1 - targetIndex };
   }
 
+  function favoritesOnlyHoursSetting(status) {
+    const raw = status && status.settings ? Number(status.settings.favorites_only_hours) : NaN;
+    return Number.isFinite(raw) && raw > 0 ? raw : null;
+  }
+
+  function formatFavoritesHours(hours) {
+    return String(parseFloat(hours.toFixed(4)));
+  }
+
   function renderStatus(status) {
     state.status = status;
     const slide = status.slideshow || {};
@@ -725,6 +750,8 @@
     pauseBtn.innerHTML = paused ? '<i class="fa-solid fa-play me-2"></i>Resume' : '<i class="fa-solid fa-pause me-2"></i>Pause';
     const favOnlyBtn = $("btn-favorites-only");
     if (favOnlyBtn) {
+      const favHours = favoritesOnlyHoursSetting(status);
+      const favHoursLabel = favHours === null ? null : formatFavoritesHours(favHours);
       if (slide.favorites_only) {
         const secs = Math.max(0, Number(slide.favorites_only_remaining_seconds || 0));
         const hours = Math.floor(secs / 3600);
@@ -732,11 +759,15 @@
         const left = hours > 0 ? hours + "h " + mins + "m" : mins + "m";
         favOnlyBtn.className = "btn btn-warning fw-semibold";
         favOnlyBtn.innerHTML = '<i class="fa-solid fa-star me-2"></i>Favorites only · ' + left;
-        favOnlyBtn.title = "Only favorite photos are shown; " + left + " remaining (click to reset to 6 hours)";
+        favOnlyBtn.title = "Only favorite photos are shown; " + left + " remaining" +
+          (favHoursLabel ? " (click to reset to " + favHoursLabel + " hours)" : " (click to reset timer)");
       } else {
         favOnlyBtn.className = "btn btn-outline-warning";
-        favOnlyBtn.innerHTML = '<i class="fa-regular fa-star me-2"></i>Favorites only (6h)';
-        favOnlyBtn.title = "Show only favorite photos for the next 6 hours";
+        favOnlyBtn.innerHTML = '<i class="fa-regular fa-star me-2"></i>Favorites only' +
+          (favHoursLabel ? ' (' + favHoursLabel + 'h)' : '');
+        favOnlyBtn.title = favHoursLabel
+          ? "Show only favorite photos for the next " + favHoursLabel + " hours"
+          : "Show only favorite photos";
       }
     }
     renderHistory(status.history);
@@ -823,6 +854,8 @@
     state.lastSleepStart = settings.sleep_start;
     state.lastSleepEnd = settings.sleep_end;
     form.elements.interval_minutes.value = settings.interval_minutes;
+    form.elements.slideshow_order.value = settings.slideshow_order;
+    form.elements.favorites_only_hours.value = settings.favorites_only_hours;
     form.elements.photo_history_limit.value = settings.photo_history_limit;
     form.elements.show_banner.checked = !!settings.show_banner;
     form.elements.sleep_enabled.checked = !!settings.sleep_enabled;
@@ -933,8 +966,11 @@
       }
     } else if (action === "favorites_only") {
       if (state.status && state.status.slideshow) {
+        const favHours = favoritesOnlyHoursSetting(state.status);
         state.status.slideshow.favorites_only = true;
-        state.status.slideshow.favorites_only_remaining_seconds = 6 * 60 * 60;
+        if (favHours !== null) {
+          state.status.slideshow.favorites_only_remaining_seconds = Math.round(favHours * 3600);
+        }
         predicate = (status) => status.slideshow.favorites_only === true;
         renderStatus(state.status);
       }
@@ -948,7 +984,12 @@
         renderStatus(state.status);
       } else {
         await waitForStatus(predicate, timeoutMs);
-        if (action === "favorites_only") toast("Showing only favorite photos for 6 hours");
+        if (action === "favorites_only") {
+          const favHours = favoritesOnlyHoursSetting(state.status);
+          toast(favHours === null
+            ? "Showing only favorite photos"
+            : "Showing only favorite photos for " + formatFavoritesHours(favHours) + " hours");
+        }
       }
     } catch (err) {
       toast(err.message, true);
@@ -1404,6 +1445,8 @@
     const sleepEnabled = form.elements.sleep_enabled.checked;
     const payload = {
       interval_minutes: parseFloat(form.elements.interval_minutes.value),
+      slideshow_order: form.elements.slideshow_order.value,
+      favorites_only_hours: parseFloat(form.elements.favorites_only_hours.value),
       photo_history_limit: parseInt(form.elements.photo_history_limit.value, 10),
       show_banner: showBanner,
       sleep_enabled: sleepEnabled

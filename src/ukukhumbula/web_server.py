@@ -28,14 +28,17 @@ from PIL import Image, ImageOps
 from .config import Config
 from .photo_history import PhotoHistory
 from .photo_library import (
+    SLIDESHOW_ORDERS,
     PhotoSelectionError,
     ensure_library,
     get_banner_seconds,
+    get_favorites_only_hours,
     get_interval_minutes,
     get_photo,
     get_photo_history_limit,
     get_show_banner,
     get_sleep_schedule,
+    get_slideshow_order,
     list_photos,
     open_library,
     resolve_photo,
@@ -69,6 +72,8 @@ _SETTING_KEYS = (
     "sleep_start",
     "sleep_end",
     "photo_history_limit",
+    "favorites_only_hours",
+    "slideshow_order",
 )
 
 
@@ -94,6 +99,8 @@ class SettingsService:
                 "sleep_start": schedule.start.strftime("%H:%M"),
                 "sleep_end": schedule.end.strftime("%H:%M"),
                 "photo_history_limit": get_photo_history_limit(connection),
+                "favorites_only_hours": get_favorites_only_hours(connection),
+                "slideshow_order": get_slideshow_order(connection),
             }
         finally:
             connection.close()
@@ -146,7 +153,7 @@ class SettingsService:
             raise ValueError(f"unknown setting(s): {', '.join(unknown)}")
         parsed: dict[str, str] = {}
         for key, value in payload.items():
-            if key in ("interval_minutes", "banner_seconds"):
+            if key in ("interval_minutes", "banner_seconds", "favorites_only_hours"):
                 parsed[key] = str(self._parse_positive_float(key, value))
             elif key in ("show_banner", "sleep_enabled"):
                 parsed[key] = "1" if self._parse_bool(key, value) else "0"
@@ -156,6 +163,12 @@ class SettingsService:
                 parsed[key] = value.strip()
             elif key == "photo_history_limit":
                 parsed[key] = str(self._parse_history_limit(value))
+            elif key == "slideshow_order":
+                if not isinstance(value, str) or value.strip().lower() not in SLIDESHOW_ORDERS:
+                    raise ValueError(
+                        "slideshow_order must be one of " + ", ".join(SLIDESHOW_ORDERS)
+                    )
+                parsed[key] = value.strip().lower()
         connection = open_library(self.config.slideshow.db_path)
         try:
             for key, raw_value in parsed.items():
@@ -458,14 +471,15 @@ class WebRequestHandler(BaseHTTPRequestHandler):
                 has_visible_favorite = any(
                     item.visible and item.favorite for item in list_photos(connection)
                 )
+                hours = get_favorites_only_hours(connection)
             finally:
                 connection.close()
             if not has_visible_favorite:
                 raise ValueError(
                     "no visible favorite photos; mark at least one photo as favorite first"
                 )
-            control.request_favorites_only()
-            log.info("web: favorites-only slideshow requested for 6 hours")
+            control.request_favorites_only(hours * 3600.0)
+            log.info("web: favorites-only slideshow requested for %g hours", hours)
         elif action == "sleep_now":
             control.request_sleep_now()
         elif action == "wake_now":
