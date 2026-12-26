@@ -65,8 +65,8 @@ bash install.sh
 ```
 
 The installer asks you to select your **Waveshare display type** (default
-`epd5in65f` 600×448; common panels are listed, or choose Custom to enter a driver
-name and resolution). It then:
+`epd5in65f` 600×448; common panels including `epd7in3e` 800×480 are listed, or choose
+Custom to enter a driver name and resolution). It then:
 
 1. Installs required system packages (Python venv, Pillow, numpy, spidev, gpiozero,
    git).

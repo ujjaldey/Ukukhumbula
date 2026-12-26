@@ -72,6 +72,7 @@ def test_pi_installer_prompts_display_installs_service_and_commands() -> None:
     installer = _read("packaging/install.sh")
     assert "read -rp" in installer
     assert "epd5in65f" in installer and "epd7in5_V2" in installer
+    assert 'DRIVER="epd7in3e"; WIDTH=800; HEIGHT=480' in installer
     assert "python3-venv" in installer and "python3-gpiozero" in installer
     assert "pillow-heif" in installer and "rawpy" in installer
     assert "qrcode" in installer and "waveshare/e-Paper.git" in installer

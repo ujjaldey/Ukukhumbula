@@ -40,7 +40,8 @@ echo "  1) 5.65inch e-Paper Module (F)       epd5in65f    600x448  [default]"
 echo "  2) 7.5inch e-Paper (V2)              epd7in5_V2   800x480"
 echo "  3) 7.5inch e-Paper (B) V2            epd7in5b_V2  800x480"
 echo "  4) 2.13inch e-Paper (V3)             epd2in13_V3  122x250"
-echo "  5) Custom Waveshare driver"
+echo "  5) 7.3inch e-Paper (E)               epd7in3e     800x480"
+echo "  6) Custom Waveshare driver"
 read -rp "Display type [1]: " DISPLAY_CHOICE || DISPLAY_CHOICE=""
 DISPLAY_CHOICE="${DISPLAY_CHOICE:-1}"
 case "$DISPLAY_CHOICE" in
@@ -48,7 +49,8 @@ case "$DISPLAY_CHOICE" in
   2) DRIVER="epd7in5_V2"; WIDTH=800; HEIGHT=480 ;;
   3) DRIVER="epd7in5b_V2"; WIDTH=800; HEIGHT=480 ;;
   4) DRIVER="epd2in13_V3"; WIDTH=122; HEIGHT=250 ;;
-  5)
+  5) DRIVER="epd7in3e"; WIDTH=800; HEIGHT=480 ;;
+  6)
     read -rp "Waveshare driver module name (e.g. epd5in65f): " DRIVER
     read -rp "Panel width in pixels: " WIDTH
     read -rp "Panel height in pixels: " HEIGHT
