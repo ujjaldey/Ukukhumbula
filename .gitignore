@@ -36,6 +36,7 @@ logs/
 # --- Runtime data (never commit the database) ---
 data/
 *.db
+*.lock
 *.sqlite
 *.sqlite3
 

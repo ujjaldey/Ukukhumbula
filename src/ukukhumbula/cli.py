@@ -7,11 +7,14 @@ import logging
 import signal
 import threading
 from collections.abc import Sequence
+from pathlib import Path
 
 from .app import run
 from .config import CONFIG_ENV_VAR, DEFAULT_CONFIG_FILE, ConfigError, load_config
 from .display import DisplayError
+from .instance_lock import InstanceAlreadyRunningError, InstanceLock
 from .logging_setup import DEFAULT_LOG_DIR, DEFAULT_LOG_FILE, LOG_RETENTION_DAYS, setup_logging
+from .photo_library import PhotoSelectionError
 
 log = logging.getLogger("ukukhumbula")
 
@@ -42,6 +45,22 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
         f"{DEFAULT_LOG_DIR}/{DEFAULT_LOG_FILE}); rotates daily and keeps only "
         f"the last {LOG_RETENTION_DAYS} days",
     )
+    mode_group = parser.add_mutually_exclusive_group()
+    mode_group.add_argument(
+        "--sleep-mode",
+        "--sleep",
+        dest="sleep_mode",
+        action="store_true",
+        help="run in sleep mode immediately: show only the sleep screen once "
+        "(random text position, stays until stopped); skips banner/photos",
+    )
+    mode_group.add_argument(
+        "--photo",
+        default=None,
+        metavar="ID_OR_FILENAME",
+        help="show only one photo forever (DB photo id or filename in photos/); "
+        "no slideshow, skips banner",
+    )
     return parser.parse_args(argv)
 
 
@@ -56,6 +75,12 @@ def cli(argv: Sequence[str] | None = None) -> int:
         return 2
 
     stop = threading.Event()
+    lock = InstanceLock(Path(config.slideshow.db_path).with_suffix(".lock"))
+    try:
+        lock.acquire()
+    except InstanceAlreadyRunningError as exc:
+        log.warning("%s; exiting", exc)
+        return 3
 
     def _request_stop(signum: int, _frame: object) -> None:
         try:
@@ -65,18 +90,28 @@ def cli(argv: Sequence[str] | None = None) -> int:
         log.info("received %s; cleaning up and exiting", signal_name)
         stop.set()
 
-    previous_handlers = {
-        sig: signal.signal(sig, _request_stop) for sig in (signal.SIGINT, signal.SIGTERM)
-    }
     try:
-        run(args.name, config, stop=stop, simulate=args.simulate)
-    except DisplayError as exc:
-        log.error("%s", exc)
-        return 1
-    except Exception as exc:
-        log.error("display failed: %s", exc)
-        return 1
+        previous_handlers = {
+            sig: signal.signal(sig, _request_stop) for sig in (signal.SIGINT, signal.SIGTERM)
+        }
+        try:
+            run(
+                args.name,
+                config,
+                stop=stop,
+                simulate=args.simulate,
+                force_sleep=args.sleep_mode,
+                photo_selector=args.photo,
+            )
+        except (DisplayError, PhotoSelectionError) as exc:
+            log.error("%s", exc)
+            return 1
+        except Exception as exc:
+            log.error("display failed: %s", exc)
+            return 1
+        finally:
+            for sig, handler in previous_handlers.items():
+                signal.signal(sig, handler)
+        return 0
     finally:
-        for sig, handler in previous_handlers.items():
-            signal.signal(sig, handler)
-    return 0
+        lock.release()

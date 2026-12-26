@@ -51,8 +51,17 @@ aarch64, Python 3.13.5, SPI enabled; connection details only in local git-ignore
 - DB settings (user-changeable at runtime, SQLite `settings`; also `created_at`/`updated_at`
   ISO-8601 UTC columns on both tables, update triggers):
   `interval_minutes = 1`, `banner_seconds = 10`, `show_banner = 0` (seeded false for now;
-  intended true). Update e.g. `sqlite3 data/ukukhumbula.db "UPDATE settings SET value='5'
-  WHERE key='interval_minutes';"`. DB `data/` is git-ignored and excluded from rsync.
+  intended true), `sleep_enabled = 1` (seeded true), `sleep_start = 01:00`,
+  `sleep_end = 07:00` (HH:MM 24h local time; sleep window clears screen and shows only
+  regular-weight "Sleeping..." text (~16 px, width-fitted) shown **once** per sleep
+  period at a random readable position (new random position each time sleep enables;
+  never moves while sleeping), skips startup banner if starting inside it, resets+
+  clears/refreshes display before resuming after sleep_end; overnight windows
+  supported; no partial refresh on epd5in65f). Optional CLI modes: `--sleep-mode`/`--sleep` (forced sleep screen
+  only until stopped) and `--photo ID_OR_FILENAME` (one photo forever, no slideshow/
+  banner; mutually exclusive). Update e.g. `sqlite3 data/ukukhumbula.db "UPDATE
+  settings SET value='5' WHERE key='interval_minutes';"`. DB `data/` is git-ignored and
+  excluded from rsync.
 - Photos: `photos/` (git-ignored) is created **empty** on fresh install — no sample
   photos are bundled/committed/generated; users upload their own photos. Local dev/test
   sample photos may stay in the ignored `photos/` folder (never committed; `photos/`
@@ -63,6 +72,20 @@ aarch64, Python 3.13.5, SPI enabled; connection details only in local git-ignore
   Alkatra text, no stripes/bold; `render_no_photos` in `banner.py`), logs it, then wakes,
   clears the screen, deep-sleeps and exits cleanly (exit code 0). Run again after adding
   photos.
+- Photo upload tool: `bash scripts/rpi/upload-photos.sh <file-or-dir>` (or `python -m
+  ukukhumbula.upload`). Generic reusable class-based module `uploader.py`
+  (`PhotoUploader`, `SourceImageLoader`, `DisplayImageConverter`, `ImageAdjustments`,
+  `UploadReport`, `UploadSkipped`, `VerticalPhotoError`) supports `upload_path`/`upload_directory`/`upload_bytes`/
+  `upload_image` for a future web uploader. Options: `--brightness`, `--contrast`,
+  `--sharpness`, `--saturation` (1.0 defaults), `--recursive`, `--overwrite`,
+  `--config`. Converts to configured display width×height + panel format
+  (mono/bwr/gray4/color7; auto detects two-plane BWR drivers), center-crops different resolutions, **skips vertical/portrait photos (height > width) with a message** (no file/DB row), writes PNG to `photos/`
+  (collision `_2`/`_3` or overwrite), inserts DB row and reports photo DB `id`.
+  Formats: common Pillow (jpg/jpeg/png/webp/bmp/gif/tif/tiff/ppm/tga/pcx/ico/dds/jp2...),
+  HEIC/HEIF/AVIF via `pillow-heif` (pinned 1.1.1 in Pi `.deps`), RAW/DNG
+  (dng/cr2/cr3/nef/arw/orf/rw2/raf/pef/srw/...) via `rawpy` (pinned 0.25.1 in Pi
+  `.deps`; pyproject extra `formats` for dev). Uploaded/slideshow logs include photo
+  `id=<n>`; slideshow `showing` log is emitted before showing the photo.
 - Deps: pyproject `pillow>=10`, `qrcode>=8.0,<8.3`; Pi installer pins `qrcode==8.2` and
   Waveshare library commit `d28b3c4cfc78eef1c6cd6e6e3013654e449d2864` into `.deps/`.
 - Logging: console + `logs/ukukhumbula.log` (UKK_LOG_FILE/UKK_LOG_DIR/--log-file), daily
@@ -80,12 +103,12 @@ aarch64, Python 3.13.5, SPI enabled; connection details only in local git-ignore
   `close(clear=True/False)`, WaveshareDisplay colour modes, SimulatedDisplay,
   create_display), `config.py` (DisplayConfig, SlideshowConfig, Config, load_config),
   `photos.py` (scan_photos/load_photo), `init_library.py` (`python -m ukukhumbula.init_library`),
-  `photo_library.py` (schema, ensure_library/sync,
+  `sleep_schedule.py` (`SleepSchedule`), `sleep_screen.py` (`SleepScreenRenderer`), `photo_history.py` (`PhotoHistory`), `instance_lock.py` (`InstanceLock`), `photo_library.py` (schema, ensure_library/sync,
   settings getters/setters, list_photos, pick_next_photo, increment_display_count),
   `slideshow.py` (run_slideshow loop + fast cleanup), `logging_setup.py`.
 - `tests/`: conftest.py, test_app.py, test_cli.py, test_config.py, test_banner.py,
   test_display.py, test_photos.py, test_photo_library.py, test_init_library.py,
-  test_slideshow.py, test_logging_setup.py — **96 tests**.
+  test_slideshow.py, test_upload.py, test_init_library.py, test_photo_library.py, test_photos.py, test_sleep_schedule.py, test_sleep_screen.py, test_photo_history.py, test_instance_lock.py, test_logging_setup.py — **159 tests**.
 - `scripts/`: deploy.sh (rsync excludes `.deps/`, `logs/`, `data/`, `.venv/`, tests, ...),
   remote.sh, doctor.sh, rpi/{env.sh,python.sh,run.sh,debug.sh,install-deps.sh,bootstrap.sh,
   install-service.sh}.
@@ -97,7 +120,7 @@ aarch64, Python 3.13.5, SPI enabled; connection details only in local git-ignore
   `uv.lock`, `.idea/` ignored. No VS Code files; IDE is PyCharm.
 
 ## Commands
-- `make install` (uv sync --extra dev), `make install-deps` (Pi deps incl. qrcode), `make doctor`,
+- `make install` (uv sync --extra dev), `make install-deps` (Pi deps incl. qrcode + pillow-heif/rawpy), `make doctor`,
   `make test`, `make lint`, `make format`.
 - `make run [ARGS=...]`, `make run-local` (simulate), `make run-remote`, `make deploy`.
 - `make script ARGS="path.py"`, `make python ARGS="--version"`.
@@ -141,3 +164,5 @@ aarch64, Python 3.13.5, SPI enabled; connection details only in local git-ignore
 - Favourites weighting/UI, web control/monitoring still open in requirements.md section 6.2.
   **TODO (future):** user can select to display favourite images only for the next N
   minutes, then revert to normal selection.
+
+- Single instance: `InstanceLock(<db_path>.lock)`; second app start logs owner pid/path and exits code 3 without touching display/photos. Uploader is not blocked.

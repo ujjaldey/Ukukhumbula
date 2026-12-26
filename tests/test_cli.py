@@ -17,6 +17,7 @@ from ukukhumbula.cli import cli
 from ukukhumbula.photo_library import (
     SETTING_BANNER_SECONDS,
     SETTING_SHOW_BANNER,
+    SETTING_SLEEP_ENABLED,
     open_library,
     set_setting,
 )
@@ -37,9 +38,10 @@ def _config_text(tmp_path: Path, *, extra_display: str = "", extra_slideshow: st
 
 
 def _seed_settings(db_path: Path, **values: str) -> None:
+    merged = {SETTING_SLEEP_ENABLED: "0", **values}
     connection = open_library(db_path)
     try:
-        for key, value in values.items():
+        for key, value in merged.items():
             set_setting(connection, key, value)
     finally:
         connection.close()
@@ -159,6 +161,47 @@ def test_cli_uses_config_flag(tmp_path: Path, _isolate_cli: Path) -> None:
     assert "banner: done; cleaning up display" in logged
 
 
+def test_cli_parse_special_modes() -> None:
+    from ukukhumbula.cli import parse_args
+
+    assert parse_args(["--sleep-mode"]).sleep_mode is True
+    assert parse_args(["--sleep"]).sleep_mode is True
+    assert parse_args(["--photo", "12"]).photo == "12"
+    assert parse_args(["--photo", "sample.png"]).photo == "sample.png"
+    assert parse_args([]).sleep_mode is False
+    assert parse_args([]).photo is None
+    with pytest.raises(SystemExit):
+        parse_args(["--sleep-mode", "--photo", "1"])
+
+
+def test_cli_refuses_second_instance_when_lock_held(
+    tmp_path: Path,
+    _isolate_cli: Path,
+    _stub_slideshow: list[str],
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    from ukukhumbula.instance_lock import InstanceLock
+
+    lock_path = tmp_path / "data" / "ukukhumbula.lock"
+    with InstanceLock(lock_path) as lock:
+        assert lock.held is True
+        assert cli(["--simulate"]) == 3
+    capsys.readouterr()
+    logged = _isolate_cli.read_text(encoding="utf-8")
+    assert "another instance is already running" in logged
+    assert f"pid {os.getpid()}" in logged
+    assert _stub_slideshow == []
+
+
+def test_cli_missing_single_photo_returns_1(
+    _isolate_cli: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert cli(["--simulate", "--photo", "missing.png"]) == 1
+    capsys.readouterr()
+    logged = _isolate_cli.read_text(encoding="utf-8")
+    assert "photo not found by id or filename: 'missing.png'" in logged
+
+
 def test_cli_invalid_config_returns_2(tmp_path: Path, _isolate_cli: Path) -> None:
     bad_config = tmp_path / "bad.ini"
     bad_config.write_text("[display]\ndriver = epd5in65f\nwidth = oops\nheight = 448\n")
@@ -258,7 +301,10 @@ def test_cli_runs_banner_then_slideshow_and_cleans_up_on_sigint(tmp_path: Path) 
             proc.wait()
     logged = log_file.read_text(encoding="utf-8")
     assert logged.index("banner: done; cleaning up display") < logged.index("slideshow: started")
-    assert "slideshow: showing sample.png (display_count=1, interval=1 min)" in logged
+    assert (
+        "slideshow: showing sample.png (id=" in logged
+        and ", display_count=1, interval=1 min)" in logged
+    )
     assert "received SIGINT; cleaning up and exiting" in logged
     assert "simulated display: entered deep sleep (image preserved)" in logged
     assert db_file.is_file()

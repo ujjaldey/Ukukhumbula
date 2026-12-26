@@ -41,6 +41,7 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = ["pytest>=8.0", "ruff>=0.6"]
+formats = ["pillow-heif>=1.1.1", "rawpy>=0.25.1"]
 
 [project.scripts]
 ukukhumbula = "ukukhumbula.cli:cli"

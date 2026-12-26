@@ -10,6 +10,12 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from .photos import scan_photos
+from .sleep_schedule import (
+    DEFAULT_SLEEP_ENABLED,
+    DEFAULT_SLEEP_END,
+    DEFAULT_SLEEP_START,
+    SleepSchedule,
+)
 
 log = logging.getLogger("ukukhumbula.photo_library")
 
@@ -54,6 +60,12 @@ SEED_SHOW_BANNER = False
 SETTING_INTERVAL_MINUTES = "interval_minutes"
 SETTING_BANNER_SECONDS = "banner_seconds"
 SETTING_SHOW_BANNER = "show_banner"
+SETTING_SLEEP_ENABLED = "sleep_enabled"
+SETTING_SLEEP_START = "sleep_start"
+SETTING_SLEEP_END = "sleep_end"
+SETTING_PHOTO_HISTORY_LIMIT = "photo_history_limit"
+SEED_SLEEP_ENABLED = True
+DEFAULT_PHOTO_HISTORY_LIMIT = 10
 _TRUTHY = {"1", "true", "yes", "on"}
 _FALSY = {"0", "false", "no", "off"}
 
@@ -140,9 +152,8 @@ def get_banner_seconds(
     return _get_positive_float(connection, SETTING_BANNER_SECONDS, default)
 
 
-def get_show_banner(connection: sqlite3.Connection, default: bool = DEFAULT_SHOW_BANNER) -> bool:
-    """Whether to show the startup banner (DB setting `show_banner`, boolean)."""
-    raw = get_setting(connection, SETTING_SHOW_BANNER)
+def _get_bool(connection: sqlite3.Connection, key: str, default: bool) -> bool:
+    raw = get_setting(connection, key)
     if raw is None:
         return default
     value = raw.strip().lower()
@@ -150,8 +161,57 @@ def get_show_banner(connection: sqlite3.Connection, default: bool = DEFAULT_SHOW
         return True
     if value in _FALSY:
         return False
-    log.warning("invalid settings.%s value %r; using %s", SETTING_SHOW_BANNER, raw, default)
+    log.warning("invalid settings.%s value %r; using %s", key, raw, default)
     return default
+
+
+def get_show_banner(connection: sqlite3.Connection, default: bool = DEFAULT_SHOW_BANNER) -> bool:
+    """Whether to show the startup banner (DB setting `show_banner`, boolean)."""
+    return _get_bool(connection, SETTING_SHOW_BANNER, default)
+
+
+def get_sleep_enabled(
+    connection: sqlite3.Connection, default: bool = DEFAULT_SLEEP_ENABLED
+) -> bool:
+    """Whether the daily sleep window is enabled (DB setting `sleep_enabled`)."""
+    return _get_bool(connection, SETTING_SLEEP_ENABLED, default)
+
+
+def get_sleep_schedule(connection: sqlite3.Connection) -> SleepSchedule:
+    """Daily local-time sleep schedule from DB settings (`sleep_enabled/start/end`)."""
+    return SleepSchedule.from_settings(
+        enabled=get_sleep_enabled(connection, DEFAULT_SLEEP_ENABLED),
+        start_raw=get_setting(connection, SETTING_SLEEP_START),
+        end_raw=get_setting(connection, SETTING_SLEEP_END),
+    )
+
+
+def get_photo_history_limit(
+    connection: sqlite3.Connection, default: int = DEFAULT_PHOTO_HISTORY_LIMIT
+) -> int:
+    """Max length of the in-memory FIFO loaded-photo history (DB `photo_history_limit`)."""
+    raw = get_setting(connection, SETTING_PHOTO_HISTORY_LIMIT)
+    if raw is None:
+        return default
+    try:
+        value = int(raw.strip())
+    except ValueError:
+        log.warning(
+            "invalid settings.%s value %r; using %d",
+            SETTING_PHOTO_HISTORY_LIMIT,
+            raw,
+            default,
+        )
+        return default
+    if value < 0:
+        log.warning(
+            "settings.%s must be >= 0, got %r; using %d",
+            SETTING_PHOTO_HISTORY_LIMIT,
+            raw,
+            default,
+        )
+        return default
+    return value
 
 
 def sync_photos(connection: sqlite3.Connection, photos_dir: str | Path) -> list[str]:
@@ -187,7 +247,8 @@ def ensure_library(db_path: str | Path, photos_dir: str | Path) -> sqlite3.Conne
     (visible=1, favorite=0, display_count=0); files missing from disk are removed from
     the table while existing metadata/settings are preserved. Default settings are
     inserted into `settings` (`interval_minutes = 1`, `banner_seconds = 10`,
-    `show_banner` seeded from `SEED_SHOW_BANNER` = false for now).
+    `show_banner` seeded from `SEED_SHOW_BANNER` = false for now, sleep schedule
+    `sleep_enabled = true`, `sleep_start = 01:00`, `sleep_end = 07:00`).
     """
     directory = Path(photos_dir)
     if not directory.exists():
@@ -198,6 +259,10 @@ def ensure_library(db_path: str | Path, photos_dir: str | Path) -> sqlite3.Conne
         SETTING_INTERVAL_MINUTES: str(DEFAULT_INTERVAL_MINUTES),
         SETTING_BANNER_SECONDS: str(DEFAULT_BANNER_SECONDS),
         SETTING_SHOW_BANNER: "1" if SEED_SHOW_BANNER else "0",
+        SETTING_SLEEP_ENABLED: "1" if SEED_SLEEP_ENABLED else "0",
+        SETTING_SLEEP_START: DEFAULT_SLEEP_START,
+        SETTING_SLEEP_END: DEFAULT_SLEEP_END,
+        SETTING_PHOTO_HISTORY_LIMIT: str(DEFAULT_PHOTO_HISTORY_LIMIT),
     }
     for key, value in defaults.items():
         if get_setting(connection, key) is None:
@@ -241,6 +306,53 @@ def pick_next_photo(
     candidates = [item for item in items if item.display_count == least_shown]
     chooser = random.Random() if rng is None else rng
     return chooser.choice(candidates)
+
+
+class PhotoSelectionError(ValueError):
+    """Requested photo id/filename was not found in the library."""
+
+
+def resolve_photo(connection: sqlite3.Connection, selector: str) -> PhotoItem:
+    """Resolve a DB photo id (digits) or filename (basename) to a `PhotoItem`."""
+    value = selector.strip()
+    if not value:
+        raise PhotoSelectionError("photo selector must not be empty")
+    row: sqlite3.Row | None = None
+    if value.isdigit():
+        row = connection.execute(
+            "SELECT id, filename, visible, favorite, display_count, created_at, updated_at "
+            "FROM photos WHERE id = ?",
+            (int(value),),
+        ).fetchone()
+    if row is None:
+        name = Path(value).name
+        row = connection.execute(
+            "SELECT id, filename, visible, favorite, display_count, created_at, updated_at "
+            "FROM photos WHERE filename = ?",
+            (name,),
+        ).fetchone()
+    if row is None:
+        raise PhotoSelectionError(f"photo not found by id or filename: {selector!r}")
+    return _row_to_photo(row)
+
+
+def register_photo(connection: sqlite3.Connection, filename: str) -> bool:
+    """Insert a default metadata row for `filename` if missing; return True if added.
+
+    Existing metadata (visible, favorite, display_count) is preserved when the row
+    already exists (e.g. an overwritten upload).
+    """
+    with connection:
+        cursor = connection.execute(
+            "INSERT OR IGNORE INTO photos (filename) VALUES (?)", (filename,)
+        )
+    return cursor.rowcount > 0
+
+
+def get_photo_id(connection: sqlite3.Connection, filename: str) -> int | None:
+    """Return the DB id for `filename`, or None if no row exists."""
+    row = connection.execute("SELECT id FROM photos WHERE filename = ?", (filename,)).fetchone()
+    return int(row["id"]) if row is not None else None
 
 
 def increment_display_count(connection: sqlite3.Connection, photo_id: int) -> int:

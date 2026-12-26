@@ -55,7 +55,7 @@ Logs stream to the laptop and the running log:
 2026-12-26T10:00:00.000Z INFO     ukukhumbula [12345] app:run:49 - slideshow: photos_dir=photos db_path=data/ukukhumbula.db
 2026-12-26T10:00:00.000Z INFO     ukukhumbula [12345] banner:show_banner:242 - banner: showing for 10s on epd5in65f
 2026-12-26T10:00:10.000Z INFO     ukukhumbula [12345] banner:show_banner:247 - banner: done; cleaning up display
-2026-12-26T10:00:10.000Z INFO     ukukhumbula.slideshow [12345] slideshow:run_slideshow:95 - slideshow: showing sunset_beach.png (display_count=1, interval=1 min)
+2026-12-26T10:00:10.000Z INFO     ukukhumbula.slideshow [12345] slideshow:run_slideshow:95 - slideshow: showing sunset_beach.png (id=3, display_count=1, interval=1 min)
 ```
 
 (Real values are filled in at runtime; your Pi's connection details stay in the local,
@@ -214,7 +214,7 @@ temperature 15–35 °C.
 _Status:_ hardware, configurable display selection, dependencies, the **banner
 screen** (including QR placeholder and fonts) and the **slideshow + SQLite photo
 library** are implemented. The banner was verified on the Pi earlier (2026-12-26);
-the slideshow/library/no-photos changes are covered by 96 local tests and still
+the slideshow/library/no-photos/uploader changes are covered by 159 local tests and still
 need a final Pi run. Remaining open product questions (e.g. service mode) are in
 [`requirements.md`](requirements.md).
 
@@ -386,12 +386,46 @@ full wake + clear + deep sleep on interruption before final delivery.
   creates it empty — **no sample photos are committed or auto-generated**. For local
   dev/testing, sample files can be kept in the ignored `photos/` folder (never
   committed; `photos/` is excluded from rsync so each device keeps its own photos).
+- **Uploader orientation:** vertical/portrait photos (height > width after EXIF) are
+  skipped with a message (`VerticalPhotoError`/`UploadSkipped`); different resolutions
+  are center-cropped to fill the panel (`ImageOps.fit(..., centering=(0.5, 0.5))`).
 - **Empty library / no photos screen:** if there are no visible photos, after the
   banner (if enabled) the app shows a simple plain message **"No photos found" /
   "Add photos to get started"** (plain centered regular-weight Alkatra text, panel
   size, no stripes/bold) for **30 seconds** (`NO_PHOTOS_MESSAGE_SECONDS` in
   `slideshow.py`), then clears the screen, puts the panel to deep sleep and exits
   cleanly (exit code 0). Run the app again after adding photos.
+- **Sleep window / sleep screen:** during `sleep_start`–`sleep_end` (local time,
+  supports overnight windows; invalid values fall back to `01:00`–`07:00`) the app
+  clears the screen and shows only the regular-weight **"Sleeping..."** text
+  (`SleepScreenRenderer` in `sleep_screen.py`, ~16 px at 600×448 scaled by height//28
+  clamped 10..16 and width-fitted so the whole text stays inside the panel at a
+  random readable position). It is shown **once per sleep period** and stays until
+  sleep ends; each new sleep period enters with a new random position (avoids the
+  previous sleep position via `last_sleep_position`). No partial refresh is supported
+  by `epd5in65f` (full `Clear` + `display` only). When the window ends it logs
+  `sleep mode ended; resetting and refreshing display`; the first slideshow update
+  calls `display.open()` (init/reset) + `display.clear()` full refresh before showing
+  the next photo/message, then resumes. Startup banner is skipped if started during
+  the window. `sleep_enabled=false` disables it. CLI `--sleep-mode`/`--sleep` shows
+  the sleep screen once until stopped (skips banner/photos).
+- **Single instance:** `cli()` acquires `InstanceLock(<db_path>.lock)` before
+  signals/run; if already held it logs the owner pid/lock path and returns exit code
+  **3** without touching display/photos. Lock released in `finally`; OS releases it on
+  crash; lock file kept for reuse.
+- **Single-photo CLI mode:** `--photo ID_OR_FILENAME` (`resolve_photo` accepts DB photo
+  id or filename/basename) skips banner and slideshow and shows only that photo
+  forever until stopped (`run_single_photo`, no DB count change); missing/invalid
+  selector raises `PhotoSelectionError` -> CLI exit 1. `--sleep-mode` and `--photo`
+  are mutually exclusive.
+- **In-memory loaded-photo history (FIFO):** `PhotoHistory` in `photo_history.py` is
+  a fixed-size FIFO deque of `HistoryEntry(photo_id, filename, image)`. Slideshow adds
+  every successfully loaded photo (before display); capacity is read from DB
+  `settings.photo_history_limit` each cycle (default 10, 0 disables) and resizing
+  evicts oldest entries immediately. `rewind(steps)` returns the photo `steps` back
+  from newest (for future rewind UI/API); internal history is cleared on exit (images
+  released). Tests inject a `PhotoHistory` into `run_slideshow(..., history=...)` to
+  inspect entries.
 - **First run / install initialization:** `make install-deps` runs the init step; if the
   app starts without it, the same happens on the first app run: DB/tables/settings are
   created, `photos/` is created empty and any existing files get `photos` rows
@@ -411,6 +445,10 @@ full wake + clear + deep sleep on interruption before final delivery.
   | `interval_minutes` | `1` | Minutes each photo stays on screen (read from DB every cycle; must be > 0) |
   | `banner_seconds` | `10` | Seconds the startup banner stays on screen (must be > 0) |
   | `show_banner` | `false` **for now** (intended seed: true) | Boolean (`1`/`0`, `true`/`false`, `yes`/`no`, `on`/`off`): show the startup banner |
+  | `sleep_enabled` | `true` | Boolean: enable the daily sleep window |
+  | `sleep_start` | `01:00` | Sleep window start, local time `HH:MM` (24h) |
+  | `sleep_end` | `07:00` | Sleep window end, local time `HH:MM` (24h) |
+  | `photo_history_limit` | `10` | Max length of the bounded FIFO in-memory loaded-photo history (0 disables; invalid/negative falls back to 10) |
 
   Example: `sqlite3 data/ukukhumbula.db "UPDATE settings SET value='15' WHERE
   key='interval_minutes';"`
@@ -441,7 +479,8 @@ full wake + clear + deep sleep on interruption before final delivery.
   entry point), `app.py` (core logic: `greet()`, `runtime_info()`, `run()`),
   `banner.py` (banner render/lifecycle), `display.py` (display backends),
   `config.py`, `logging_setup.py` (logging config, rotation, retention), `photos.py`,
-  `photo_library.py` (SQLite library), `slideshow.py`, `__main__.py` (module entry).
+  `photo_library.py` (SQLite library), `slideshow.py`, `uploader.py` (generic class-based
+  photo import/convert service for CLI + future web uploader), `upload.py` (CLI), `__main__.py`.
   Tests mirror modules; shared fixtures live in `tests/conftest.py`.
 - **DRY:** no duplicated logic or copy-pasted tests; shared helpers and fixtures
   (for example one shared log formatter for console and file).
@@ -449,7 +488,10 @@ full wake + clear + deep sleep on interruption before final delivery.
   (wait on events/sleeps), bounded state (no unbounded lists/caches/history), close
   files/images/handles with context managers, no leaked handlers or threads, lazy
   imports of heavy libraries, lazy `%s` log formatting.
-- Full rules are in [`AGENTS.md`](AGENTS.md) and tracked as `R-CODE-1..5` in
+- **OOP & typing (new code):** class-based modules with dataclasses/enums and full type hints
+  (e.g. `PhotoUploader`, `DisplayImageConverter`, `ImageAdjustments`, `UploadReport` in
+  `uploader.py`; reusable by the future web uploader).
+- Full rules are in [`AGENTS.md`](AGENTS.md) and tracked as `R-CODE-1..6` in
   [`requirements.md`](requirements.md).
 
 ## Debugging
@@ -513,8 +555,14 @@ src/ukukhumbula/
   config.py         load_config(): [display] driver/width/height/color_mode + [slideshow] photos_dir/db_path
   photos.py         photo file scanning + load_photo() (EXIF, crop-fit to panel size)
   photo_library.py  SQLite schema (photos+settings), sync/settings, fair pick, counts
+  sleep_schedule.py SleepSchedule class: HH:MM parsing, local sleep window (incl. overnight), seconds until end
+  instance_lock.py InstanceLock class: non-blocking POSIX flock on <db_path>.lock, pid written, InstanceAlreadyRunningError
+  sleep_screen.py   SleepScreenRenderer: "Sleeping..." text (~16 px), random readable position, shown once per sleep period
+  photo_history.py  PhotoHistory/HistoryEntry: bounded FIFO in-memory loaded-photo list + rewind(steps)
   init_library.py   `python -m ukukhumbula.init_library` CLI used by install-deps (empty photos dir + DB settings)
-  slideshow.py      slideshow loop (DB interval, display show/sleep, no-photos message 30s then clear+exit, cleanup)
+  uploader.py       generic class-based photo uploader (formats/HEIC/RAW loader, adjustments, display palette conversion, DB rows)
+  upload.py         `python -m ukukhumbula.upload` CLI class wrapper around uploader.py
+  slideshow.py      slideshow loop (DB interval, display show/sleep, sleep screen/forced sleep, single-photo mode, no-photos message 30s then clear+exit, cleanup)
   logging_setup.py  console + daily rotating file log, ISO-8601 UTC format, 7-day retention
 assets/fonts/       bundled OFL font: Alkatra.ttf + Alkatra-OFL.txt (single font for the whole app)
 photos/             your photos (starts empty; not committed; local dev samples allowed)
@@ -529,6 +577,7 @@ tests/
   test_photos.py    photo scanning/loading tests
   test_photo_library.py  schema, empty/init sync, timestamps, settings, selection/count tests
   test_init_library.py  install-time empty library CLI tests
+  test_upload.py    uploader formats/adjustments/palettes/collisions/DB ids + upload CLI tests
   test_slideshow.py slideshow loop, DB interval, no-photos 30s message/exit, error handling, cleanup tests
   test_logging_setup.py  format, rotation settings, 7-day pruning, handler replacement
 config.ini          app config: [display] driver, width, height, color_mode; [slideshow] photos_dir, db_path
@@ -542,10 +591,11 @@ scripts/
     python.sh       sources env.sh, runs the Pi's Python
     run.sh          python.sh -m ukukhumbula
     debug.sh        python.sh under debugpy
-    install-deps.sh reads config.ini, installs pinned Waveshare driver + qrcode==8.2 into .deps/ if needed, verifies driver + resolution, initializes empty photos dir + DB
+    install-deps.sh reads config.ini, installs pinned Waveshare driver + qrcode==8.2 + pillow-heif/rawpy into .deps/ if needed, verifies driver + resolution, initializes empty photos dir + DB
+    upload-photos.sh runs `python -m ukukhumbula.upload` (photo upload/convert tool)
     bootstrap.sh    creates the venv, prints the interpreter
     install-service.sh  renders and installs the systemd unit
-.deps/              Pi-only installed Python deps (Waveshare library, qrcode; git-ignored, not synced)
+.deps/              Pi-only installed Python deps (Waveshare library, qrcode, pillow-heif, rawpy; git-ignored, not synced)
 deploy/
   ukukhumbula.service  systemd unit template (oneshot for now)
 .github/workflows/ci.yml  ruff + pytest on Python 3.9, 3.12, 3.14
@@ -622,7 +672,7 @@ Phase 0 (hello world on the Pi over SSH) is done. Phase 1 (e-ink image display) 
 progress: the display hardware is confirmed (Waveshare 5.65inch e-Paper Module (F),
 600×448, 7 colours), the dependency install (`make install-deps`) and the banner
 screen are verified on the Pi, and the slideshow + SQLite photo library is implemented
-(96 local tests, docs updated; final Pi run pending). Remaining open questions (e.g.
+(159 local tests, docs updated; final Pi run pending). Remaining open questions (e.g.
 running as a systemd service) are in [`requirements.md`](requirements.md).
 
 **TODO (future enhancement):** user can select to display **favourite images only for

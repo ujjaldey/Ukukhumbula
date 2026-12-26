@@ -15,11 +15,16 @@ from ukukhumbula.photo_library import (
     SETTING_BANNER_SECONDS,
     SETTING_INTERVAL_MINUTES,
     SETTING_SHOW_BANNER,
+    SETTING_SLEEP_ENABLED,
+    SETTING_SLEEP_END,
+    SETTING_SLEEP_START,
     ensure_library,
     get_banner_seconds,
     get_interval_minutes,
     get_setting,
     get_show_banner,
+    get_sleep_enabled,
+    get_sleep_schedule,
     increment_display_count,
     list_photos,
     open_library,
@@ -84,6 +89,31 @@ def test_fresh_library_has_no_photos_and_creates_empty_photos_dir(tmp_path: Path
     assert SEED_SHOW_BANNER is False
     assert get_setting(connection, SETTING_SHOW_BANNER) == "0"
     assert get_show_banner(connection) is False
+    # Sleep schedule seeded: enabled=true, 01:00-07:00.
+    assert get_setting(connection, SETTING_SLEEP_ENABLED) == "1"
+    assert get_setting(connection, SETTING_SLEEP_START) == "01:00"
+    assert get_setting(connection, SETTING_SLEEP_END) == "07:00"
+    assert get_sleep_enabled(connection) is True
+    schedule = get_sleep_schedule(connection)
+    assert schedule.enabled is True
+    assert schedule.label == "01:00-07:00"
+    assert get_setting(connection, "photo_history_limit") == "10"
+
+
+def test_sleep_settings_validation_and_custom_values(tmp_path: Path) -> None:
+    connection = open_library(tmp_path / "lib.db")
+    assert get_sleep_enabled(connection) is True
+    set_setting(connection, SETTING_SLEEP_ENABLED, "off")
+    assert get_sleep_enabled(connection) is False
+    set_setting(connection, SETTING_SLEEP_ENABLED, "maybe")
+    assert get_sleep_enabled(connection) is True
+    set_setting(connection, SETTING_SLEEP_START, "23:30")
+    set_setting(connection, SETTING_SLEEP_END, "06:15")
+    schedule = get_sleep_schedule(connection)
+    assert schedule.start.strftime("%H:%M") == "23:30"
+    assert schedule.end.strftime("%H:%M") == "06:15"
+    set_setting(connection, SETTING_SLEEP_START, "bad")
+    assert get_sleep_schedule(connection).start.strftime("%H:%M") == "01:00"
 
 
 def test_first_run_creates_db_tables_and_seeds_rows_from_photos_dir(tmp_path: Path) -> None:

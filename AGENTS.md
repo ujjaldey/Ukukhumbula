@@ -22,7 +22,7 @@ _Last updated: 2026-12-26_
   selection, dependencies, the **banner screen** and the **photo slideshow + SQLite
   photo library** are implemented. Hardware/banner were verified on the Pi earlier
   (Pi 4 Model B Rev 1.4, Debian 13 trixie, Python 3.13.5, SPI enabled, user in
-  `spi`/`gpio` groups); slideshow/library/no-photos changes are covered by **96 local tests**
+  `spi`/`gpio` groups); slideshow/library/no-photos/uploader changes are covered by **159 local tests**
   and need a final Pi run.
   - **Banner** (only shown when DB setting `show_banner` is true; first-run seed is
     currently false for now though intended seed is true): centred single-column in
@@ -41,7 +41,14 @@ _Last updated: 2026-12-26_
     screen for 30s, then clears the screen and exits cleanly. Picks random visible photo with lowest
     `display_count` (fair), shows it, deep-sleeps keeping image, waits DB
     `interval_minutes` (default **1 minute**) and increments the count. DB settings:
-    `interval_minutes=1`, `banner_seconds=10`, `show_banner=false for now`.
+    `interval_minutes=1`, `banner_seconds=10`, `show_banner=false for now`,
+    `sleep_enabled=true`, `sleep_start=01:00`, `sleep_end=07:00` (daily local-time
+    sleep window: skips banner if starting inside it, pauses slideshow/waits until end,
+    then resumes; clears screen and shows only a small "Sleeping..." text at a random
+    readable position, shown once per sleep period and stays until sleep ends; new
+    random position each sleep period; settings read each cycle). Optional CLI
+    modes: `--sleep-mode`/`--sleep` (forced sleep screen until stopped) and
+    `--photo ID_OR_FILENAME` (one photo forever, no slideshow/banner); mutually exclusive.
     `config.ini` holds only app-level config (`[display] driver/width/height/
     color_mode`; `[slideshow] photos_dir/db_path`).
   - **Fast interrupt (dev, TEMPORARY — TODO(dev-fast-interrupt)):** SIGINT/SIGTERM
@@ -65,6 +72,24 @@ _Last updated: 2026-12-26_
     Dev/test sample photos may be kept locally in the ignored `photos/` folder
     (never committed; `photos/` is excluded from rsync so each device keeps its own
     photos).
+  - **Photo uploader tool (OOP/typed generic module, implement 2026-12-26):**
+    `uploader.py` classes (`PhotoUploader`, `SourceImageLoader`, `DisplayImageConverter`,
+    `ImageAdjustments`, `UploadReport`, `UploadedPhoto`, `UploadFailure`,
+    `DisplayFormat`, `ImageFormatSupport`, `UploadError`/`ImageLoadError`/
+    `UploadSourceError`) are UI-independent and reusable by the future web uploader
+    (`upload_path`/`upload_directory`/`upload_bytes`/`upload_image`); thin CLI class
+    `UploadCommand` in `upload.py`; Pi wrapper `scripts/rpi/upload-photos.sh`.
+    Converts supported inputs (`jpg/jpeg/png/webp/bmp/gif/tiff/ppm/tga/pcx/ico/dds/jp2`,
+    HEIC/HEIF/AVIF via optional `pillow-heif`, RAW/DNG via optional `rawpy`) to
+    display-ready PNGs at configured width×height + panel format (`mono`, `bwr`,
+    `gray4`, `color7` for `epd5in65f`/`epd7in3f`/`epd4in01f`; `auto` detects two-plane
+    BWR drivers; unknown `color`/`auto` keeps RGB), center-crops different resolutions to fill the panel, **skips vertical/portrait images (height > width) with a message** (`VerticalPhotoError`/`UploadSkipped`), applies `--brightness/--contrast/
+    --sharpness/--saturation` (default 1.0), writes PNGs to `photos/` with collision
+    `_2`/`_3` naming or `--overwrite`, inserts/keeps DB `photos` rows (`register_photo`,
+    `get_photo_id`) and reports each photo's DB `id`; CLI output/log lines include
+    `id=<n>`. Slideshow `showing` log (with `id`) is emitted **before** updating the
+    display. `install-deps.sh` installs `pillow-heif==1.1.1` + `rawpy==0.25.1` into
+    `.deps/`; `pyproject.toml` optional extra `formats`.
 - **Rule of thumb:** build only what `requirements.md` lists as confirmed. If the
   user asks for something new, capture it in `requirements.md` first (mark confirmed
   vs. open question), then implement.
@@ -304,6 +329,13 @@ All development code must follow these rules (tracked as `R-CODE-1..5` in
 - `src/ukukhumbula/config.py` — `DisplayConfig(driver, width, height, color_mode)`
   with `.module` (`waveshare_epd.<driver>`), `SlideshowConfig(photos_dir, db_path)`, `Config`, `config_path()`
   (arg > `UKK_CONFIG` > `./config.ini`), `load_config()` + `ConfigError` validation.
+- `src/ukukhumbula/photo_history.py` — `PhotoHistory`/`HistoryEntry`: bounded FIFO in-memory loaded-photo history + `rewind(steps)`, capacity from DB `photo_history_limit` (seed 10).
+- `src/ukukhumbula/instance_lock.py` — `InstanceLock`/`InstanceAlreadyRunningError`: single-instance POSIX flock next to DB (`<db_path>.lock`), second CLI instance exits 3.
+- `src/ukukhumbula/sleep_screen.py` — `SleepScreenRenderer`: "Sleeping..." text (~16 px, width-fitted), random readable position, shown once per sleep period (no periodic refresh).
+- `src/ukukhumbula/sleep_schedule.py` — `SleepSchedule` dataclass: HH:MM parsing/validation, local window activity incl. overnight, seconds until end.
+- `src/ukukhumbula/uploader.py` — generic class-based photo uploader service (formats loader, adjustments, display palette conversion, DB registration).
+- `src/ukukhumbula/upload.py` — `UploadCommand` CLI (`python -m ukukhumbula.upload`).
+- `scripts/rpi/upload-photos.sh` — Pi wrapper for the upload tool.
 - `src/ukukhumbula/logging_setup.py` — `setup_logging()`, `prune_old_logs()`,
   `log_file_from_env()`, `IsoUtcFormatter`, `LOG_FORMAT`, `LOG_RETENTION_DAYS = 7`
   (`backupCount = 6` daily backups), `UKK_LOG_FILE` / `UKK_LOG_DIR`.
@@ -315,8 +347,9 @@ All development code must follow these rules (tracked as `R-CODE-1..5` in
 - `tests/conftest.py` — autouse logging-handler cleanup fixture + `RecordingDisplay`
   test double.
 - `tests/test_app.py`, `tests/test_cli.py`, `tests/test_config.py`,
-  `tests/test_banner.py`, `tests/test_display.py`, `tests/test_logging_setup.py` —
-  51 pytest tests total (core logic, CLI/config/simulate, SIGINT/SIGTERM clean exit,
+  `tests/test_banner.py`, `tests/test_display.py`, `tests/test_logging_setup.py`,
+  `tests/test_photos.py`, `tests/test_photo_library.py`, `tests/test_init_library.py`,
+  `tests/test_upload.py`, `tests/test_slideshow.py` — 116 pytest tests total (core logic, CLI/config/simulate, SIGINT/SIGTERM clean exit,
   config validation, banner copy/styles/QR/palette/cleanup, single-font check, display
   adapter, logging format/rotation/7-day pruning).
 - `scripts/deploy.sh` — rsync laptop → Pi (exclusions incl. `.deps/`, `logs/`) +
@@ -487,7 +520,55 @@ All development code must follow these rules (tracked as `R-CODE-1..5` in
   deep-sleeps and exits cleanly. Local dev/test sample photos may be
   kept in ignored `photos/` (not committed; `photos/` is excluded from rsync).
   Docs/tests updated; **96 tests pass**, lint clean. Final Pi verification pending.
-- **Next:** verify slideshow/color modes/no-photos screen on Pi; confirm service mode
+- **2026-12-26 — photo upload/convert tool (uncommitted):** Added generic OOP/typed
+  `uploader.py` (`PhotoUploader` service reusable by CLI and future web uploader;
+  `SourceImageLoader` for Pillow formats + optional `pillow-heif` HEIC/HEIF/AVIF +
+  optional `rawpy` RAW/DNG; `DisplayImageConverter` crop-fit to panel size and convert
+  to `mono`/`bwr`/`gray4`/`color7`/RGB by `color_mode`/driver with AST two-plane
+  detection; `ImageAdjustments` brightness/contrast/sharpness/saturation; collision
+  rename or `--overwrite`; DB row registration returns photo id), CLI class
+  `UploadCommand` in `upload.py`, wrapper `scripts/rpi/upload-photos.sh`. Uploads print
+  and log `id=<photo id>`; slideshow `showing` log (including id) now emitted before
+  showing photo. `install-deps.sh` installs `pillow-heif==1.1.1` + `rawpy==0.25.1`
+  into `.deps/`; pyproject extra `formats`. Docs updated. **159 tests pass**, lint clean.
+- **2026-12-26 — daily sleep window (uncommitted):** Added `sleep_schedule.py`
+  (`SleepSchedule` dataclass: HH:MM validation/fallback, local-time active window incl.
+  overnight, seconds until end) and DB settings `sleep_enabled` seed true,
+  `sleep_start` seed `01:00`, `sleep_end` seed `07:00`. Slideshow checks the schedule
+  each cycle before picking photos: during the window it logs and waits until the end
+  (`stop.wait`) without display refreshes, then resumes; app skips the startup banner
+  during the window; disabled/start==end disables sleep. Clock injectable via `now_fn`
+  for deterministic tests. **159 tests pass**, lint clean. Docs updated.
+- **2026-12-26 — sleep screen + forced sleep/single-photo CLI modes (uncommitted):**
+  Added `sleep_screen.py` (`SleepScreenRenderer`: "Sleeping..." regular Alkatra at
+  regular-weight ~28 px at 600×448, random position inside margins with whole text
+  readable, new position every 10 s avoiding previous); slideshow sleep mode now
+  clears screen and shows/moves the sleep screen, then resumes after window. CLI/app
+  added mutually exclusive `--sleep-mode`/`--sleep` (force sleep screen only, skip
+  banner/photos) and `--photo ID_OR_FILENAME` (`resolve_photo`, shows one photo forever
+  without slideshow/banner/count change; missing selector -> `PhotoSelectionError` exit
+  1). **159 tests pass**, lint clean. Docs updated.
+- **2026-12-26 — sleep screen no-rotation + larger font (uncommitted):** Sleep text
+  font increased to regular Alkatra ~28 px at 600×448 (`height//16` clamped 10..28,
+  width-fitted so full text always fits). Sleep screen is now rendered/shown **once**
+  when sleep mode starts (new random readable position each sleep period, avoiding
+  previous) and stays until sleep ends; removed periodic 10 s/60 min refreshes.
+  Forced sleep mode waits indefinitely. On sleep end, first slideshow update resets
+  (open/init) + clears/refreshes before showing photo/message. Partial refresh is not
+  supported by `epd5in65f` (full refresh only). **159 tests pass**, lint clean.
+- **2026-12-26 — single-instance lock (uncommitted):** Added `instance_lock.py`
+  (`InstanceLock`: non-blocking flock on `<db_path>.lock`, writes owner pid; raises
+  `InstanceAlreadyRunningError`). `cli()` acquires it before signals/run; a second
+  instance logs owner pid/path and returns code 3 without touching display/photos;
+  released in finally; applies to all app modes, not uploader. Docs updated. **153
+  tests pass**, lint clean.
+- **2026-12-26 — bounded FIFO photo history (uncommitted):** Added
+  `photo_history.py` (`PhotoHistory`/`HistoryEntry`, fixed-size deque of loaded photos
+  with newest access/`rewind(steps)`, resize evicting oldest, clear). Slideshow stores
+  every successfully loaded photo before display; capacity from DB setting
+  `photo_history_limit` (seed 10, 0 disables, invalid falls back), read/resized each
+  cycle; internal history cleared on exit. Docs updated. **159 tests pass**, lint clean.
+- **Next:** verify slideshow/color modes/no-photos screen/upload tool on Pi; confirm service mode
   and remaining questions. **TODO (future):** user can select favourite-images-only
   slideshow for the next N minutes, then revert to normal fair selection (see
   `requirements.md` 6.2).
