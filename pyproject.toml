@@ -3,7 +3,7 @@ name = "ukukhumbula"
 version = "0.1.0"
 description = "UKUKHUMBULA Raspberry Pi boilerplate: write Python on your Mac, run it on the Pi over SSH"
 readme = "README.md"
-license = "MIT"
+license = { text = "Personal Use License (Non-Commercial)" }
 license-files = ["LICENSE"]
 keywords = [
     "raspberry-pi",

@@ -57,6 +57,7 @@ cp "$ROOT/packaging/install.sh" "$STAGE/install.sh"
 cp "$ROOT/packaging/memorias3" "$STAGE/memorias3"
 cp "$ROOT/config.ini" "$STAGE/config.ini"
 cp "$ROOT/USER_GUIDE.md" "$STAGE/README.md"
+cp "$ROOT/LICENSE" "$STAGE/LICENSE"
 chmod +x "$STAGE/install.sh" "$STAGE/memorias3"
 ZIP="$ROOT/dist/memorias3-${VERSION}-rpi.zip"
 (cd "$STAGE" && zip -qr "$ZIP" .)

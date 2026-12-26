@@ -6,8 +6,8 @@ and settings.
 
 ## What you need
 
-- Raspberry Pi with Raspberry Pi OS / Debian, SPI enabled, and internet access during
-  installation.
+- Raspberry Pi (any model, including Pi Zero) with Raspberry Pi OS (Debian-based;
+  generic Debian works too), SPI enabled, and internet access during installation.
 - Waveshare e-Paper display connected to the Raspberry Pi.
 - The latest `memorias3-<version>-rpi.zip` package from GitHub Releases (see
   **Downloading the latest package** below).
@@ -29,21 +29,22 @@ Or directly on the Pi (public repository, no auth needed):
 ```bash
 LATEST_URL=$(curl -fsSL https://api.github.com/repos/ujjaldey/Ukukhumbula/releases/latest \
   | python3 -c "import json,sys; print(next(a['browser_download_url'] for a in json.load(sys.stdin)['assets'] if a['name'].endswith('-rpi.zip')))")
-curl -fL -o /tmp/memorias3-rpi.zip "$LATEST_URL"
+curl -fL -O "$LATEST_URL"
 ```
 
-For a specific version, download its asset directly:
+`curl -O` saves it in your current directory with its real name, e.g.
+`memorias3-0.0.6-rpi.zip`.
+
+For a specific version, download its asset directly into the current directory:
 
 ```bash
-curl -fL -o /tmp/memorias3-0.0.2-rpi.zip \
-  https://github.com/ujjaldey/Ukukhumbula/releases/download/0.0.2/memorias3-0.0.2-rpi.zip
+curl -fL -O https://github.com/ujjaldey/Ukukhumbula/releases/download/0.0.2/memorias3-0.0.2-rpi.zip
 ```
 
 GitHub CLI also works (no hardcoded version):
 
 ```bash
-gh release download -R ujjaldey/Ukukhumbula -p "memorias3-*-rpi.zip" \
-  -O /tmp/memorias3-rpi.zip --clobber
+gh release download -R ujjaldey/Ukukhumbula -p "memorias3-*-rpi.zip"
 ```
 
 If you download on another computer, copy the zip to the Pi with `scp`.
@@ -54,26 +55,28 @@ Extract the downloaded package to a temporary directory under `/tmp` (so
 `~/memorias3` is free for the convenience symlink) and run the installer:
 
 ```bash
-unzip /tmp/memorias3-rpi.zip -d /tmp/memorias3-installer   # or ~/memorias3-rpi.zip
-cat /tmp/memorias3-installer/README.md
-bash /tmp/memorias3-installer/install.sh
+unzip memorias3-0.0.6-rpi.zip -d /tmp/memorias3-installer   # replace with your version
+cd /tmp/memorias3-installer
+cat README.md
+bash install.sh
+cd -
+rm -rf /tmp/memorias3-installer memorias3-0.0.6-rpi.zip
 ```
 
-Run it without entering the extracted folder (or leave with `cd ~` afterwards): after a
-successful install, `install.sh` removes `/tmp/memorias3-installer` safely when your
-shell is not inside it, then creates `~/memorias3 -> /opt/memorias3`. If you ran it
-from inside that folder, it keeps the folder and prints the `rm -rf` command to clean
-it up after `cd ~`.
+The installer creates `~/memorias3 -> /opt/memorias3`. Because your shell is inside
+`/tmp/memorias3-installer`, it keeps that folder (so your shell stays valid) and prints
+the cleanup command; leave it with `cd -` and remove the folder and downloaded zip.
 
-After installation, delete the temporary `/tmp` installer files:
+If `/tmp/memorias3-installer` still exists after installation, you can safely delete it
+along with the downloaded zip (`memorias3-<version>-rpi.zip`), for example:
 
 ```bash
-cd ~
-rm -rf /tmp/memorias3-installer /tmp/memorias3-rpi.zip
+cd -
+rm -rf /tmp/memorias3-installer memorias3-0.0.6-rpi.zip
 ```
 
 The installer asks you to select your **Waveshare display type** (default
-`epd5in65f` 600×448; common panels including `epd7in3e` 800×480 are listed, or choose
+`epd7in3e` 800×480; common panels including `epd5in65f` 600×448 are listed, or choose
 Custom to enter a driver name and resolution). It then:
 
 1. Installs required system packages (Python venv, Pillow, numpy, spidev, gpiozero,
@@ -201,3 +204,9 @@ memorias3 uninstall --purge  # removes everything including photos/data/logs + ~
 uninstall keeps `/opt/memorias3/config.ini`, `photos/`, `data/` and `logs/` so a later
 reinstall restores your frame with the same photos/settings. `--purge` deletes the
 whole `/opt/memorias3` directory and the `~/memorias3` symlink.
+
+## License
+
+**Personal Use License (Non-Commercial)** — free to use and modify for personal,
+non-commercial purposes; commercial use is prohibited. See `/opt/memorias3/LICENSE`
+(also `LICENSE` in the repository).

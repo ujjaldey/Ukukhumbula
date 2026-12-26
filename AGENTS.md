@@ -735,10 +735,11 @@ All development code must follow these rules (tracked as `R-CODE-1..5` in
 - **2026-12-26 — installer cwd cleanup fix (uncommitted):** `install.sh` no longer
   deletes the extracted `/tmp/memorias3-installer` directory when the user's shell is
   inside it (prevents `shell-init: error retrieving current directory: getcwd` after
-  install); keeps it and prints the `cd ~ && rm -rf` cleanup. Docs/release notes now
-  run `bash /tmp/memorias3-installer/install.sh` without `cd` into the folder;
-  installer summary, user guide and release notes instruct deleting temporary `/tmp`
-  files after install: `cd ~ && rm -rf /tmp/memorias3-installer /tmp/memorias3-rpi.zip`.
+  install); keeps it and prints the cleanup. Docs/release notes `cd` into the extracted
+  folder, run `bash install.sh`, then `cd -` and delete temporary files:
+  `rm -rf /tmp/memorias3-installer memorias3-<version>-rpi.zip`; if the folder still
+  exists it can be safely deleted along with the versioned downloaded zip (no
+  `/tmp/memorias3-rpi.zip`).
 - **2026-12-26 — disable controls while loading (uncommitted):** Status control buttons,
   modal actions, header Refresh and Restart App are disabled while slideshow phase is
   `loading` (photo load/e-ink refresh) in addition to in-flight actions. **229 tests
@@ -748,3 +749,21 @@ All development code must follow these rules (tracked as `R-CODE-1..5` in
   installer output, release notes, and docs/tests. URLs omit the port suffix on 80
   (`http://<hostname>.local/`); non-80 ports still include `:port`. **229 tests pass**,
   lint clean.
+- **2026-12-26 — installer default display epd7in3e (uncommitted):** Installer display
+  menu now defaults to **epd7in3e 800×480** (7.3inch E) as option 1; epd5in65f is option 2.
+  Docs/release notes updated accordingly.
+- **2026-12-26 — README status badges (uncommitted):** Added shields.io badges to repo
+  `README.md`: build passing (CI develop), tests 229 passed, release build workflow,
+  latest release tag, release downloads, Python 3.14, Raspberry Pi 4B, Debian 13,
+  Waveshare e-Paper, SQLite, ruff code style, and Personal Use (Non-Commercial)
+  license. Test added in `tests/test_packaging.py`.
+- **2026-12-26 — Personal Use (Non-Commercial) license (uncommitted):** Replaced MIT in
+  `LICENSE`, `pyproject.toml`, README badge/section with a Personal Use
+  (Non-Commercial) license: free usage/modification/distribution for personal,
+  non-commercial purposes only; commercial use prohibited without written permission.
+  Release zip includes `LICENSE`; installer copies it to `/opt/memorias3/LICENSE`;
+  `USER_GUIDE.md` has a License section. **230 tests pass**, lint clean.
+- **2026-12-26 — badges generalized for any Pi / OS (uncommitted):** README badges
+  updated to Raspberry Pi any model (including Zero) and Raspberry Pi OS
+  (Debian-based); tests badge 230 passed; README/USER_GUIDE/DEVELOPMENT wording notes
+  any Pi model incl. Pi Zero and Raspberry Pi OS (generic Debian also works).
