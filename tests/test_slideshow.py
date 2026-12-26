@@ -472,6 +472,65 @@ def test_slideshow_sleep_now_and_wake_now_resume_immediately(
     assert "wake up now requested; waking immediately" in caplog.text
 
 
+class _PhaseDisplay:
+    """Display double that records the control phase during each display call."""
+
+    def __init__(self, control: SlideshowControl) -> None:
+        self.control = control
+        self.phases_at_call: list[tuple[str, str]] = []
+        self.images: list[Image.Image] = []
+
+    def _record(self, method: str) -> None:
+        self.phases_at_call.append((method, str(self.control.status()["phase"])))
+
+    def open(self) -> None:
+        self._record("open")
+
+    def clear(self) -> None:
+        self._record("clear")
+
+    def show(self, image: Image.Image) -> None:
+        self._record("show")
+        self.images.append(image.copy())
+
+    def sleep(self) -> None:
+        self._record("sleep")
+
+    def close(self) -> None:
+        self._record("close")
+
+
+def test_slideshow_phase_loading_then_displaying_and_terminating(tmp_path: Path) -> None:
+    config = _make_config(tmp_path, names=("a.png",))
+    _set_interval(config, 10)
+    control = SlideshowControl()
+    display = _PhaseDisplay(control)
+    stop = threading.Event()
+    thread = threading.Thread(
+        target=run_slideshow,
+        args=(display, config, stop),
+        kwargs={"rng": random.Random(1), "now_fn": _midday, "control": control},
+    )
+    thread.start()
+    deadline = time.monotonic() + 3
+    while time.monotonic() < deadline and not (
+        len(display.images) == 1
+        and control.status()["phase"] == "displaying"
+        and control.status()["next_change_in_seconds"] is not None
+    ):
+        time.sleep(0.01)
+    assert control.status()["phase"] == "displaying"
+    assert [phase for _, phase in display.phases_at_call] == ["loading", "loading", "loading"]
+    control.pause()
+    assert control.status()["phase"] == "displaying"
+    stop.set()
+    control.notify_all()
+    thread.join(timeout=2)
+    assert not thread.is_alive()
+    assert control.status()["phase"] == "terminating"
+    assert control.status()["mode"] == "idle"
+
+
 def test_slideshow_favorites_only_picks_favorite_photo(
     tmp_path: Path, recording_display, caplog: pytest.LogCaptureFixture
 ) -> None:

@@ -427,9 +427,11 @@ before exiting cleanly.
   mobile-first responsive CSS, menus Status / Upload Photos / List Photos / Settings;
   Status shows current photo name + uncropped thumbnail, live slideshow countdown
   (`phase` from `SlideshowControl`: initiating/loading/displaying/sleeping/terminating;
-  `next_change_in_seconds` countdown `Sleeping · next in 1m`/`45s`, status auto-refresh
-  every 3s + 1s local tick; shared `formatCountdownDuration`; frozen `Paused · next in
-  ...` when paused) whose frame uses the panel
+  loading covers photo load + e-ink refresh, displaying covers shown photo/wait/paused,
+  sleeping is sleep mode only, offline when API unreachable; `next_change_in_seconds`
+  countdown `Displaying · next in 1m`/`45s`, status auto-refresh every 3s + 1s local
+  tick; shared `formatCountdownDuration`; paused freezes `Displaying · next in ...`)
+  whose frame uses the panel
   aspect ratio (`--panel-ratio`, refined from image natural size on load), mode badge `Banner`/`Sleeping`
   etc., controls Previous(primary) / Pause(warning)/Resume(info) / Next(success),
   Sleep now (danger) / Wake up now (info) / Favorites only (outline-warning, active

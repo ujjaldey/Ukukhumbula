@@ -136,7 +136,11 @@ def test_web_server_starts_on_ephemeral_port_and_serves_ui(web) -> None:
     assert '" · next in "' in html
     assert "nextChangeRemaining" in html
     assert "state.slideshowPhase" in html
-    assert 'text === "Sleeping" || text === "Paused"' in html
+    assert "slideshowPaused" in html
+    assert 'text === "Displaying" || text === "Sleeping"' in html
+    assert 'if (slide.paused && slide.phase !== "terminating") statusText = "Displaying";' in html
+    assert "markOffline" in html and "Offline" in html
+    assert "Disconnected" not in html
     assert "Initiating" in html and "Loading" in html and "Displaying" in html
     assert "Terminating" in html
     assert "setInterval(updateSlideshowStatusDisplay, 1000);" in html
@@ -151,6 +155,7 @@ def test_web_server_starts_on_ephemeral_port_and_serves_ui(web) -> None:
     assert "border-radius: var(--ukk-radius); font-weight: 600;" in html
     assert "--ukk-radius: .5rem;" in html
     assert "rounded-pill" not in html
+    assert 'String(display.driver || "").toUpperCase()' in html
     assert ".badge { max-width: 100%; border-radius: var(--ukk-radius); }" in html
     assert "border-radius: 999px" not in html
     assert 'class="navbar-nav ms-lg-4 me-lg-auto' in html

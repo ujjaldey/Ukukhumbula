@@ -725,8 +725,10 @@ All development code must follow these rules (tracked as `R-CODE-1..5` in
 - **2026-12-26 — Slideshow next-photo countdown (uncommitted):** `SlideshowControl` tracks
   `set_next_change_in`/`clear_next_change` and reports `next_change_in_seconds` in
   `/api/status` (paused time frozen); slideshow sets countdown around each interval wait;
-  Status card shows lifecycle phase (`initiating` for banner/startup, `loading`,
-  `displaying`, `sleeping`, `terminating`) via `SlideshowControl.phase`; countdown
-  `Sleeping · next in <duration>` with 1 s local tick and 3 s periodic status/photo
+  Status card shows lifecycle phase (`initiating` for banner/startup, `loading` for
+  photo load + e-ink refresh, `displaying` for shown/wait/paused, `sleeping` only for
+  app sleep mode, `terminating` on interruption; UI shows `Offline` when API
+  unreachable) via `SlideshowControl.phase`; countdown
+  `Displaying · next in <duration>` with 1 s local tick and 3 s periodic status/photo
   refresh; shared `formatCountdownDuration` with Favorites-only; paused freezes as
-  `Paused · next in ...`. **228 tests pass**, lint clean.
+  `Displaying · next in ...`. **229 tests pass**, lint clean.

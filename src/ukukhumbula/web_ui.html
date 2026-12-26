@@ -477,6 +477,7 @@
     restarting: false,
     slideshowPhase: "",
     slideshowStatusText: "—",
+    slideshowPaused: false,
     nextChangeAt: null,
     nextChangeRemaining: null,
     photos: { page: 1, pageSize: 12, search: "", filter: "all", totalPages: 1, total: 0 },
@@ -691,14 +692,24 @@
 
   function updateSlideshowStatusDisplay() {
     let text = state.slideshowStatusText || "—";
-    if ((text === "Sleeping" || text === "Paused") && state.nextChangeAt !== null) {
-      const remaining = text === "Paused"
+    if ((text === "Displaying" || text === "Sleeping") && state.nextChangeAt !== null) {
+      const remaining = state.slideshowPaused
         ? Math.max(0, state.nextChangeRemaining ?? 0)
         : (state.nextChangeAt - Date.now()) / 1000;
       text = text + " · next in " + formatCountdownDuration(remaining);
     }
     const el = $("stat-slideshow");
     if (el && el.textContent !== text) el.textContent = text;
+  }
+
+  function markOffline() {
+    setBadge("conn-badge", '<i class="fa-solid fa-plug-circle-xmark me-1"></i>Offline', "text-bg-danger");
+    state.slideshowPhase = "";
+    state.slideshowPaused = false;
+    state.slideshowStatusText = "Offline";
+    state.nextChangeAt = null;
+    state.nextChangeRemaining = null;
+    updateSlideshowStatusDisplay();
   }
 
   function favoritesOnlyHoursSetting(status) {
@@ -772,11 +783,12 @@
     else if (mode === "sleep" && !phaseLabels[slide.phase]) statusText = "Sleeping";
     else if (mode === "single_photo" && !phaseLabels[slide.phase]) statusText = "Single photo";
     else if (mode === "no_photos" && !phaseLabels[slide.phase]) statusText = "No photos";
-    if (slide.paused) statusText = "Paused";
+    if (slide.paused && slide.phase !== "terminating") statusText = "Displaying";
     if (state.actionBusy && state.busyAction === "next") statusText = "Changing photo…";
     else if (state.actionBusy && state.busyAction === "wake_now") statusText = "Waking…";
     state.slideshowPhase = slide.phase || "";
     state.slideshowStatusText = statusText;
+    state.slideshowPaused = !!slide.paused;
     if (mode === "slideshow" && typeof slide.next_change_in_seconds === "number") {
       const seconds = Math.max(0, Number(slide.next_change_in_seconds));
       state.nextChangeAt = Date.now() + seconds * 1000;
@@ -788,7 +800,7 @@
     updateSlideshowStatusDisplay();
     const colorModeLabels = { auto: "Auto", mono: "Mono", bwr: "BWR", color: "Color", gray4: "Gray4", rgb: "RGB" };
     const colorMode = colorModeLabels[String(display.color_mode || "").toLowerCase()] || String(display.color_mode || "");
-    $("stat-display").textContent = display.driver + " · " + display.width + "×" + display.height + " · " + colorMode;
+    $("stat-display").textContent = String(display.driver || "").toUpperCase() + " · " + display.width + "×" + display.height + " · " + colorMode;
     $("stat-sleep").textContent = sleep.enabled ? (sleep.start + " – " + sleep.end + (sleep.active_now ? " (Active)" : "")) : "Disabled";
     $("stat-photos").textContent = (status.visible_count ?? 0) + " visible · "
       + (status.favorite_count ?? 0) + " favs · "
@@ -827,7 +839,7 @@
       renderStatus(await api("/api/status"));
       if (!state.settingsLoaded) loadSettings();
     } catch (err) {
-      setBadge("conn-badge", '<i class="fa-solid fa-plug-circle-xmark me-1"></i>Offline', "text-bg-danger");
+      markOffline();
     }
   }
 
