@@ -15,18 +15,22 @@ def test_control_status_pause_resume_toggle() -> None:
     assert control.status() == {
         "paused": False,
         "mode": "idle",
+        "phase": "idle",
         "current_photo_id": None,
         "current_filename": None,
         "favorites_only": False,
         "favorites_only_remaining_seconds": 0,
+        "next_change_in_seconds": None,
     }
     control.pause()
     assert control.paused is True
     assert control.toggle_pause() is False
     assert control.resume() is None and control.paused is False
     control.set_mode("slideshow")
+    control.set_phase("displaying")
     control.set_current(3, "photo.png")
     assert control.status()["mode"] == "slideshow"
+    assert control.status()["phase"] == "displaying"
     assert control.status()["current_photo_id"] == 3
     assert control.status()["current_filename"] == "photo.png"
 
@@ -149,6 +153,29 @@ def test_wait_interval_show_now_request_works_while_paused() -> None:
     assert results == [WaitResult.SHOW_PHOTO]
     assert control.consume_show_photo_request() == 42
     assert control.consume_show_photo_request() is None
+
+
+def test_next_change_countdown_and_pause_freeze() -> None:
+    control = SlideshowControl()
+    stop = threading.Event()
+    control.set_next_change_in(10)
+    status = control.status()
+    assert 9 <= int(status["next_change_in_seconds"]) <= 10
+    results: list[WaitResult] = []
+    thread = threading.Thread(target=lambda: results.append(control.wait_interval(10, stop)))
+    thread.start()
+    time.sleep(0.02)
+    control.pause()
+    time.sleep(0.05)
+    frozen = control.status()["next_change_in_seconds"]
+    time.sleep(0.05)
+    assert control.status()["next_change_in_seconds"] == frozen
+    control.resume()
+    control.request_next()
+    thread.join(timeout=2)
+    assert results == [WaitResult.NEXT]
+    control.clear_next_change()
+    assert control.status()["next_change_in_seconds"] is None
 
 
 def test_favorites_only_timer_request_and_expiry() -> None:

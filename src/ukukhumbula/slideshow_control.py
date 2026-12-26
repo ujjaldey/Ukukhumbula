@@ -34,9 +34,12 @@ class SlideshowControl:
         self._history_index: int | None = None
         self._favorites_until: float | None = None
         self._favorites_requested = False
+        self._next_change_deadline: float | None = None
+        self._next_change_pause_started: float | None = None
         self._sleep_now = False
         self._wake_now = False
         self._mode = "idle"
+        self._phase = "idle"
         self._current_id: int | None = None
         self._current_filename: str | None = None
 
@@ -127,6 +130,21 @@ class SlideshowControl:
                 return False
             return True
 
+    def set_next_change_in(self, seconds: float | None) -> None:
+        """Set the countdown until the next slideshow refresh (or clear it)."""
+        with self._condition:
+            if seconds is None or seconds <= 0:
+                self._next_change_deadline = None
+            else:
+                self._next_change_deadline = time.monotonic() + float(seconds)
+            self._next_change_pause_started = None
+
+    def clear_next_change(self) -> None:
+        """Clear the next-slideshow countdown."""
+        with self._condition:
+            self._next_change_deadline = None
+            self._next_change_pause_started = None
+
     def request_sleep_now(self) -> None:
         """Force sleep mode now; slideshow wakes at the configured sleep end time."""
         with self._condition:
@@ -182,6 +200,11 @@ class SlideshowControl:
         with self._condition:
             self._mode = mode
 
+    def set_phase(self, phase: str) -> None:
+        """Set lifecycle phase (initiating/loading/displaying/sleeping/terminating)."""
+        with self._condition:
+            self._phase = phase
+
     def set_current(self, photo_id: int | None, filename: str | None) -> None:
         with self._condition:
             self._current_id = photo_id
@@ -199,13 +222,23 @@ class SlideshowControl:
                 if favorites_active and self._favorites_until is not None
                 else 0
             )
+            next_change: int | None = None
+            if self._next_change_deadline is not None:
+                reference = (
+                    self._next_change_pause_started
+                    if self._paused and self._next_change_pause_started is not None
+                    else now
+                )
+                next_change = max(0, int(math.ceil(self._next_change_deadline - reference)))
             return {
                 "paused": self._paused,
                 "mode": self._mode,
+                "phase": self._phase,
                 "current_photo_id": self._current_id,
                 "current_filename": self._current_filename,
                 "favorites_only": favorites_active,
                 "favorites_only_remaining_seconds": remaining,
+                "next_change_in_seconds": next_change,
             }
 
     def wait_interval(self, seconds: float | None, stop_event: threading.Event) -> WaitResult:
@@ -240,20 +273,28 @@ class SlideshowControl:
                     return WaitResult.WAKE_NOW
                 if self._paused:
                     paused_at = time.monotonic()
-                    while (
-                        self._paused
-                        and not stop_event.is_set()
-                        and not self._advance
-                        and self._previous_steps == 0
-                        and self._show_photo_id is None
-                        and self._history_index is None
-                        and not self._favorites_requested
-                        and not self._sleep_now
-                        and not self._wake_now
-                    ):
-                        self._condition.wait()
-                    if deadline is not None:
-                        deadline += time.monotonic() - paused_at
+                    if self._next_change_deadline is not None:
+                        self._next_change_pause_started = paused_at
+                    try:
+                        while (
+                            self._paused
+                            and not stop_event.is_set()
+                            and not self._advance
+                            and self._previous_steps == 0
+                            and self._show_photo_id is None
+                            and self._history_index is None
+                            and not self._favorites_requested
+                            and not self._sleep_now
+                            and not self._wake_now
+                        ):
+                            self._condition.wait()
+                    finally:
+                        delta = time.monotonic() - paused_at
+                        if deadline is not None:
+                            deadline += delta
+                        if self._next_change_deadline is not None:
+                            self._next_change_deadline += delta
+                        self._next_change_pause_started = None
                     continue
                 if deadline is None:
                     self._condition.wait()

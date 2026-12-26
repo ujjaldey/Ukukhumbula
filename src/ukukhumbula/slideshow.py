@@ -58,7 +58,12 @@ def _wait_interval_result(
     """Wait the slideshow interval; return why it ended."""
     if control is None:
         return WaitResult.STOP if stop.wait(seconds) else WaitResult.TIMEOUT
-    return control.wait_interval(seconds, stop)
+    control.set_phase("displaying")
+    control.set_next_change_in(seconds)
+    try:
+        return control.wait_interval(seconds, stop)
+    finally:
+        control.clear_next_change()
 
 
 def _wait_interval(control: SlideshowControl | None, stop: threading.Event, seconds: float) -> bool:
@@ -91,6 +96,7 @@ def _show_requested_photo(
     history.add(HistoryEntry(item.id, item.filename, photo))
     if control is not None:
         control.set_mode("slideshow")
+        control.set_phase("loading")
         control.set_current(item.id, item.filename)
     log.info(
         "slideshow: showing requested %s (id=%d, display_count=%d, interval=%g min)",
@@ -108,6 +114,8 @@ def _show_requested_photo(
         with contextlib.suppress(Exception):
             display.close()
         return False
+    if control is not None:
+        control.set_phase("displaying")
     increment_display_count(connection, item.id)
     return True
 
@@ -120,6 +128,7 @@ def _display_history_entry(
     """Show one history entry image and select it as the current photo."""
     if control is not None:
         control.set_mode("slideshow")
+        control.set_phase("loading")
         control.set_current(entry.photo_id, entry.filename)
     try:
         display.open()
@@ -130,6 +139,8 @@ def _display_history_entry(
         with contextlib.suppress(Exception):
             display.close()
         return False
+    if control is not None:
+        control.set_phase("displaying")
     return True
 
 
@@ -269,6 +280,7 @@ def _show_single_photo(
         ) from exc
     if control is not None:
         control.set_mode("single_photo")
+        control.set_phase("loading")
         control.set_current(item.id, item.filename)
     log.info("single-photo mode: showing %s (id=%d) forever; no slideshow", item.filename, item.id)
     display_touched = False
@@ -280,6 +292,8 @@ def _show_single_photo(
             display.open()
             display.show(photo)
             display.sleep()
+            if control is not None:
+                control.set_phase("displaying")
         except Exception as exc:
             log.error("single-photo: cannot show %s: %s", item.filename, exc)
             with contextlib.suppress(Exception):
@@ -288,6 +302,9 @@ def _show_single_photo(
         stop.wait()
         return True
     finally:
+        if control is not None:
+            control.set_phase("terminating")
+            control.set_mode("idle")
         if display_touched:
             _cleanup_display(display)
 
@@ -400,6 +417,7 @@ def run_slideshow(
             if force_sleep or override_sleep or scheduled_sleep:
                 if control is not None:
                     control.set_mode("sleep")
+                    control.set_phase("sleeping")
                     control.set_current(None, None)
                 touched, last_sleep_position, sleep_result = _run_sleep_mode(
                     display,
@@ -438,6 +456,8 @@ def run_slideshow(
                 continue
             interval_minutes = get_interval_minutes(active)
             interval_seconds = interval_minutes * 60.0
+            if control is not None:
+                control.set_phase("loading")
             favorites_only = control is not None and control.favorites_only_active()
             order = get_slideshow_order(active)
             after_photo_id = None
@@ -472,6 +492,7 @@ def run_slideshow(
             if item is None:
                 if control is not None:
                     control.set_mode("no_photos")
+                    control.set_phase("no_photos")
                     control.set_current(None, None)
                 log.info(
                     "slideshow: no photos found - add photos to %s to get started",
@@ -508,6 +529,7 @@ def run_slideshow(
             active_history.add(HistoryEntry(item.id, item.filename, photo))
             if control is not None:
                 control.set_mode("slideshow")
+                control.set_phase("loading")
                 control.set_current(item.id, item.filename)
             log.info(
                 "slideshow: showing %s (id=%d, display_count=%d, interval=%g min)",
@@ -531,6 +553,8 @@ def run_slideshow(
                 if _wait_interval(control, stop, interval_seconds):
                     break
                 continue
+            if control is not None:
+                control.set_phase("displaying")
             increment_display_count(active, item.id)
             last_shown_id = item.id
             shown += 1
@@ -581,6 +605,7 @@ def run_slideshow(
                 break
     finally:
         if control is not None:
+            control.set_phase("terminating")
             control.set_mode("idle")
         if owns_history:
             active_history.clear()
