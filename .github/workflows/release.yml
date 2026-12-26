@@ -68,7 +68,7 @@ jobs:
              \`\`\`
           2. Download \`memorias3-${VERSION}-rpi.zip\`:
              \`\`\`bash
-             curl -fL -O https://github.com/\${GITHUB_REPOSITORY}/releases/download/${RELEASE_TAG}/memorias3-${VERSION}-rpi.zip
+             curl -fL -O https://github.com/ujjaldey/Ukukhumbula/releases/download/${RELEASE_TAG}/memorias3-${VERSION}-rpi.zip
              \`\`\`
              Or download it from this release page in a browser. Copy it to the Pi if downloaded elsewhere.
           3. On the Pi, unzip to \`/tmp\` (keeping \`~/memorias3\` free for the installer symlink)
@@ -86,7 +86,7 @@ jobs:
 
           Full instructions are in \`README.md\` inside the zip (also \`USER_GUIDE.md\` in the repository).
 
-          **Full Changelog**: https://github.com/\${{ github.repository }}/commits/${RELEASE_TAG}
+          **Full Changelog**: https://github.com/ujjaldey/Ukukhumbula/commits/${RELEASE_TAG}
           NOTES
           if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
             echo "Release $RELEASE_TAG already exists; skipping creation."
