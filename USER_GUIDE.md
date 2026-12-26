@@ -110,9 +110,12 @@ journalctl -u memorias3 -f
 - Open the web UI by hostname:
   **`http://<hostname>.local:8080/`** (for example `http://raspberrypi.local:8080/`).
   The QR code on the startup banner opens this same URL.
-- **Status:** current photo, slideshow status card (auto-refreshes every 3s; when
-  running it shows a live 1s countdown to the next photo, e.g. `Running · next in
-  00:59`), slideshow controls (Previous, Pause/Resume, Next,
+- **Status:** current photo, slideshow status card (auto-refreshes every 3s) showing
+  lifecycle statuses such as **Initiating** (banner/startup), **Loading**,
+  **Displaying**, **Sleeping** (waiting for next photo / sleep mode), **Terminating**;
+  while waiting it shows a live 1s countdown to the next photo using the same duration
+  format as the Favorites-only button, e.g. `Sleeping · next in 1m` / `Sleeping · next
+  in 45s`; when paused it freezes as `Paused · next in ...`), slideshow controls (Previous, Pause/Resume, Next,
   Sleep now, Wake up now, **Favorites only** — its label shows the configured
   favorites-only duration in hours, default 6h**) and photo history (click any history
   thumbnail to show that photo again). **Favorites only** shows only visible favorite

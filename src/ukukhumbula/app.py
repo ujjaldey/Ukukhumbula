@@ -88,6 +88,8 @@ def run(
         control_state = SlideshowControl()
     else:
         control_state = None
+    if control_state is not None:
+        control_state.set_phase("initiating")
     history = PhotoHistory(0)
     web_server: WebServer | None = None
     heartbeat_led: HeartbeatLed | None = None
@@ -162,6 +164,8 @@ def run(
                 history=history,
             )
     finally:
+        if control_state is not None:
+            control_state.set_phase("terminating")
         if heartbeat_led is not None:
             heartbeat_led.stop()
         if web_server is not None:

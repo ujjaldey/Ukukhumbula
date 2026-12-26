@@ -15,6 +15,7 @@ def test_control_status_pause_resume_toggle() -> None:
     assert control.status() == {
         "paused": False,
         "mode": "idle",
+        "phase": "idle",
         "current_photo_id": None,
         "current_filename": None,
         "favorites_only": False,
@@ -26,8 +27,10 @@ def test_control_status_pause_resume_toggle() -> None:
     assert control.toggle_pause() is False
     assert control.resume() is None and control.paused is False
     control.set_mode("slideshow")
+    control.set_phase("displaying")
     control.set_current(3, "photo.png")
     assert control.status()["mode"] == "slideshow"
+    assert control.status()["phase"] == "displaying"
     assert control.status()["current_photo_id"] == 3
     assert control.status()["current_filename"] == "photo.png"
 

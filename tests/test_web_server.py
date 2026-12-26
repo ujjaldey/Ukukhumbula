@@ -131,7 +131,14 @@ def test_web_server_starts_on_ephemeral_port_and_serves_ui(web) -> None:
     assert "favoritesOnlyHoursSetting" in html
     assert "next_change_in_seconds" in html
     assert "updateSlideshowStatusDisplay" in html
-    assert "Running · next in " in html
+    assert "formatCountdownDuration" in html
+    assert "formatSlideshowCountdown" not in html
+    assert '" · next in "' in html
+    assert "nextChangeRemaining" in html
+    assert "state.slideshowPhase" in html
+    assert 'text === "Sleeping" || text === "Paused"' in html
+    assert "Initiating" in html and "Loading" in html and "Displaying" in html
+    assert "Terminating" in html
     assert "setInterval(updateSlideshowStatusDisplay, 1000);" in html
     assert "}, 3000);" in html
     assert '"favorites_only": slideshow' in html or '"btn-favorites-only": slideshow' in html
@@ -141,6 +148,15 @@ def test_web_server_starts_on_ephemeral_port_and_serves_ui(web) -> None:
     assert html.index('id="btn-confirm-restart"') < html.index('data-bs-dismiss="modal">Cancel')
     assert "Restart Memorias3?" in html
     assert "window.confirm(" not in html
+    assert "border-radius: var(--ukk-radius); font-weight: 600;" in html
+    assert "--ukk-radius: .5rem;" in html
+    assert "rounded-pill" not in html
+    assert ".badge { max-width: 100%; border-radius: var(--ukk-radius); }" in html
+    assert "border-radius: 999px" not in html
+    assert 'class="navbar-nav ms-lg-4 me-lg-auto' in html
+    assert 'class="nav-status-meta' in html
+    assert 'class="nav-status-actions' in html
+    assert ".navbar .nav-status-actions { margin-left: auto; }" in html
     assert '"/api/restart"' in html
     assert 'id="brand-home"' in html
     assert "hashchange" in html

@@ -39,6 +39,7 @@ class SlideshowControl:
         self._sleep_now = False
         self._wake_now = False
         self._mode = "idle"
+        self._phase = "idle"
         self._current_id: int | None = None
         self._current_filename: str | None = None
 
@@ -199,6 +200,11 @@ class SlideshowControl:
         with self._condition:
             self._mode = mode
 
+    def set_phase(self, phase: str) -> None:
+        """Set lifecycle phase (initiating/loading/displaying/sleeping/terminating)."""
+        with self._condition:
+            self._phase = phase
+
     def set_current(self, photo_id: int | None, filename: str | None) -> None:
         with self._condition:
             self._current_id = photo_id
@@ -227,6 +233,7 @@ class SlideshowControl:
             return {
                 "paused": self._paused,
                 "mode": self._mode,
+                "phase": self._phase,
                 "current_photo_id": self._current_id,
                 "current_filename": self._current_filename,
                 "favorites_only": favorites_active,
