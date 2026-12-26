@@ -425,7 +425,9 @@ before exiting cleanly.
   (`visible`/`favorite` flags via `update_photo_metadata`). Browser UI uses Bootstrap 5
   dark theme + Font Awesome (CDN) with primary-blue/neutral accent (no yellow default),
   mobile-first responsive CSS, menus Status / Upload Photos / List Photos / Settings;
-  Status shows current photo name + uncropped thumbnail whose frame uses the panel
+  Status shows current photo name + uncropped thumbnail, live slideshow countdown
+  (`next_change_in_seconds` from `SlideshowControl`, status auto-refresh every 3s +
+  1s local tick; `Running · next in mm:ss`) whose frame uses the panel
   aspect ratio (`--panel-ratio`, refined from image natural size on load), mode badge `Banner`/`Sleeping`
   etc., controls Previous(primary) / Pause(warning)/Resume(info) / Next(success),
   Sleep now (danger) / Wake up now (info) / Favorites only (outline-warning, active

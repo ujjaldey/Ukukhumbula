@@ -58,7 +58,11 @@ def _wait_interval_result(
     """Wait the slideshow interval; return why it ended."""
     if control is None:
         return WaitResult.STOP if stop.wait(seconds) else WaitResult.TIMEOUT
-    return control.wait_interval(seconds, stop)
+    control.set_next_change_in(seconds)
+    try:
+        return control.wait_interval(seconds, stop)
+    finally:
+        control.clear_next_change()
 
 
 def _wait_interval(control: SlideshowControl | None, stop: threading.Event, seconds: float) -> bool:

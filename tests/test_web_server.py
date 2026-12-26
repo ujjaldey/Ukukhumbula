@@ -129,6 +129,11 @@ def test_web_server_starts_on_ephemeral_port_and_serves_ui(web) -> None:
     assert "Show only favorite photos for the next 6 hours" not in html
     assert "Favorites only</button>" in html
     assert "favoritesOnlyHoursSetting" in html
+    assert "next_change_in_seconds" in html
+    assert "updateSlideshowStatusDisplay" in html
+    assert "Running · next in " in html
+    assert "setInterval(updateSlideshowStatusDisplay, 1000);" in html
+    assert "}, 3000);" in html
     assert '"favorites_only": slideshow' in html or '"btn-favorites-only": slideshow' in html
     assert 'id="btn-restart-app"' in html
     assert 'id="restart-modal"' in html

@@ -722,3 +722,8 @@ All development code must follow these rules (tracked as `R-CODE-1..5` in
   id desc) exposed as Bootstrap `form-select` dropdown in Settings; `pick_next_photo`
   supports order + `after_photo_id` for sequential/newest wrap; slideshow passes current
   id. **227 tests pass**, lint clean.
+- **2026-12-26 — Slideshow next-photo countdown (uncommitted):** `SlideshowControl` tracks
+  `set_next_change_in`/`clear_next_change` and reports `next_change_in_seconds` in
+  `/api/status` (paused time frozen); slideshow sets countdown around each interval wait;
+  Status card shows `Running · next in mm:ss` with 1 s local tick and 3 s periodic
+  status/photo refresh. **228 tests pass**, lint clean.

@@ -470,6 +470,8 @@
     busyAction: null,
     refreshingPage: false,
     restarting: false,
+    slideshowStatusText: "—",
+    nextChangeAt: null,
     photos: { page: 1, pageSize: 12, search: "", filter: "all", totalPages: 1, total: 0 },
     activeSection: "status"
   };
@@ -671,6 +673,23 @@
     return { entry: target, historyIndex: items.length - 1 - targetIndex };
   }
 
+  function formatSlideshowCountdown(totalSeconds) {
+    const secs = Math.max(0, Math.ceil(totalSeconds));
+    const minutes = Math.floor(secs / 60);
+    const seconds = secs % 60;
+    return String(minutes).padStart(2, "0") + ":" + String(seconds).padStart(2, "0");
+  }
+
+  function updateSlideshowStatusDisplay() {
+    let text = state.slideshowStatusText || "—";
+    if (text === "Running" && state.nextChangeAt !== null) {
+      const remaining = (state.nextChangeAt - Date.now()) / 1000;
+      text = "Running · next in " + formatSlideshowCountdown(remaining);
+    }
+    const el = $("stat-slideshow");
+    if (el && el.textContent !== text) el.textContent = text;
+  }
+
   function favoritesOnlyHoursSetting(status) {
     const raw = status && status.settings ? Number(status.settings.favorites_only_hours) : NaN;
     return Number.isFinite(raw) && raw > 0 ? raw : null;
@@ -735,7 +754,13 @@
     else if (mode === "no_photos") statusText = "No photos";
     if (state.actionBusy && state.busyAction === "next") statusText = "Changing photo…";
     else if (state.actionBusy && state.busyAction === "wake_now") statusText = "Waking…";
-    $("stat-slideshow").textContent = statusText;
+    state.slideshowStatusText = statusText;
+    if (mode === "slideshow" && !slide.paused && typeof slide.next_change_in_seconds === "number") {
+      state.nextChangeAt = Date.now() + Math.max(0, slide.next_change_in_seconds) * 1000;
+    } else {
+      state.nextChangeAt = null;
+    }
+    updateSlideshowStatusDisplay();
     const colorModeLabels = { auto: "Auto", mono: "Mono", bwr: "BWR", color: "Color", gray4: "Gray4", rgb: "RGB" };
     const colorMode = colorModeLabels[String(display.color_mode || "").toLowerCase()] || String(display.color_mode || "");
     $("stat-display").textContent = display.driver + " · " + display.width + "×" + display.height + " · " + colorMode;
@@ -1499,11 +1524,12 @@
   showSection(SECTIONS.includes(initial) ? initial : "status");
   refreshStatus();
   loadSettings();
+  setInterval(updateSlideshowStatusDisplay, 1000);
   setInterval(() => {
     if (document.hidden || state.actionBusy) return;
     if (state.activeSection === "photos") refreshPhotoLive();
     else refreshStatus();
-  }, 5000);
+  }, 3000);
 })();
 </script>
 </body>
