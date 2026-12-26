@@ -11,7 +11,7 @@ on your Mac, sync it over SSH, and run it on the Raspberry Pi.
 
 `make run` copies the project to the Pi over SSH, runs `python -m ukukhumbula` with
 the Pi's own Python, and **shows a banner on the e-ink display** for the configured
-`banner_seconds` (code default 5 s; current `config.ini` is set to 30 s), then clears
+`banner_seconds` (code default 5 s; current `config.ini` is set to 10 s), then clears
 the screen and puts the panel to sleep. Everything is centred in one column, in order:
 
 1. **“Memorias 3”** — largest headline in **Alkatra** (variable bold weight, capped
@@ -95,8 +95,8 @@ driver = epd5in65f
 width = 600
 height = 448
 # How long the banner stays on screen before it is cleared (seconds, > 0)
-# Code default is 5; the current config.ini uses 30 for development.
-banner_seconds = 30
+# Code default is 5; the current config.ini uses 10 for development.
+banner_seconds = 10
 ```
 
 - The default (development) panel is **`epd5in65f`**, 600×448.
@@ -275,7 +275,7 @@ Pi keeps its installed driver deps and its own running log).
 ## Banner screen
 
 Running the app shows a banner on the e-ink panel for `banner_seconds` (config.ini
-`[display]`, code default 5 s, current config 30 s, must be > 0) and then cleans up.
+`[display]`, code default 5 s, current config 10 s, must be > 0) and then cleans up.
 The layout is a **single centred column** in this order:
 
 1. **Header — “Memorias 3”:** the largest text, **Alkatra** variable font at weight 700,
@@ -442,7 +442,7 @@ LICENSE               MIT
 - **Fonts:** the app uses **Alkatra only** (one TTF + `Alkatra-OFL.txt` under
   `assets/fonts/`) — never depend on system fonts being installed on the Pi, and don't
   add other font families without the user asking.
-- **Banner config:** `banner_seconds` in `config.ini` is user-editable (currently 30 s
+- **Banner config:** `banner_seconds` in `config.ini` is user-editable (currently 10 s
   for development; code default 5 s). Tests should not hardcode the current value.
 - **Cleanup:** the display must always be cleared and put to sleep on start, normal
   finish, interruption and error; `SIGINT`/`SIGTERM` must exit cleanly (code 0).

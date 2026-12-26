@@ -30,7 +30,7 @@ _Last updated: 2026-12-26_
   smaller ~14 px, ~74% of line 1). **No date/time** (removed at user request). **Single
   bundled OFL font only**: `assets/fonts/Alkatra.ttf` (+ `Alkatra-OFL.txt`) — Montserrat
   and all other fonts were removed. It stays for `banner_seconds` (config.ini currently
-  30 s intentionally; code default 5 s), then clears + deep-sleeps; SIGINT/SIGTERM
+  10 s intentionally; code default 5 s), then clears + deep-sleeps; SIGINT/SIGTERM
   interrupts the wait, clears/sleeps and exits cleanly (code 0). Remaining app behaviour
   (image source, refresh loop, selection, processing, service) still has open questions
   in `requirements.md` — confirm with the user before implementing.
@@ -232,7 +232,7 @@ All development code must follow these rules (tracked as `R-CODE-1..5` in
 - **Palette:** 7-colour panel inks (BLACK, WHITE, GREEN, BLUE, RED, YELLOW, ORANGE).
 - **Lifecycle (`banner.show_banner` + `display.WaveshareDisplay`):** open/reset panel →
   clear → show banner → wait `banner_seconds` (config.ini `[display]`; code default 5 s,
-  current config.ini 30 s intentionally; must be > 0) → always `close()` (Clear + deep
+  current config.ini 10 s intentionally; must be > 0) → always `close()` (Clear + deep
   sleep). SIGINT/SIGTERM sets the stop event → wait interrupted → clear + sleep → clean
   exit code 0. Errors propagate after cleanup; CLI logs the error and returns 1.
   `--simulate` uses `SimulatedDisplay` (same lifecycle, no SPI/GPIO; used by
@@ -272,7 +272,7 @@ All development code must follow these rules (tracked as `R-CODE-1..5` in
   `log_file_from_env()`, `IsoUtcFormatter`, `LOG_FORMAT`, `LOG_RETENTION_DAYS = 7`
   (`backupCount = 6` daily backups), `UKK_LOG_FILE` / `UKK_LOG_DIR`.
 - `config.ini` — app config; `[display] driver = epd5in65f`, `width = 600`,
-  `height = 448`, `banner_seconds = 30` (user-set for dev; code default 5, must be > 0;
+  `height = 448`, `banner_seconds = 10` (user-set for dev; code default 5, must be > 0;
   default dev panel Waveshare 5.65" F; change for any Waveshare panel).
 - `assets/fonts/` — single bundled OFL font: `Alkatra.ttf` (variable 400–700) +
   `Alkatra-OFL.txt`. No other fonts in the app.
@@ -328,7 +328,7 @@ All development code must follow these rules (tracked as `R-CODE-1..5` in
 - Banner code/format constraints: see "Banner screen requirements" above; don't alter
   copy, styling/order, layout positions, QR placeholder or lifecycle without the user's
   request. No date/time and no italic. `config.ini` is user-editable (e.g.
-  `banner_seconds = 30` is intentional) — don't hardcode its current value in tests or
+  `banner_seconds = 10` is intentional) — don't hardcode its current value in tests or
   docs assertions.
 - Display selection lives only in `config.ini` `[display]` (`driver`, `width`,
   `height`), parsed by `config.py`; don't hardcode a panel/driver in app logic. The
@@ -416,7 +416,7 @@ All development code must follow these rules (tracked as `R-CODE-1..5` in
   font only: `assets/fonts/Alkatra.ttf` + `Alkatra-OFL.txt`** (Montserrat/Poppins/Abril
   and italic files removed)), `display.py` (`WaveshareDisplay` lazy
   adapter with clear+deep-sleep cleanup, `SimulatedDisplay`, `create_display`),
-  `banner_seconds` config (code default 5 s; config.ini currently 30 s intentionally),
+  `banner_seconds` config (code default 5 s; config.ini currently 10 s intentionally),
   CLI `--simulate` + SIGINT/SIGTERM handlers with clean exit 0, `make run-local` uses
   `--simulate`, deps `pillow>=10` + `qrcode>=8.0,<8.3` (Pi installer installs
   `qrcode==8.2` into `.deps/`, doctor checks it). Preview saved at

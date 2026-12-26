@@ -94,7 +94,7 @@ the Waveshare `e-Paper` Python library (`RaspberryPi_JetsonNano/python`).
 | R-EINK-6 | **Panel care (from manual):** put the panel to deep sleep after every refresh (`sleep()`); clear on first/wake refresh; wait/re-init after sleep before refreshing again; recommended refresh interval ≥ 180 s and refresh at least once every 24 h; never leave the panel powered in high-voltage state for long periods. | 🚧 guideline for implementation |
 | R-EINK-7 | **7-colour rendering:** images prepared at 600×448 and mapped to the panel's 7-colour palette (Floyd–Steinberg dithering via Pillow/driver `getbuffer`); border colour comes from driver init (`0x3C`/`0x50`). | 🚧 to implement |
 | R-EINK-8 | **Configurable display selection (any Waveshare e-Paper panel):** `config.ini` `[display]` holds `driver` (module name under `waveshare_epd`, default dev panel `epd5in65f`), `width`, `height`; `--config PATH` / `UKK_CONFIG` override the path. `config.py` loads/validates it, the app logs the selected display at startup, `make install-deps` reads it (skips the download if that driver is already in `.deps/`, otherwise fetches the pinned Waveshare library; verifies the `EPD` class and that `EPD_WIDTH`×`EPD_HEIGHT` match `width`×`height`), and `make doctor` validates the selected display + driver. After switching panels the user edits `config.ini` and re-runs `make install-deps` (re-running the installer is expected/okay). | ✅ verified 2026-12-26 |
-| R-EINK-9 | **Banner screen on run:** on app start, show a centred single-column banner for a configurable `banner_seconds` (config.ini `[display]`, code default 5, current config 30 intentionally, must be > 0) and then clean up. Order: (1) header **"Memorias 3"** at top — largest text, **Alkatra** variable font weight 700, capped to 82% panel width (~95 px at 600×448), with padding below the top stripe (centre at 25% panel height); (2) sample **QR code** centred and placed low (top at 50% panel height; placeholder `QR_SAMPLE_DATA = https://example.com/ukukhumbula`, real link TBD); (3) attribution lines near the bottom — **"Project Ukukhumbula"** Alkatra weight 500, no italic (~19 px) and **"Designed and Built by **Ujjal Dey**."** with Ujjal Dey weight 700, rest 500, smaller (~14 px, ~74% of line 1); **no date/time**. 7-colour stripes top/bottom. **Single font only: `Alkatra.ttf` (+ `Alkatra-OFL.txt`)** under `assets/fonts/` — no other font families; Pi has no system fonts. | ✅ verified 2026-12-26 (preview + 51 tests; Alkatra-only banner ran on Pi exit 0; final +1 size-step tweak covered by tests + preview) |
+| R-EINK-9 | **Banner screen on run:** on app start, show a centred single-column banner for a configurable `banner_seconds` (config.ini `[display]`, code default 5, current config 10 intentionally, must be > 0) and then clean up. Order: (1) header **"Memorias 3"** at top — largest text, **Alkatra** variable font weight 700, capped to 82% panel width (~95 px at 600×448), with padding below the top stripe (centre at 25% panel height); (2) sample **QR code** centred and placed low (top at 50% panel height; placeholder `QR_SAMPLE_DATA = https://example.com/ukukhumbula`, real link TBD); (3) attribution lines near the bottom — **"Project Ukukhumbula"** Alkatra weight 500, no italic (~19 px) and **"Designed and Built by **Ujjal Dey**."** with Ujjal Dey weight 700, rest 500, smaller (~14 px, ~74% of line 1); **no date/time**. 7-colour stripes top/bottom. **Single font only: `Alkatra.ttf` (+ `Alkatra-OFL.txt`)** under `assets/fonts/` — no other font families; Pi has no system fonts. | ✅ verified 2026-12-26 (preview + 51 tests; Alkatra-only banner ran on Pi exit 0; final +1 size-step tweak covered by tests + preview) |
 | R-EINK-10 | **Display lifecycle & clean exit:** on start initialize/reset the panel and clear the screen before showing the banner; after the banner duration clear the screen to white and put the panel to deep sleep; on SIGINT/SIGTERM interrupt the wait immediately, clear + deep sleep, log the interruption, exit cleanly with code 0 (no traceback, no leftover process); on errors always clean up in `finally`; `close()` is idempotent. `--simulate` (used by `make run-local`) runs the same lifecycle with a simulated display (no SPI/GPIO). | ✅ verified 2026-12-26 (tests + Pi run exit 0) |
 
 **Verification record — dependency install (2026-12-26):** `make install-deps` output
@@ -125,7 +125,7 @@ commit before banner work (at the user's request).
 
 **Verification record — banner screen (2026-12-26):** 51 pytest tests pass, lint clean:
 config `banner_seconds` defaults/validation (shipped config value not hardcoded — it is
-intentionally 30 s for development, code default 5 s); banner copy/styles/sizes (Alkatra
+intentionally 10 s for development, code default 5 s); banner copy/styles/sizes (Alkatra
 weight 700 "Memorias 3" header ~95 px with top padding; Alkatra weight 500 "Project
 Ukukhumbula" ~19 px and weight 700 "Ujjal Dey" line ~14 px at the bottom; no italic, no
 date/time); QR rendering + exact centred placement lower on the panel (top at 50% height);
@@ -166,7 +166,7 @@ aarch64, Python 3.13.5, SPI enabled.
   height; `QR_SAMPLE_DATA` placeholder, real link TBD); 7-colour palette; **single font
   only: Alkatra.ttf + Alkatra-OFL.txt** under `assets/fonts/` — no Montserrat or other
   font families (never rely on system fonts). `banner_seconds` in `config.ini` `[display]`
-  (code default 5, current config.ini 30 intentionally, > 0; don't hardcode its current
+  (code default 5, current config.ini 10 intentionally, > 0; don't hardcode its current
   value in tests). The display must always be cleared and put to deep sleep on start,
   finish, interruption and error; SIGINT/SIGTERM must exit cleanly with code 0.
 - **Python & dependency bounds:** keep code Python 3.9+ compatible (`requires-python =
@@ -243,7 +243,7 @@ aarch64, Python 3.13.5, SPI enabled.
   "Ujjal Dey" bold with **"Designed and Built by Ujjal Dey."** on a smaller second line
   (~74% of line 1), date/time smaller and black (10 px). Bundled fonts are
   Alkatra.ttf + Montserrat-Medium/MediumItalic/Bold.ttf with OFL files.
-  `config.ini banner_seconds = 30` confirmed intentional by user; tests updated not to
+  `config.ini banner_seconds` confirmed user-editable by user (later set to 10); tests updated not to
   hardcode it. 56 tests pass; preview saved at `logs/banner-preview.png`; final styling
   Pi run pending at that stage (later verified).
 - **2026-12-26:** Final banner adjustments per user feedback: removed date/time; removed

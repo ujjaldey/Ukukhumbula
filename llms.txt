@@ -17,7 +17,7 @@ CI 3.9/3.12/3.14). Remote Pi: Raspberry Pi 4 Model B Rev 1.4, Debian 13 trixie, 
 ## What it does
 - `make run` syncs to the Pi and runs `python -m ukukhumbula` there: initialize/reset panel ->
   clear screen -> render/show banner -> wait `banner_seconds` (config.ini [display]; code default
-  5 s, current config.ini 30 s intentional, must be > 0) -> clear screen + panel deep sleep.
+  5 s, current config.ini 10 s intentional, must be > 0) -> clear screen + panel deep sleep.
   SIGINT/SIGTERM interrupts wait, clears/sleeps, logs, exits cleanly code 0. Errors always clean
   up; CLI returns 1; invalid config returns 2. `--simulate` (`make run-local`) uses
   `SimulatedDisplay` (same lifecycle, no hardware).
@@ -40,7 +40,7 @@ CI 3.9/3.12/3.14). Remote Pi: Raspberry Pi 4 Model B Rev 1.4, Debian 13 trixie, 
   `<ISO-8601 UTC ms> <LEVEL> <logger> [<pid>] <module>:<function>:<line> - <message>`;
   `logs/` git-ignored + rsync-excluded, never committed.
 - `config.ini` `[display]`: `driver = epd5in65f`, `width = 600`, `height = 448`,
-  `banner_seconds = 30` (user-editable; override path via `--config` or `UKK_CONFIG`). Any
+  `banner_seconds = 10` (user-editable; override path via `--config` or `UKK_CONFIG`). Any
   Waveshare `waveshare_epd` driver can be selected with its resolution; app logs selected display.
 - `make install-deps` -> `scripts/rpi/install-deps.sh` (python3 on Pi): checks/installs apt packages
   python3-pil/numpy/spidev/gpiozero (+python3-pip, git), checks `/dev/spidev0.0` + spi/gpio groups,
