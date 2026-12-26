@@ -36,6 +36,10 @@ def test_release_workflow_builds_wheel_and_rpi_zip_on_release_branch() -> None:
     assert "dist/memorias3-*-rpi.zip" in release
     assert "actions/upload-artifact@v4" in release
     assert "gh release create" in release
+    assert "https://github.com/ujjaldey/Ukukhumbula/releases/download/${RELEASE_TAG}/" in release
+    assert "https://github.com/ujjaldey/Ukukhumbula/commits/${RELEASE_TAG}" in release
+    assert "\\${GITHUB_REPOSITORY}" not in release
+    assert "\\${{ github.repository }}" not in release
     assert "memorias3-rpi-package-${{ steps.semantic_version.outputs.version }}" in release
 
 
