@@ -75,12 +75,13 @@ jobs:
              and run the installer:
              \`\`\`bash
              unzip memorias3-${VERSION}-rpi.zip -d /tmp/memorias3-installer
-             cd /tmp/memorias3-installer
-             cat README.md
-             bash install.sh
+             cat /tmp/memorias3-installer/README.md
+             bash /tmp/memorias3-installer/install.sh
              \`\`\`
           4. When prompted, choose your Waveshare display type (default: \`epd5in65f\`, 600×448).
              The installer installs dependencies, enables the \`memorias3\` service on boot, and starts it.
+             After installation, delete the temporary \`/tmp\` files:
+             \`cd ~ && rm -rf /tmp/memorias3-installer /tmp/memorias3-rpi.zip\`
           5. Open the web UI at \`http://<hostname>.local/\` (port 80 default; the banner QR opens the same URL).
              Manage the service with \`memorias3 start|stop|restart|status|logs\`.
 

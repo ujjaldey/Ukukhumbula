@@ -55,13 +55,22 @@ Extract the downloaded package to a temporary directory under `/tmp` (so
 
 ```bash
 unzip /tmp/memorias3-rpi.zip -d /tmp/memorias3-installer   # or ~/memorias3-rpi.zip
-cd /tmp/memorias3-installer
-cat README.md
-bash install.sh
+cat /tmp/memorias3-installer/README.md
+bash /tmp/memorias3-installer/install.sh
 ```
 
-After a successful install, `install.sh` removes `/tmp/memorias3-installer` and
-creates `~/memorias3 -> /opt/memorias3`.
+Run it without entering the extracted folder (or leave with `cd ~` afterwards): after a
+successful install, `install.sh` removes `/tmp/memorias3-installer` safely when your
+shell is not inside it, then creates `~/memorias3 -> /opt/memorias3`. If you ran it
+from inside that folder, it keeps the folder and prints the `rm -rf` command to clean
+it up after `cd ~`.
+
+After installation, delete the temporary `/tmp` installer files:
+
+```bash
+cd ~
+rm -rf /tmp/memorias3-installer /tmp/memorias3-rpi.zip
+```
 
 The installer asks you to select your **Waveshare display type** (default
 `epd5in65f` 600×448; common panels including `epd7in3e` 800×480 are listed, or choose
@@ -76,8 +85,8 @@ Custom to enter a driver name and resolution). It then:
 4. Installs the **`memorias3`** systemd service, enables auto-start on boot, and starts
    it.
 5. Installs the `memorias3` command for managing the service, removes the extracted
-   installer folder (`/tmp/memorias3-installer`), and creates a convenience symlink
-   **`~/memorias3 -> /opt/memorias3`**.
+   installer folder (`/tmp/memorias3-installer`) when safe (never while your shell is
+   inside it), and creates a convenience symlink **`~/memorias3 -> /opt/memorias3`**.
 6. Writes the installed version to **`/opt/memorias3/version.txt`**, keeps the wheel
    at **`/opt/memorias3/wheels/ukukhumbula-<version>-py3-none-any.whl`** (also reachable
    via `~/memorias3/wheels/`), and keeps this user guide at

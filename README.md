@@ -63,7 +63,9 @@ make service-install  # install/update the memorias3 systemd unit
   installs apt packages + pinned Waveshare driver/decoders + wheel, initializes the
   photo library, installs/enables `memorias3.service` with `CAP_NET_BIND_SERVICE` and
   sudoers restart permissions, writes `/opt/memorias3/version.txt`, stores the wheel in
-  `/opt/memorias3/wheels/`, removes `/tmp/memorias3-installer`, and creates
+  `/opt/memorias3/wheels/`, removes `/tmp/memorias3-installer` when it is not the
+  shell's current directory (and instructs removing `/tmp/memorias3-installer` +
+  `/tmp/memorias3-rpi.zip` after install), and creates
   `~/memorias3 -> /opt/memorias3`. Reinstall preserves `config.ini`, `photos/`, `data/`
   and `logs/`; `memorias3 uninstall [--purge]` is available.
 - **CI (`.github/workflows/ci.yml`):** lint + pytest on every push/PR, Python 3.14.

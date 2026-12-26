@@ -234,10 +234,19 @@ echo
 # a convenient ~/memorias3 symlink to the installed application directory.
 EXTRACT_DIR="$SCRIPT_DIR"
 LINK_PATH="$RUN_HOME/memorias3"
+CURRENT_DIR="$(pwd -P 2>/dev/null || pwd)"
+EXTRACT_DIR_REAL="$(cd "$EXTRACT_DIR" 2>/dev/null && pwd -P || printf '%s' "$EXTRACT_DIR")"
 if [[ "$EXTRACT_DIR" != "/" && "$EXTRACT_DIR" != "$RUN_HOME" && "$EXTRACT_DIR" != "$INSTALL_DIR" \
       && -f "$EXTRACT_DIR/install.sh" && -d "$EXTRACT_DIR/wheel" ]]; then
-  rm -rf -- "$EXTRACT_DIR"
-  echo "--> Removed extracted installer folder: $EXTRACT_DIR"
+  if [[ "$CURRENT_DIR" == "$EXTRACT_DIR_REAL" || "$CURRENT_DIR" == "$EXTRACT_DIR_REAL/"* ]]; then
+    # Never delete the directory the user's shell is currently in (would break
+    # later commands with getcwd errors).
+    echo "--> Extracted installer folder is your current directory; keeping it: $EXTRACT_DIR"
+    echo "    Run 'cd ~' and then: rm -rf -- $EXTRACT_DIR"
+  else
+    rm -rf -- "$EXTRACT_DIR"
+    echo "--> Removed extracted installer folder: $EXTRACT_DIR"
+  fi
 fi
 if [[ ! -e "$LINK_PATH" || -L "$LINK_PATH" ]]; then
   run_as_user ln -sfn "$INSTALL_DIR" "$LINK_PATH"
@@ -255,4 +264,5 @@ echo "    Photos folder:  $LINK_PATH/photos"
 echo "    Config file:    $LINK_PATH/config.ini"
 echo "    User guide:     $LINK_PATH/README.md"
 echo "    Wheel file:     $LINK_PATH/wheels/$(basename "$WHEEL")"
+echo "    Cleanup:        after install, remove /tmp installer files: cd ~ && rm -rf /tmp/memorias3-installer /tmp/memorias3-rpi.zip"
 echo "    Data/logs are preserved on reinstall. Uninstall: memorias3 uninstall [--purge]"

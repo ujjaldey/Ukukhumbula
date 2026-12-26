@@ -732,6 +732,13 @@ All development code must follow these rules (tracked as `R-CODE-1..5` in
   `Displaying · next in <duration>` with 1 s local tick and 3 s periodic status/photo
   refresh; shared `formatCountdownDuration` with Favorites-only; paused freezes as
   `Displaying · next in ...`. **229 tests pass**, lint clean.
+- **2026-12-26 — installer cwd cleanup fix (uncommitted):** `install.sh` no longer
+  deletes the extracted `/tmp/memorias3-installer` directory when the user's shell is
+  inside it (prevents `shell-init: error retrieving current directory: getcwd` after
+  install); keeps it and prints the `cd ~ && rm -rf` cleanup. Docs/release notes now
+  run `bash /tmp/memorias3-installer/install.sh` without `cd` into the folder;
+  installer summary, user guide and release notes instruct deleting temporary `/tmp`
+  files after install: `cd ~ && rm -rf /tmp/memorias3-installer /tmp/memorias3-rpi.zip`.
 - **2026-12-26 — disable controls while loading (uncommitted):** Status control buttons,
   modal actions, header Refresh and Restart App are disabled while slideshow phase is
   `loading` (photo load/e-ink refresh) in addition to in-flight actions. **229 tests

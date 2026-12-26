@@ -61,8 +61,10 @@ def test_package_script_builds_wheel_and_zip_layout() -> None:
 
 def test_user_guide_is_packaged_and_has_service_commands() -> None:
     guide = _read("USER_GUIDE.md")
-    assert "bash install.sh" in guide
+    assert "bash /tmp/memorias3-installer/install.sh" in guide
     assert "unzip /tmp/memorias3-rpi.zip -d /tmp/memorias3-installer" in guide
+    assert "Extracted installer folder is your current directory" not in guide
+    assert "rm -rf /tmp/memorias3-installer /tmp/memorias3-rpi.zip" in guide
     assert "releases/latest" in guide and "browser_download_url" in guide
     assert "repository is private" not in guide and "GH_TOKEN" not in guide
     assert "~/memorias3 -> /opt/memorias3" in guide
@@ -93,6 +95,9 @@ def test_pi_installer_prompts_display_installs_service_and_commands() -> None:
     assert "AmbientCapabilities=CAP_NET_BIND_SERVICE" in installer
     assert "Keeping existing $INSTALL_DIR/config.ini" in installer
     assert 'rm -rf -- "$EXTRACT_DIR"' in installer
+    assert 'CURRENT_DIR="$(pwd -P' in installer
+    assert "Extracted installer folder is your current directory; keeping it" in installer
+    assert "rm -rf /tmp/memorias3-installer /tmp/memorias3-rpi.zip" in installer
     assert 'run_as_user ln -sfn "$INSTALL_DIR" "$LINK_PATH"' in installer
     assert 'LINK_PATH="$RUN_HOME/memorias3"' in installer
     assert "version.txt" in installer and 'WHEELS_DIR="$INSTALL_DIR/wheels"' in installer
