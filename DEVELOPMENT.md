@@ -426,9 +426,9 @@ before exiting cleanly.
   (`visible`/`favorite` flags via `update_photo_metadata`). Browser UI uses Bootstrap 5
   dark theme + Font Awesome (CDN) with primary-blue/neutral accent (no yellow default),
   mobile-first responsive CSS, menus Status / Upload Photos / List Photos / Settings;
-  Status shows current photo name + uncropped thumbnail + six responsive 3/2/1 cards
-  (Slideshow, Photos, Uptime from `uptime_seconds`, Display, Sleep window, Photo
-  history count/limit), live slideshow countdown
+  Status shows six equal-height responsive 3/2/1 cards, first Current photo with
+  compact 92px thumbnail + name + id, then Slideshow, Photos, Display, Sleep window, Uptime from
+  `uptime_seconds`, live slideshow countdown
   (`phase` from `SlideshowControl`: initiating/loading/displaying/sleeping/terminating;
   loading covers photo load + e-ink refresh, displaying covers shown photo/wait/paused,
   sleeping is sleep mode only, offline when API unreachable; `next_change_in_seconds`

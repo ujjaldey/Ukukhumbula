@@ -786,3 +786,43 @@ All development code must follow these rules (tracked as `R-CODE-1..5` in
   Slideshow, Photos, Uptime, Display, Sleep window, Photo history. Backend `/api/status`
   adds `uptime_seconds` from web/app start; history card shows loaded/limit or Disabled.
   Docs/tests updated.
+- **2026-12-26 — remove stale port80 drop-in (uncommitted):** The Pi had a leftover
+  `/etc/systemd/system/memorias3.service.d/port80.conf` from an earlier workaround that
+  still set `CapabilityBoundingSet=CAP_NET_BIND_SERVICE`, re-breaking Restart App sudo
+  even after the main unit fix. Installer and dev `install-service.sh` now remove that
+  legacy drop-in before writing the unit; immediate Pi fix is to delete it and daemon-reload.
+- **2026-12-26 — Current photo as first status card (uncommitted):** Merged the separate
+  current-photo card into the first of six equal-height (`min-height: 108px`) status
+  cards in 3/2/1 layout: Current photo (compact 92px thumbnail + name + id), Slideshow,
+  Photos, Uptime, Display, Sleep window. Removed Photo history card. Docs/tests updated.
+- **2026-12-26 — Trim current photo name in status card (uncommitted):** `.stat-card`
+  now clips overflow and `#stat-current`/`#stat-current-id` force single-line ellipsis
+  within the card width so long filenames never overflow the first card.
+- **2026-12-26 — Tighter status cards + larger thumbnail (uncommitted):** Reduced
+  `.stat-card` padding to `.65rem .75rem` (` .55rem .65rem` on mobile) and increased
+  current-photo thumbnail from 60px to 72px; cards keep `min-height: 108px` equal height
+  and name/id ellipsis trimming.
+- **2026-12-26 — Equal status card padding + larger thumbnail (uncommitted):**
+  `.stat-card` padding unified to `.6rem` all sides (`.5rem` mobile) and current-photo
+  thumbnail increased to 80px; equal-height cards retained.
+- **2026-12-26 — Trim long current photo names (uncommitted):** Added `trimImageName()`
+  to cap displayed current filename at 24 chars (middle/end ellipsis preserving extension,
+  full name in tooltip) and flex-basis-0 meta container plus CSS ellipsis; added test
+  assertions.
+- **2026-12-26 — Uptime formatting with years (uncommitted):** `formatUptime` now
+  includes years (`1y 5d ...`) alongside days/hours/minutes and omits seconds whenever
+  uptime is an hour or more; under an hour still shows seconds.
+- **2026-12-26 — Preserve extension when trimming photo history/list names
+  (uncommitted):** `trimImageName` uses `...` + extension with 24-char max (e.g.
+  `32BB039C-3CE2-4CD0...png`); applied consistently to Status current photo, history
+  captions, List Photos card titles, photo modal title/filename, upload previews and
+  upload results; full names stay in title tooltips.
+- **2026-12-26 — Current photo card opens details modal (uncommitted):** Current photo
+  status card is clickable/keyboard accessible, fetches `/api/photos/<id>` and opens the
+  shared photo-details modal with Show now disabled (`modalCurrentOnly`), while
+  favorite/visibility actions remain available. Tests/docs updated.
+- **2026-12-26 — Uniform tighter status padding + larger thumbnail (uncommitted):**
+  `.stat-card` padding reduced equally on all sides to `.45rem` (`.4rem` mobile) and
+  current-photo thumbnail increased to 92px to better fill the card height.
+- **2026-12-26 — Reorder last status cards (uncommitted):** Final order is Current
+  photo, Slideshow, Photos, Display, Sleep window, Uptime.

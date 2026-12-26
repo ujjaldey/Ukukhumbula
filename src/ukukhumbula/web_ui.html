@@ -37,13 +37,30 @@
   }
   .settings-toggle .form-check { margin-bottom: 0; }
   .form-check-input:checked { background-color: var(--ukk-accent); border-color: var(--ukk-accent); }
-  .stat-card { background: #11151c; border: 1px solid #262c38; border-radius: .75rem; padding: .85rem 1rem; height: 100%; }
+  .stat-card {
+    background: #11151c; border: 1px solid #262c38; border-radius: .75rem;
+    padding: .45rem; height: 100%; min-height: 108px; min-width: 0;
+    overflow: hidden; display: flex; flex-direction: column; justify-content: center;
+  }
+  .stat-card .stat-label { margin-bottom: .2rem; }
+  #stat-current-card { cursor: pointer; transition: border-color .15s; }
+  #stat-current-card:hover { border-color: var(--ukk-accent); }
+  #stat-current-card:focus-visible { outline: 2px solid var(--ukk-accent); outline-offset: 2px; }
+  .stat-card .current-photo-meta { flex: 1 1 0%; min-width: 0; overflow: hidden; }
+  .stat-card .current-photo-name,
+  .stat-card #stat-current-id {
+    display: block; width: 100%; min-width: 0; max-width: 100%;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
   .current-thumb-wrap {
     flex: 0 0 auto;
     width: 176px;
     max-width: 42%;
     aspect-ratio: var(--panel-ratio, 600 / 448);
   }
+  .stat-card .current-thumb-wrap { width: 92px; max-width: 92px; }
+  .stat-card .current-photo-name { font-size: .95rem; }
+  .stat-card .current-thumb-placeholder { font-size: 1.4rem; }
   .current-thumb {
     width: 100%;
     height: 100%;
@@ -146,12 +163,11 @@
     main.container-xl { padding-left: .75rem; padding-right: .75rem; padding-top: .9rem !important; }
     .navbar-brand { font-size: 1.05rem; }
     .history-strip { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .5rem; }
-    .current-thumb-wrap { width: 116px; max-width: 38%; }
     .photo-card .thumb { height: 84px; }
     .history-item img { height: 60px; }
     .history-item .caption, .photo-card .caption { font-size: .7rem; padding: .4rem; }
     .card-body { padding: .9rem; }
-    .stat-card { padding: .65rem .75rem; }
+    .stat-card { padding: .4rem; }
     .stat-value { font-size: .9rem; }
     .toolbar .search-box { flex: 1 1 100%; max-width: 100%; min-width: 0; }
     .toolbar .photo-filter { flex: 1 1 100%; display: flex; }
@@ -199,27 +215,27 @@
 
   <!-- STATUS -->
   <section class="app-section active" id="section-status">
-    <div class="card mb-3">
-      <div class="card-body d-flex flex-column flex-sm-row align-items-sm-center gap-3">
-        <div class="current-thumb-wrap">
-          <img class="current-thumb d-none" id="current-thumb" alt="Current photo thumbnail">
-          <div class="current-thumb current-thumb-placeholder" id="current-thumb-placeholder"><i class="fa-regular fa-image"></i></div>
-        </div>
-        <div class="min-w-0 w-100">
+    <div class="row g-3 mb-3">
+      <div class="col-12 col-md-6 col-lg-4">
+        <div class="stat-card" id="stat-current-card" role="button" tabindex="0" aria-label="Open current photo details">
           <div class="stat-label">Current photo</div>
-          <div class="current-photo-name mt-1 one-line" id="stat-current">—</div>
-          <div class="small text-secondary mt-1" id="stat-current-id"></div>
+          <div class="d-flex align-items-center gap-2 min-w-0">
+            <div class="current-thumb-wrap">
+              <img class="current-thumb d-none" id="current-thumb" alt="Current photo thumbnail">
+              <div class="current-thumb current-thumb-placeholder" id="current-thumb-placeholder"><i class="fa-regular fa-image"></i></div>
+            </div>
+            <div class="current-photo-meta min-w-0">
+              <div class="current-photo-name one-line" id="stat-current">—</div>
+              <div class="small text-secondary one-line mt-1" id="stat-current-id"></div>
+            </div>
+          </div>
         </div>
       </div>
-    </div>
-
-    <div class="row g-3 mb-3">
       <div class="col-12 col-md-6 col-lg-4"><div class="stat-card"><div class="stat-label">Slideshow</div><div class="stat-value" id="stat-slideshow">—</div></div></div>
       <div class="col-12 col-md-6 col-lg-4"><div class="stat-card"><div class="stat-label">Photos</div><div class="stat-value" id="stat-photos">—</div></div></div>
-      <div class="col-12 col-md-6 col-lg-4"><div class="stat-card"><div class="stat-label">Uptime</div><div class="stat-value" id="stat-uptime">—</div></div></div>
       <div class="col-12 col-md-6 col-lg-4"><div class="stat-card"><div class="stat-label">Display</div><div class="stat-value" id="stat-display">—</div></div></div>
       <div class="col-12 col-md-6 col-lg-4"><div class="stat-card"><div class="stat-label">Sleep window</div><div class="stat-value" id="stat-sleep">—</div></div></div>
-      <div class="col-12 col-md-6 col-lg-4"><div class="stat-card"><div class="stat-label">Photo history</div><div class="stat-value" id="stat-history">—</div></div></div>
+      <div class="col-12 col-md-6 col-lg-4"><div class="stat-card"><div class="stat-label">Uptime</div><div class="stat-value" id="stat-uptime">—</div></div></div>
     </div>
 
     <div class="card mb-3">
@@ -483,6 +499,7 @@
     slideshowPaused: false,
     nextChangeAt: null,
     nextChangeRemaining: null,
+    modalCurrentOnly: false,
     photos: { page: 1, pageSize: 60, search: "", filter: "all", totalPages: 1, total: 0 },
     activeSection: "status"
   };
@@ -555,7 +572,7 @@
       img.src = entry.thumbnail_url;
       const caption = document.createElement("div");
       caption.className = "caption one-line";
-      caption.textContent = entry.filename;
+      caption.textContent = trimImageName(entry.filename);
       caption.title = entry.filename;
       card.append(img, caption);
       grid.appendChild(card);
@@ -588,7 +605,7 @@
       "btn-sleep-now": slideshow,
       "btn-wake-now": sleeping,
       "btn-favorites-only": slideshow,
-      "btn-show-now": slideshow
+      "btn-show-now": slideshow && !state.modalCurrentOnly
     };
     for (const id of ACTION_BUTTON_IDS) {
       const btn = $(id);
@@ -717,12 +734,25 @@
     updateSlideshowStatusDisplay();
   }
 
+  function trimImageName(name, maxLength) {
+    const text = String(name || "");
+    const limit = maxLength || 24;
+    if (text.length <= limit) return text;
+    const dot = text.lastIndexOf(".");
+    const ext = dot > 0 && text.length - dot <= 6 ? text.slice(dot + 1) : "";
+    const suffix = "..." + ext;
+    const keep = Math.max(1, limit - suffix.length);
+    return text.slice(0, keep) + suffix;
+  }
+
   function formatUptime(totalSeconds) {
     const secs = Math.max(0, Math.floor(Number(totalSeconds) || 0));
-    const days = Math.floor(secs / 86400);
+    const years = Math.floor(secs / 31536000);
+    const days = Math.floor((secs % 31536000) / 86400);
     const hours = Math.floor((secs % 86400) / 3600);
     const mins = Math.floor((secs % 3600) / 60);
     const rest = secs % 60;
+    if (years > 0) return years + "y " + days + "d " + hours + "h " + mins + "m";
     if (days > 0) return days + "d " + hours + "h " + mins + "m";
     if (hours > 0) return hours + "h " + mins + "m";
     if (mins > 0) return mins + "m " + rest + "s";
@@ -766,7 +796,7 @@
       document.documentElement.style.setProperty("--panel-ratio", display.width + " / " + display.height);
     }
     if (slide.current_filename) {
-      $("stat-current").textContent = slide.current_filename;
+      $("stat-current").textContent = trimImageName(slide.current_filename);
       $("stat-current").title = slide.current_filename;
       $("stat-current-id").textContent = "Photo ID #" + slide.current_photo_id;
       const thumbnailUrl = "/api/photos/" + slide.current_photo_id + "/thumbnail";
@@ -823,11 +853,6 @@
       + (status.favorite_count ?? 0) + " favs · "
       + (status.photos_count ?? 0) + " total";
     $("stat-uptime").textContent = formatUptime(status.uptime_seconds);
-    const historyEntries = Array.isArray(status.history) ? status.history.length : 0;
-    const historyLimit = Number(status.settings ? status.settings.photo_history_limit : NaN);
-    $("stat-history").textContent = Number.isFinite(historyLimit) && historyLimit > 0
-      ? historyEntries + " / " + historyLimit + " in memory"
-      : "Disabled";
     const pauseBtn = $("btn-pause");
     const paused = !!slide.paused;
     pauseBtn.dataset.paused = paused ? "1" : "0";
@@ -1154,7 +1179,7 @@
       const img = document.createElement("img");
       img.src = url; img.alt = file.name; img.loading = "lazy";
       const name = document.createElement("div");
-      name.className = "name one-line"; name.textContent = file.name; name.title = file.name;
+      name.className = "name one-line"; name.textContent = trimImageName(file.name); name.title = file.name;
       card.append(img, name);
       $("upload-previews").appendChild(card);
     }
@@ -1172,7 +1197,7 @@
     const input = $(key);
     input.addEventListener("input", () => { $("val-" + key).textContent = parseFloat(input.value).toFixed(2); });
   }
-  function uploadResult(message, kind, thumbnailUrl) {
+  function uploadResult(message, kind, thumbnailUrl, fullMessage) {
     const li = document.createElement("li");
     const icon = kind === "ok" ? "fa-circle-check" : (kind === "skip" ? "fa-circle-exclamation" : "fa-circle-xmark");
     const cls = kind === "ok" ? "list-group-item-success" : (kind === "skip" ? "list-group-item-warning" : "list-group-item-danger");
@@ -1189,7 +1214,7 @@
     const text = document.createElement("span");
     text.className = "one-line";
     text.textContent = message;
-    text.title = message;
+    text.title = fullMessage || message;
     row.append(iconEl, text);
     li.appendChild(row);
     $("upload-results").prepend(li);
@@ -1215,10 +1240,19 @@
             method: "POST", headers: { "Content-Type": "application/octet-stream" }, body: file
           });
           const p = result.photo || {};
-          uploadResult("id=" + p.id + " · " + file.name + " → " + p.filename, "ok", p.thumbnail_url);
+          uploadResult(
+            "id=" + p.id + " · " + trimImageName(file.name) + " → " + trimImageName(p.filename),
+            "ok", p.thumbnail_url,
+            "id=" + p.id + " · " + file.name + " → " + p.filename
+          );
         } catch (err) {
           const skipped = err.payload && err.payload.skipped;
-          uploadResult(file.name + ": " + err.message, skipped ? "skip" : "err");
+          uploadResult(
+            trimImageName(file.name) + ": " + err.message,
+            skipped ? "skip" : "err",
+            null,
+            file.name + ": " + err.message
+          );
         }
       }
       fileInput.value = ""; renderUploadPreviews();
@@ -1243,9 +1277,10 @@
     dd.textContent = String(value);
     dl.append(dt, dd);
   }
-  function renderPhotoModal(photo) {
+  function renderPhotoModal(photo, options) {
     activePhoto = photo;
-    $("modal-title").textContent = "#" + photo.id + " · " + photo.filename;
+    state.modalCurrentOnly = !!(options && options.currentOnly);
+    $("modal-title").textContent = "#" + photo.id + " · " + trimImageName(photo.filename);
     $("modal-title").title = photo.filename;
     $("modal-preview").src = "/api/photos/" + photo.id + "/preview";
     const pills = $("modal-pills");
@@ -1275,7 +1310,7 @@
     const dl = $("modal-meta");
     dl.innerHTML = "";
     metaRow(dl, "ID", photo.id);
-    metaRow(dl, "Filename", photo.filename);
+    metaRow(dl, "Filename", trimImageName(photo.filename));
     metaRow(dl, "Created (UTC)", photo.created_at || "—");
     metaRow(dl, "Updated (UTC)", photo.updated_at || "—");
     const favBtn = $("btn-toggle-fav");
@@ -1286,6 +1321,7 @@
     $("btn-toggle-visible").innerHTML = photo.visible
       ? '<i class="fa-solid fa-eye-slash me-2"></i>Mark as hidden'
       : '<i class="fa-solid fa-eye me-2"></i>Mark as visible';
+    updateControlButtonStates();
   }
   async function patchPhoto(patch) {
     if (!activePhoto || state.actionBusy) return;
@@ -1294,21 +1330,23 @@
     const isFavorite = Object.prototype.hasOwnProperty.call(patch, "favorite");
     startAction("patch_photo", isFavorite ? $("btn-toggle-fav") : $("btn-toggle-visible"));
     activePhoto = { ...activePhoto, ...patch };
-    renderPhotoModal(activePhoto);
+    renderPhotoModal(activePhoto, { currentOnly: state.modalCurrentOnly });
     try {
       const data = await api("/api/photos/" + photoId, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(patch)
       });
-      if (activePhoto && activePhoto.id === photoId) renderPhotoModal(data.photo);
+      if (activePhoto && activePhoto.id === photoId) {
+        renderPhotoModal(data.photo, { currentOnly: state.modalCurrentOnly });
+      }
       toast("Photo updated");
       await loadPhotos();
       await refreshStatus();
     } catch (err) {
       if (activePhoto && activePhoto.id === photoId) {
         activePhoto = previous;
-        renderPhotoModal(previous);
+        renderPhotoModal(previous, { currentOnly: state.modalCurrentOnly });
       }
       toast(err.message, true);
     } finally {
@@ -1343,7 +1381,9 @@
       );
       const updated = await waitForPhotoUpdate(photo.id, photo.display_count, 30000);
       if (updated) {
-        if (activePhoto && activePhoto.id === updated.id) renderPhotoModal(updated);
+        if (activePhoto && activePhoto.id === updated.id) {
+          renderPhotoModal(updated, { currentOnly: state.modalCurrentOnly });
+        }
         if (state.activeSection === "photos") await loadPhotos();
       }
       toast("Showing photo #" + photo.id + " now");
@@ -1359,6 +1399,27 @@
   });
   $("btn-toggle-visible").addEventListener("click", () => {
     if (activePhoto) patchPhoto({ visible: !activePhoto.visible });
+  });
+
+  async function openCurrentPhotoModal() {
+    const slide = state.status && state.status.slideshow;
+    if (!slide || !slide.current_photo_id) return;
+    const photoId = slide.current_photo_id;
+    try {
+      const data = await api("/api/photos/" + photoId);
+      if (!data.photo) return;
+      renderPhotoModal(data.photo, { currentOnly: true });
+      photoModal.show();
+    } catch (err) {
+      toast(err.message, true);
+    }
+  }
+  $("stat-current-card").addEventListener("click", openCurrentPhotoModal);
+  $("stat-current-card").addEventListener("keydown", (event) => {
+    if (event.key === "Enter" || event.key === " ") {
+      event.preventDefault();
+      openCurrentPhotoModal();
+    }
   });
 
   function photoCard(photo) {
@@ -1388,7 +1449,7 @@
     caption.className = "caption";
     const title = document.createElement("div");
     title.className = "fw-semibold text-light one-line";
-    title.textContent = "#" + photo.id + " · " + photo.filename;
+    title.textContent = "#" + photo.id + " · " + trimImageName(photo.filename);
     title.title = photo.filename;
     const meta = document.createElement("div");
     meta.className = "photo-meta";

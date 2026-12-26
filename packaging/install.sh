@@ -196,6 +196,8 @@ echo "==> Initializing photo library and database"
 
 echo "==> Installing service command and systemd service"
 sudo install -m 0755 "$SCRIPT_DIR/memorias3" /usr/local/bin/memorias3
+# Remove legacy drop-in that restricted capabilities (blocked sudo/restart).
+sudo rm -f "/etc/systemd/system/$SERVICE_NAME.d/port80.conf"
 sudo tee "/etc/systemd/system/$SERVICE_NAME" >/dev/null <<UNIT
 [Unit]
 Description=Memorias3 (Ukukhumbula) e-Paper photo frame

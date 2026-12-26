@@ -123,16 +123,19 @@ journalctl -u memorias3 -f
   **`http://<hostname>.local/`** (for example `http://raspberrypi.local/`; default
   port 80, no port suffix needed).
   The QR code on the startup banner opens this same URL.
-- **Status:** current photo, six status cards in a responsive 3/2/1-column layout
-  (Slideshow, Photos, Uptime, Display, Sleep window, Photo history) plus the
-  slideshow status card details (auto-refreshes every 3s) showing
+- **Status:** six status cards in a responsive 3/2/1-column layout (Current photo with
+  a compact thumbnail, Slideshow, Photos, Display, Sleep window, Uptime), with equal
+  card heights. Clicking the **Current photo** card opens the same photo details modal
+  as List Photos (with **Show now** disabled). The slideshow status refreshes every 3s and shows
   lifecycle statuses: **Initiating** (banner/startup), **Loading** (loading the photo
   and refreshing the e-paper screen), **Displaying** (photo shown; also while paused),
   **Sleeping** (app sleep mode/window), **Terminating** (interruption/cleanup) and
   **Offline** (app not running/unreachable); while displaying it shows a live 1s
   countdown to the next photo using the same duration format as the Favorites-only
   button, e.g. `Displaying · next in 1m` / `Displaying · next in 45s`; when paused the
-  countdown freezes as `Displaying · next in ...`), slideshow controls disabled while
+  countdown freezes as `Displaying · next in ...`); Uptime shows `1y 5d 25h 5m`-style
+  years/days/hours/minutes without seconds once over an hour (under an hour includes
+  seconds), slideshow controls disabled while
   an image is loading/refreshing (Previous, Pause/Resume, Next,
   Sleep now, Wake up now, **Favorites only** — its label shows the configured
   favorites-only duration in hours, default 6h**) and photo history (click any history
