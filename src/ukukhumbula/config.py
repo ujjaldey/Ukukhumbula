@@ -12,6 +12,7 @@ from pathlib import Path
 DEFAULT_CONFIG_FILE = "config.ini"
 CONFIG_ENV_VAR = "UKK_CONFIG"
 DISPLAY_SECTION = "display"
+DEFAULT_BANNER_SECONDS = 5.0
 _DRIVER_NAME_RE = re.compile(r"^[A-Za-z0-9_]+$")
 
 
@@ -26,6 +27,7 @@ class DisplayConfig:
     driver: str = "epd5in65f"
     width: int = 600
     height: int = 448
+    banner_seconds: float = DEFAULT_BANNER_SECONDS
 
     @property
     def module(self) -> str:
@@ -82,8 +84,25 @@ def load_config(path: str | Path | None = None, env: Mapping[str, str] | None = 
         raise ConfigError(
             f"[{DISPLAY_SECTION}] width and height are required integers in {file_path}"
         )
+    try:
+        banner_seconds = section.getfloat("banner_seconds", fallback=DEFAULT_BANNER_SECONDS)
+    except (configparser.Error, ValueError) as exc:
+        raise ConfigError(
+            f"[{DISPLAY_SECTION}] banner_seconds must be a number in {file_path}"
+        ) from exc
+    if banner_seconds is None or banner_seconds <= 0:
+        raise ConfigError(
+            f"[{DISPLAY_SECTION}] banner_seconds must be > 0, got {banner_seconds} in {file_path}"
+        )
     if width <= 0 or height <= 0:
         raise ConfigError(
             f"[{DISPLAY_SECTION}] width and height must be > 0, got {width}x{height} in {file_path}"
         )
-    return Config(display=DisplayConfig(driver=driver, width=width, height=height))
+    return Config(
+        display=DisplayConfig(
+            driver=driver,
+            width=width,
+            height=height,
+            banner_seconds=float(banner_seconds),
+        )
+    )

@@ -14,6 +14,7 @@ source "$ROOT/scripts/rpi/env.sh"
 # Pinned Waveshare e-Paper repository commit (RaspberryPi_JetsonNano/python library).
 WAVESHARE_EPD_REF="${WAVESHARE_EPD_REF:-d28b3c4cfc78eef1c6cd6e6e3013654e449d2864}"
 WAVESHARE_EPD_SRC="git+https://github.com/waveshare/e-Paper.git@${WAVESHARE_EPD_REF}#subdirectory=RaspberryPi_JetsonNano/python"
+QRCODE_VERSION="${QRCODE_VERSION:-8.2}"
 DEPS_DIR="$ROOT/.deps"
 
 # module:apt-package pairs checked with the project's Python interpreter.
@@ -93,11 +94,21 @@ else
   trap - EXIT
 fi
 
+if "$PYTHON" -c "import qrcode" >/dev/null 2>&1; then
+  echo "--> qrcode library already installed in $DEPS_DIR (skipping download)"
+else
+  echo "==> Installing qrcode==$QRCODE_VERSION into $DEPS_DIR"
+  PIP_DISABLE_PIP_VERSION_CHECK=1 "$PYTHON" -m pip install \
+    --quiet --no-cache-dir --no-deps --target "$DEPS_DIR" "qrcode==${QRCODE_VERSION}"
+fi
+
 echo "==> Verifying selected driver and installed package versions"
 "$PYTHON" - "$SELECTED_DRIVER" "$SELECTED_WIDTH" "$SELECTED_HEIGHT" <<'PY'
 import importlib
 import importlib.metadata as metadata
 import sys
+
+import qrcode
 
 driver, width, height = sys.argv[1], int(sys.argv[2]), int(sys.argv[3])
 module = importlib.import_module(f"waveshare_epd.{driver}")
@@ -112,8 +123,13 @@ if (int(module_width), int(module_height)) != (width, height):
         f"ERROR: config.ini says {width}x{height} but waveshare_epd.{driver} is "
         f"{module_width}x{module_height}; fix [display] width/height in config.ini"
     )
+qr = qrcode.QRCode(border=2)
+qr.add_data("ok")
+qr.make(fit=True)
+if not qr.get_matrix():
+    raise SystemExit("ERROR: qrcode library failed to generate a QR matrix")
 versions = []
-for name in ("pillow", "numpy", "spidev", "gpiozero"):
+for name in ("pillow", "numpy", "spidev", "gpiozero", "qrcode"):
     try:
         versions.append(f"{name} {metadata.version(name)}")
     except metadata.PackageNotFoundError:

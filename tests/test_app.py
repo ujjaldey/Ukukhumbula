@@ -28,10 +28,19 @@ def test_runtime_info_describes_runtime() -> None:
     assert f"executable={sys.executable}" in info
 
 
-def test_run_logs_greeting_runtime_info_and_display(caplog: pytest.LogCaptureFixture) -> None:
-    config = Config(display=DisplayConfig(driver="epd7in5_V2", width=800, height=480))
+def test_run_logs_and_shows_banner_then_cleans_up(
+    caplog: pytest.LogCaptureFixture, recording_display
+) -> None:
+    config = Config(
+        display=DisplayConfig(driver="epd7in5_V2", width=800, height=480, banner_seconds=0.01)
+    )
     with caplog.at_level(logging.INFO, logger="ukukhumbula"):
-        run("Pi", config)
+        completed = run("Pi", config, display=recording_display)
+
+    assert completed is True
     assert "Hello, Pi!" in caplog.text
     assert f"host={platform.node()}" in caplog.text
-    assert "display=epd7in5_V2 size=800x480" in caplog.text
+    assert "display=epd7in5_V2 size=800x480 banner_seconds=0.01s" in caplog.text
+    assert recording_display.calls == ["open", "clear", "show", "close"]
+    assert recording_display.images[0].size == (800, 480)
+    assert recording_display.images[0].mode == "RGB"

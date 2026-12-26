@@ -10,20 +10,39 @@ on your Mac, sync it over SSH, and run it on the Raspberry Pi.
 ## What it does right now
 
 `make run` copies the project to the Pi over SSH, runs `python -m ukukhumbula` with
-the Pi's own Python, and logs:
+the Pi's own Python, and **shows a banner on the e-ink display** for the configured
+`banner_seconds` (code default 5 s; current `config.ini` is set to 30 s), then clears
+the screen and puts the panel to sleep. Everything is centred in one column, in order:
+
+1. **“Memorias 3”** — largest headline in **Alkatra** (variable bold weight, capped
+   to 82% of panel width, ~95 px at 600×448) with padding above/below
+2. Sample **QR code** — centred, placed low on the panel (placeholder link; replace
+   `QR_SAMPLE_DATA` in `src/ukukhumbula/banner.py` with the real link later)
+3. Attribution lines at the bottom: **“Project Ukukhumbula”** and
+   **“Designed and Built by **Ujjal Dey**.”** (“Ujjal Dey” bold) — smaller text
+   (about 19 px / 14 px at 600×448), no italic, no date/time
+
+7-colour palette stripes frame the top and bottom; the app uses a single bundled OFL
+font — `assets/fonts/Alkatra.ttf` (+ `Alkatra-OFL.txt`).
+
+Logs stream to the laptop and the running log:
 
 ```text
-2026-12-26T10:00:00.000Z INFO     ukukhumbula [12345] app:run:29 - Hello, World!
-2026-12-26T10:00:00.000Z INFO     ukukhumbula [12345] app:run:30 - from host=<pi-hostname> machine=aarch64 python=3.13.5 executable=<RPI_DIR>/.venv/bin/python
-2026-12-26T10:00:00.000Z INFO     ukukhumbula [12345] app:run:31 - display=epd5in65f size=600x448
+2026-12-26T10:00:00.000Z INFO     ukukhumbula [12345] app:run:43 - Hello, World!
+2026-12-26T10:00:00.000Z INFO     ukukhumbula [12345] app:run:44 - from host=<pi-hostname> machine=aarch64 python=3.13.5 executable=<RPI_DIR>/.venv/bin/python
+2026-12-26T10:00:00.000Z INFO     ukukhumbula [12345] app:run:45 - display=epd5in65f size=600x448 banner_seconds=5s
+2026-12-26T10:00:30.000Z INFO     ukukhumbula.banner [12345] banner:show_banner:242 - banner: showing for 5s on epd5in65f
+2026-12-26T10:00:35.000Z INFO     ukukhumbula.banner [12345] banner:show_banner:247 - banner: done; cleaning up display
 ```
 
 (Real values are filled in at runtime; your Pi's connection details stay in the local,
 git-ignored `deploy.conf`.) The same lines are also written to the running log file
 (`logs/ukukhumbula.log`) — see [Logging](#logging).
 
-That is the Phase 0 goal: prove the laptop → Pi remote-development loop works before
-any e-ink feature work starts.
+On start the panel is reset/initialized and cleared; after the banner duration (or on
+**SIGINT/SIGTERM** or any error) the screen is cleared and put into deep sleep and the
+app exits cleanly (exit code 0 on interruption). See [Banner screen](#banner-screen).
+`make run-local` runs the same flow with a simulated display (no hardware access).
 
 ## How it works
 
@@ -75,6 +94,9 @@ driver = epd5in65f
 # Panel resolution in pixels (from the Waveshare wiki / driver)
 width = 600
 height = 448
+# How long the banner stays on screen before it is cleared (seconds, > 0)
+# Code default is 5; the current config.ini uses 30 for development.
+banner_seconds = 30
 ```
 
 - The default (development) panel is **`epd5in65f`**, 600×448.
@@ -86,8 +108,9 @@ height = 448
   and its resolution (`EPD_WIDTH`×`EPD_HEIGHT`) matches `width`×`height`.
   Re-running the installer after switching the display is expected.
 - The app loads `config.ini` at startup and logs the selected panel
-  (`display=<driver> size=<width>x<height>`). Use `--config PATH` or
-  `UKK_CONFIG=/path/config.ini` to point to a different config file.
+  (`display=<driver> size=<width>x<height> banner_seconds=<n>s`). Use `--config PATH` or
+  `UKK_CONFIG=/path/config.ini` to point to a different config file. `--simulate` uses
+  a simulated display (no SPI/GPIO) for development on the laptop.
 - `make doctor` also validates the selected display config and driver on the Pi.
 
 Wiring (plug the HAT onto the 40-pin header, or use an 8-pin cable):
@@ -126,7 +149,9 @@ This runs `scripts/rpi/install-deps.sh` on the Pi (using the Pi's `python3`):
   with `pip --target --no-deps --no-cache-dir` (no sudo, no system Python pollution);
 - verifies the selected driver module, its `EPD` class and that its resolution matches
   `width`×`height` in `config.ini` (the `.deps/` library includes every Waveshare
-  panel driver at that commit).
+  panel driver at that commit);
+- installs `qrcode==8.2` into `.deps/` if `qrcode` is not already importable (used for
+  the banner's QR code; Python 3.9+ compatible — qrcode 8.3+ requires Python 3.10).
 
 It is clean and idempotent — safe to re-run. `scripts/rpi/env.sh` puts `src/` and
 `.deps/` on `PYTHONPATH` for all Pi-side scripts, and `.deps/` is git-ignored and
@@ -141,9 +166,10 @@ refresh, clear on first/wake refresh, wait for the refresh to finish before slee
 keep refresh intervals ≥ 180 s and refresh at least once every 24 h; operating
 temperature 15–35 °C.
 
-_Status:_ hardware, configurable display selection and dependencies are ready on the
-Pi; the image display behaviour in the app is still to be built (open questions are
-tracked in [`requirements.md`](requirements.md)).
+_Status:_ hardware, configurable display selection, dependencies and the **banner
+screen** (including QR placeholder and fonts) are implemented and verified on the Pi.
+Remaining image-display behaviour (image source, continuous refresh loop, selection,
+processing, service) is still open in [`requirements.md`](requirements.md).
 
 ## Getting started
 
@@ -169,7 +195,7 @@ docs, code, or commits.
 **2. Local checks.**
 
 ```bash
-make install    # uv sync --extra dev (pytest, ruff)
+make install    # uv sync --extra dev (Pillow, qrcode, pytest, ruff)
 make doctor     # checks tools, deploy.conf, SSH, Pi Python, debugpy, sudo, service
 make test       # pytest locally, no Pi needed
 make lint       # ruff check + format check
@@ -189,16 +215,16 @@ Run from the project folder. `make help` lists everything.
 
 | Command | What it does |
 | --- | --- |
-| `make run [ARGS=...]` | Sync to the Pi, then run `python -m ukukhumbula` there in the foreground |
-| `make run-local [ARGS=...]` | Run the app on the laptop with the laptop's Python |
+| `make run [ARGS=...]` | Sync to the Pi, then show the banner on the panel there in the foreground |
+| `make run-local [ARGS=...]` | Run on the laptop with a simulated display (logs banner lifecycle, no hardware) |
 | `make run-remote [ARGS=...]` | Run the already-deployed code on the Pi (no sync) |
 | `make deploy` | Sync code to the Pi over SSH and prepare its virtualenv |
 | `make script ARGS="path.py"` | Run a project `.py` file on the Pi (no sync) |
 | `make python ARGS="--version"` | Run the Pi's Python directly |
 | `make debug [ARGS=...]` | Sync, start the app under debugpy on the Pi, wait for a debugger |
 | `make debug-script ARGS="path.py"` | Same, for any `.py` file in the project |
-| `make install-deps` | Sync to the Pi and install e-Paper system packages + Waveshare driver (`.deps/`) |
-| `make doctor` | Check tools, config, SSH, Pi Python, Pillow/numpy/spidev/gpiozero, Waveshare driver, SPI, debugpy, sudo, service |
+| `make install-deps` | Sync to the Pi and install e-Paper system packages + Waveshare driver + qrcode (`.deps/`) |
+| `make doctor` | Check tools, config, SSH, Pi Python, Pillow/numpy/spidev/gpiozero/qrcode, Waveshare driver, SPI, debugpy, sudo, service |
 | `make test` / `make lint` / `make format` | Local pytest / ruff check + format check / auto-format |
 | `make service-install` | Sync, install or update the systemd unit, enable at boot, restart |
 | `make logs` / `make status` / `make restart` / `make stop` | Service management on the Pi |
@@ -245,6 +271,44 @@ Pi keeps its installed driver deps and its own running log).
   don't paste raw logs into tracked docs.
 - With systemd (`make service-install`), output also reaches the Pi's `journalctl`
   (journald keeps its own retention).
+
+## Banner screen
+
+Running the app shows a banner on the e-ink panel for `banner_seconds` (config.ini
+`[display]`, code default 5 s, current config 30 s, must be > 0) and then cleans up.
+The layout is a **single centred column** in this order:
+
+1. **Header — “Memorias 3”:** the largest text, **Alkatra** variable font at weight 700,
+   auto-fitted to at most 82% of the panel width (about 95 px on 600×448), positioned
+   with comfortable padding below the top stripe (centred at ~25% of panel height)
+2. **QR code** — centred and placed low on the panel (top at ~50% of panel height;
+   placeholder `QR_SAMPLE_DATA = "https://example.com/ukukhumbula"` in
+   `src/ukukhumbula/banner.py`; replace with the real link later)
+3. **Attribution lines near the bottom** (just above the bottom stripe), all in Alkatra:
+   - line 1: **“Project Ukukhumbula”** — Alkatra weight 500 (~19 px on 600×448)
+   - line 2: **“Designed and Built by **Ujjal Dey**.”** — “Ujjal Dey” in Alkatra
+     weight 700, rest weight 500; drawn smaller (~74% of line 1, ~14 px)
+   - no italic, no date/time
+
+- **Content (fixed unless the user asks to change it):** the copy, styling, order,
+  bold word and layout above stay as specified; the QR link is a placeholder until the
+  real link is provided.
+- **Fonts:** a single bundled OFL font — `assets/fonts/Alkatra.ttf` (+
+  `Alkatra-OFL.txt`), a variable font used at weight 700 (“Memorias 3”, “Ujjal Dey”) and
+  weight 500 (rest of attribution). No other font families; the Pi has no system fonts.
+- **Palette:** 7-colour stripes top/bottom using the panel's palette colours
+  (black, white, green, blue, red, yellow, orange).
+- **Lifecycle / clean exit:**
+  - On start: initialize/reset the panel and clear the screen, then show the banner.
+  - After `banner_seconds`: clear the screen to white and put the panel to deep sleep.
+  - On **SIGINT/SIGTERM** (Ctrl-C, systemd stop): interrupt the wait immediately, clear
+    and put the panel to deep sleep, log the interruption, exit cleanly with code 0.
+  - On any error: clean up in `finally` (clear + sleep where the panel was opened).
+  - `display.close()` is idempotent; failures during cleanup are logged as warnings.
+- **Simulation:** `--simulate` (or `make run-local`) runs the exact same lifecycle with
+  a simulated display that logs actions instead of touching SPI/GPIO.
+- **QR dependency:** `qrcode>=8.0,<8.3` (Python 3.9+; the Pi installer pins
+  `qrcode==8.2` in `.deps/`).
 
 ## Engineering standards (24×7)
 
@@ -308,6 +372,8 @@ restart policy) once the app becomes a long-running service. To remove the unit:
 | `bind [127.0.0.1]:5678: Address already in use` | Another debug session is running, or use `DEBUG_PORT=5679 make debug` |
 | `make service-install` asks for a password | Sudo on the Pi wants a password; run it where you can type it, or configure passwordless sudo for that user |
 | `ModuleNotFoundError: No module named 'ukukhumbula'` on the Pi | Run through `scripts/rpi/run.sh` or `make run`, or set `PYTHONPATH=src` |
+| Missing Pillow/qrcode or `display config/driver not ready` | Run `make install-deps` on the Pi (installs deps into `.deps/`) |
+| Banner looks unstyled/tiny on a new machine | Ensure `assets/fonts/` was deployed; if fonts are missing Pillow's default font is used |
 | Anything else | Run `make doctor` first; it checks each piece one by one |
 
 ## Project layout
@@ -316,17 +382,22 @@ restart policy) once the app becomes a long-running service. To remove the unit:
 src/ukukhumbula/
   __init__.py       package metadata / version
   __main__.py       `python -m ukukhumbula` entry point
-  cli.py            argparse (--name, --config, --log-file), cli() entry point
-  app.py            core logic: greet(), runtime_info(), run() (logs greeting + display info)
-  config.py         load_config(): reads [display] driver/width/height from config.ini
+  cli.py            argparse (--name, --config, --simulate, --log-file), signals, cli()
+  app.py            core logic: greet(), runtime_info(), run() logs info + calls banner flow
+  banner.py         "Memorias 3" banner render (Alkatra font, QR) + lifecycle
+  display.py        Display protocol, WaveshareDisplay adapter (lazy driver import), SimulatedDisplay
+  config.py         load_config(): reads [display] driver/width/height/banner_seconds
   logging_setup.py  console + daily rotating file log, ISO-8601 UTC format, 7-day retention
+assets/fonts/       bundled OFL font: Alkatra.ttf + Alkatra-OFL.txt (single font for the whole app)
 tests/
-  conftest.py       shared fixture: closes logging handlers after each test
-  test_app.py       tests for greet(), runtime_info(), run()
-  test_cli.py       tests for CLI arguments, config flag and log-file output
+  conftest.py       shared fixture: logging handler cleanup + RecordingDisplay double
+  test_app.py       tests for greet(), runtime_info(), run() with banner display
+  test_banner.py    banner copy/styles, QR placement, palette, cleanup/interrupt/error tests
+  test_cli.py       CLI args, --simulate, log lifecycle, SIGINT/SIGTERM clean exit tests
   test_config.py    config.ini loading, defaults and validation tests
+  test_display.py   Waveshare adapter lifecycle/errors + simulated display tests
   test_logging_setup.py  format, rotation settings, 7-day pruning, handler replacement
-config.ini          app config: [display] driver (epd5in65f), width (600), height (448)
+config.ini          app config: [display] driver, width, height, banner_seconds
 logs/               runtime running log (git-ignored, not synced)
 scripts/
   deploy.sh         rsync to Pi + bootstrap
@@ -337,10 +408,10 @@ scripts/
     python.sh       sources env.sh, runs the Pi's Python
     run.sh          python.sh -m ukukhumbula
     debug.sh        python.sh under debugpy
-    install-deps.sh reads config.ini, installs pinned Waveshare driver into .deps/ if needed, verifies driver + resolution
+    install-deps.sh reads config.ini, installs pinned Waveshare driver + qrcode==8.2 into .deps/ if needed, verifies driver + resolution
     bootstrap.sh    creates the venv, prints the interpreter
     install-service.sh  renders and installs the systemd unit
-.deps/              Pi-only installed Python deps (Waveshare library; git-ignored, not synced)
+.deps/              Pi-only installed Python deps (Waveshare library, qrcode; git-ignored, not synced)
 deploy/
   ukukhumbula.service  systemd unit template (oneshot for now)
 .github/workflows/ci.yml  ruff + pytest on Python 3.9, 3.12, 3.14
@@ -354,6 +425,33 @@ Makefile
 pyproject.toml        (uv.lock is generated locally by uv, git-ignored, never committed)
 LICENSE               MIT
 ```
+
+## Constraints & guardrails
+
+- **Banner copy/format:** don't change the banner text (**“Memorias 3”** as largest
+  in Alkatra weight 700; **“Project Ukukhumbula”** plain Alkatra weight 500;
+  **“Designed and Built by **Ujjal Dey**.”** with *Ujjal Dey* weight 700 on a smaller
+  second line; no italic, no date/time), the centred single-column order (header at
+  top → QR code low → attribution lines near the bottom), fonts or palette without the
+  user asking. The QR code is a placeholder until the real link is provided.
+- **Python & dependency bounds:** keep code Python 3.9+ compatible (`requires-python =
+  ">=3.9"`); remote Pi runs Python 3.13.5. Dependencies are bounded:
+  `pillow>=10`, `qrcode>=8.0,<8.3` (qrcode 8.3+ requires Python 3.10); the Pi installer
+  pins `qrcode==8.2` and the Waveshare library commit in `.deps/` — update
+  `scripts/rpi/install-deps.sh` whenever dependencies change.
+- **Fonts:** the app uses **Alkatra only** (one TTF + `Alkatra-OFL.txt` under
+  `assets/fonts/`) — never depend on system fonts being installed on the Pi, and don't
+  add other font families without the user asking.
+- **Banner config:** `banner_seconds` in `config.ini` is user-editable (currently 30 s
+  for development; code default 5 s). Tests should not hardcode the current value.
+- **Cleanup:** the display must always be cleared and put to sleep on start, normal
+  finish, interruption and error; `SIGINT`/`SIGTERM` must exit cleanly (code 0).
+- **Git:** never commit anything unless the user explicitly asks; ask first. Push to
+  `origin` only after a feature/milestone or on explicit request; never commit
+  `deploy.conf`, `.deps/`, `.venv/`, logs, caches or generated files.
+- **Docs:** always update `README.md` instructions (plus `AGENTS.md`,
+  `requirements.md`, `llms.txt`) when setup, dependencies, display behaviour or
+  configuration changes.
 
 ## Git workflow
 

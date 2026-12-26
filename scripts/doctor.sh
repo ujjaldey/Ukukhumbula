@@ -105,10 +105,10 @@ else
   warn "virtualenv not found - run 'make deploy' to create it (falling back to system python3 for checks)"
 fi
 
-if remote "'$PY' -c 'import PIL, numpy, spidev, gpiozero'"; then
-  ok "e-Paper Python dependencies importable (Pillow, numpy, spidev, gpiozero)"
+if remote "cd '$RPI_DIR' 2>/dev/null && ./scripts/rpi/python.sh -c 'import PIL, numpy, spidev, gpiozero, qrcode'"; then
+  ok "Python dependencies importable (Pillow, numpy, spidev, gpiozero, qrcode)"
 else
-  fail "missing system Python dependencies - on the Pi run: make install-deps"
+  fail "missing Python dependencies - on the Pi run: make install-deps"
 fi
 
 CHECK_DISPLAY_PY="from ukukhumbula.config import load_config; import importlib; c=load_config(); m=importlib.import_module(c.display.module); w=getattr(m, \"EPD_WIDTH\", c.display.width); h=getattr(m, \"EPD_HEIGHT\", c.display.height); assert hasattr(m, \"EPD\") and (int(w), int(h)) == (c.display.width, c.display.height); print(c.display.driver + \" \" + str(c.display.width) + \"x\" + str(c.display.height))"

@@ -30,8 +30,8 @@ run: ## Sync to the Pi and run there: prints "Hello, World!" from the Pi
 	./scripts/deploy.sh
 	./scripts/remote.sh run $(ARGS)
 
-run-local: ## Run on the Mac with the Mac's Python
-	$(UV) run ukukhumbula $(ARGS)
+run-local: ## Run on the Mac with a simulated display (no SPI/GPIO access)
+	$(UV) run ukukhumbula --simulate $(ARGS)
 
 run-remote: ## Run the already-deployed code on the Pi (no sync)
 	./scripts/remote.sh run $(ARGS)

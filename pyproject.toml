@@ -34,7 +34,10 @@ classifiers = [
     "Topic :: Software Development :: Embedded Systems",
 ]
 requires-python = ">=3.9"
-dependencies = []
+dependencies = [
+    "pillow>=10",
+    "qrcode>=8.0,<8.3",
+]
 
 [project.optional-dependencies]
 dev = ["pytest>=8.0", "ruff>=0.6"]

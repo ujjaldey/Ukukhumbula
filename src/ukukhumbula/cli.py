@@ -4,10 +4,13 @@ from __future__ import annotations
 
 import argparse
 import logging
+import signal
+import threading
 from collections.abc import Sequence
 
 from .app import run
 from .config import CONFIG_ENV_VAR, DEFAULT_CONFIG_FILE, ConfigError, load_config
+from .display import DisplayError
 from .logging_setup import DEFAULT_LOG_DIR, DEFAULT_LOG_FILE, LOG_RETENTION_DAYS, setup_logging
 
 log = logging.getLogger("ukukhumbula")
@@ -17,7 +20,7 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     """Parse command-line arguments."""
     parser = argparse.ArgumentParser(
         prog="ukukhumbula",
-        description="Hello-world boilerplate that runs on the Raspberry Pi over SSH.",
+        description="Show a banner on a Waveshare e-Paper display (Raspberry Pi over SSH).",
     )
     parser.add_argument("--name", default="World", help="who to greet (default: World)")
     parser.add_argument(
@@ -25,6 +28,11 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
         default=None,
         metavar="PATH",
         help=f"application config file (env: {CONFIG_ENV_VAR}, default {DEFAULT_CONFIG_FILE})",
+    )
+    parser.add_argument(
+        "--simulate",
+        action="store_true",
+        help="use a simulated display (no SPI/GPIO access; logs the display lifecycle)",
     )
     parser.add_argument(
         "--log-file",
@@ -38,7 +46,7 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
 
 
 def cli(argv: Sequence[str] | None = None) -> int:
-    """Entry point: parse arguments, set up logging/configuration and run the app."""
+    """Entry point: parse arguments, set up logging/config, show banner, clean up."""
     args = parse_args(argv)
     setup_logging(args.log_file)
     try:
@@ -46,5 +54,29 @@ def cli(argv: Sequence[str] | None = None) -> int:
     except ConfigError as exc:
         log.error("invalid configuration: %s", exc)
         return 2
-    run(args.name, config)
+
+    stop = threading.Event()
+
+    def _request_stop(signum: int, _frame: object) -> None:
+        try:
+            signal_name = signal.Signals(signum).name
+        except ValueError:
+            signal_name = str(signum)
+        log.info("received %s; cleaning up and exiting", signal_name)
+        stop.set()
+
+    previous_handlers = {
+        sig: signal.signal(sig, _request_stop) for sig in (signal.SIGINT, signal.SIGTERM)
+    }
+    try:
+        run(args.name, config, stop=stop, simulate=args.simulate)
+    except DisplayError as exc:
+        log.error("%s", exc)
+        return 1
+    except Exception as exc:
+        log.error("display failed: %s", exc)
+        return 1
+    finally:
+        for sig, handler in previous_handlers.items():
+            signal.signal(sig, handler)
     return 0
