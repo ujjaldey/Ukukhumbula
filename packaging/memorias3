@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+# Manage the Memorias3 Raspberry Pi service.
+#   memorias3 start|stop|restart|status|logs|enable|disable
+set -euo pipefail
+SERVICE="memorias3.service"
+usage() {
+  cat <<'USAGE'
+Usage: memorias3 <command>
+  start     Start the Memorias3 service
+  stop      Stop the Memorias3 service
+  restart   Restart the Memorias3 service
+  status    Show service status
+  logs      Follow service logs (Ctrl-C to exit)
+  enable    Enable auto-start on boot
+  disable   Disable auto-start on boot (and stop)
+USAGE
+}
+cmd="${1:-status}"
+case "$cmd" in
+  start) sudo systemctl start "$SERVICE" ;;
+  stop) sudo systemctl stop "$SERVICE" ;;
+  restart) sudo systemctl restart "$SERVICE" ;;
+  status) systemctl status "$SERVICE" --no-pager ;;
+  logs) journalctl -u "$SERVICE" -f -n 50 ;;
+  enable) sudo systemctl enable --now "$SERVICE" ;;
+  disable) sudo systemctl disable --now "$SERVICE" ;;
+  -h|--help|help) usage ;;
+  *) echo "Unknown command: $cmd" >&2; usage >&2; exit 2 ;;
+esac

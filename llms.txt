@@ -5,7 +5,7 @@
 > SQLite (`data/ukukhumbula.db`) and a local `photos/` folder; SIGINT/SIGTERM exits fast.
 
 License: MIT. Code stays Python 3.9+ compatible (`requires-python = ">=3.9"`, local Python
-3.14, CI 3.9/3.12/3.14). Remote Pi: Raspberry Pi 4 Model B Rev 1.4, Debian 13 trixie,
+3.14, CI 3.14 only). Remote Pi: Raspberry Pi 4 Model B Rev 1.4, Debian 13 trixie,
 aarch64, Python 3.13.5, SPI enabled; connection details only in local git-ignored
 `deploy.conf`.
 
@@ -21,8 +21,7 @@ aarch64, Python 3.13.5, SPI enabled; connection details only in local git-ignore
 - `python -m ukukhumbula` (`make run` on Pi): load `config.ini` -> ensure SQLite library
   (`data/ukukhumbula.db`, tables plural `photos` + `settings`; fresh install has **no photos**:
   `photos/` created empty, `photos` table empty, default settings created by
-  `python -m ukukhumbula.init_library`, no sample photos committed/generated) -> show banner if DB `show_banner` true (seeded **false for
-  now**, intended true) for DB `banner_seconds` (default 10) -> then slideshow loop:
+  `python -m ukukhumbula.init_library`, no sample photos committed/generated) -> show banner if DB `show_banner` true (seeded true) for DB `banner_seconds` (default 5) -> then slideshow loop:
   pick random visible photo with lowest `display_count` (fair; hidden excluded), load with
   EXIF orientation + crop-fit to panel size, show, deep sleep keeping image, wait DB
   `interval_minutes` (default **1** minute, read each cycle), increment `display_count`.
@@ -50,7 +49,7 @@ aarch64, Python 3.13.5, SPI enabled; connection details only in local git-ignore
   Override config path via `--config` or `UKK_CONFIG`.
 - DB settings (user-changeable at runtime, SQLite `settings`; also `created_at`/`updated_at`
   ISO-8601 UTC columns on both tables, update triggers):
-  `interval_minutes = 1`, `banner_seconds = 10`, `show_banner = 0` (seeded false for now;
+  `interval_minutes = 1`, `banner_seconds = 5`, `show_banner = 1` (seeded true;
   intended true), `sleep_enabled = 1` (seeded true), `sleep_start = 01:00`,
   `sleep_end = 07:00` (HH:MM 24h local time; sleep window clears screen and shows only
   regular-weight "Sleeping..." text (~16 px, width-fitted) shown **once** per sleep
@@ -103,16 +102,18 @@ aarch64, Python 3.13.5, SPI enabled; connection details only in local git-ignore
   `close(clear=True/False)`, WaveshareDisplay colour modes, SimulatedDisplay,
   create_display), `config.py` (DisplayConfig, SlideshowConfig, Config, load_config),
   `photos.py` (scan_photos/load_photo), `init_library.py` (`python -m ukukhumbula.init_library`),
-  `sleep_schedule.py` (`SleepSchedule`), `sleep_screen.py` (`SleepScreenRenderer`), `photo_history.py` (`PhotoHistory`), `instance_lock.py` (`InstanceLock`), `photo_library.py` (schema, ensure_library/sync,
+  `sleep_schedule.py` (`SleepSchedule`), `sleep_screen.py` (`SleepScreenRenderer`), `photo_history.py` (`PhotoHistory`), `instance_lock.py` (`InstanceLock`), `slideshow_control.py` (`SlideshowControl`), `heartbeat.py` (`HeartbeatLed`), `web_server.py` (`WebServer`, `web_ui.html` UI), `photo_library.py` (schema, ensure_library/sync,
   settings getters/setters, list_photos, pick_next_photo, increment_display_count),
   `slideshow.py` (run_slideshow loop + fast cleanup), `logging_setup.py`.
 - `tests/`: conftest.py, test_app.py, test_cli.py, test_config.py, test_banner.py,
   test_display.py, test_photos.py, test_photo_library.py, test_init_library.py,
-  test_slideshow.py, test_upload.py, test_init_library.py, test_photo_library.py, test_photos.py, test_sleep_schedule.py, test_sleep_screen.py, test_photo_history.py, test_instance_lock.py, test_logging_setup.py — **159 tests**.
+  test_slideshow.py, test_upload.py, test_init_library.py, test_photo_library.py, test_photos.py, test_sleep_schedule.py, test_sleep_screen.py, test_photo_history.py, test_instance_lock.py, test_slideshow_control.py, test_heartbeat.py, test_web_server.py, test_logging_setup.py — **202 tests**.
 - `scripts/`: deploy.sh (rsync excludes `.deps/`, `logs/`, `data/`, `.venv/`, tests, ...),
   remote.sh, doctor.sh, rpi/{env.sh,python.sh,run.sh,debug.sh,install-deps.sh,bootstrap.sh,
   install-service.sh}.
-- `deploy/ukukhumbula.service` (oneshot template; service mode still open),
+- `deploy/memorias3.service` (Type=simple template; service `memorias3`),
+- `packaging/install.sh` + `packaging/memorias3` + `scripts/package_release.sh` (release zip installer + service CLI),
+- `.github/workflows/release.yml` (release/** build artifacts wheel + memorias3-*-rpi.zip),
   `deploy.conf.example` (deploy.conf local/ignored). `Makefile`, `pyproject.toml` (entry
   ukukhumbula.cli:cli), `.github/workflows/ci.yml`; `uv.lock` git-ignored.
 - `README.md` (end-user setup directly on Pi), `DEVELOPMENT.md` (dev workflow),
@@ -166,3 +167,9 @@ aarch64, Python 3.13.5, SPI enabled; connection details only in local git-ignore
   minutes, then revert to normal selection.
 
 - Single instance: `InstanceLock(<db_path>.lock)`; second app start logs owner pid/path and exits code 3 without touching display/photos. Uploader is not blocked.
+
+## Web UI / controls / heartbeat (2026-12-26)
+- `[web]` in config.ini: `host=0.0.0.0`, `port=8080`, `hostname=` (empty auto `<system-hostname>.local`); access by hostname `http://<hostname>:8080/`; banner QR encodes this URL.
+- Bootstrap 5 dark + Font Awesome responsive UI menus: Status (full-width current photo+thumbnail, Previous/Pause/Next controls, history thumbnail strip with Latest), Upload Photos (overwrite checked default, sliders), List Photos (search, pagination, thumbnails, live display counts, click modal metadata + visible/favorite toggles), Settings.
+- APIs: GET /api/status|settings|photos?page&page_size&search, /api/photos/<id>/thumbnail|preview; POST /api/settings|control(pause/resume/toggle_pause/next/previous)|upload; PATCH /api/photos/<id> visible/favorite.
+- `[heartbeat]` config.ini: enabled=true, pin=22 (BCM; PWM calm breathing via gpiozero PWMLED); reserved display GPIO pins 8,10,11,17,18,24,25 rejected. Banner defaults: banner_seconds=5, show_banner=true. **202 tests**.

@@ -90,6 +90,16 @@ def test_render_banner_includes_centered_qr_below_header() -> None:
     assert cropped.tobytes() == qr.tobytes()
 
 
+def test_render_banner_uses_custom_qr_data() -> None:
+    url = "http://photo-frame.local:8080/"
+    image = render_banner((600, 448), qr_data=url)
+    qr = render_qr(url, min(int(600 * 0.22), int(448 * 0.30)))
+    left = (600 - qr.width) // 2
+    top = int(448 * 0.50)
+    cropped = image.crop((left, top, left + qr.width, top + qr.height))
+    assert cropped.tobytes() == qr.tobytes()
+
+
 @pytest.mark.parametrize("size", [(0, 448), (600, 0), (-1, 10)])
 def test_render_banner_rejects_bad_size(size: tuple[int, int]) -> None:
     with pytest.raises(ValueError):

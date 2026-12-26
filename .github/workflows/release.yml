@@ -1,0 +1,39 @@
+name: Release build
+
+on:
+  push:
+    branches: ["release/**"]
+  pull_request:
+    branches: ["release/**"]
+
+jobs:
+  build:
+    name: Build wheel and Raspberry Pi package
+    runs-on: ubuntu-latest
+    env:
+      UV_PYTHON: "3.14"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+      - name: Install Python 3.14
+        run: uv python install 3.14
+      - name: Install dependencies
+        run: uv sync --extra dev
+      - name: Lint
+        run: uv run ruff check . && uv run ruff format --check .
+      - name: Test
+        run: uv run pytest -q
+      - name: Build wheel and Raspberry Pi zip package
+        run: bash scripts/package_release.sh
+      - name: Upload wheel artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: memorias3-wheel
+          path: dist/ukukhumbula-*.whl
+      - name: Upload Raspberry Pi package artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: memorias3-rpi-package
+          path: dist/memorias3-*-rpi.zip

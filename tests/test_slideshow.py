@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 import random
 import threading
+import time
 from datetime import datetime
 from pathlib import Path
 
@@ -12,7 +13,7 @@ import pytest
 from PIL import Image
 
 from ukukhumbula.config import Config, DisplayConfig, SlideshowConfig
-from ukukhumbula.photo_history import PhotoHistory
+from ukukhumbula.photo_history import HistoryEntry, PhotoHistory
 from ukukhumbula.photo_library import (
     SETTING_INTERVAL_MINUTES,
     PhotoSelectionError,
@@ -21,7 +22,13 @@ from ukukhumbula.photo_library import (
     open_library,
     set_setting,
 )
-from ukukhumbula.slideshow import run_single_photo, run_slideshow
+from ukukhumbula.slideshow import (
+    _show_history_at_index,
+    _show_previous_from_history,
+    run_single_photo,
+    run_slideshow,
+)
+from ukukhumbula.slideshow_control import SlideshowControl
 
 
 def _midday() -> datetime:
@@ -293,6 +300,222 @@ def test_slideshow_history_disabled_when_limit_zero(tmp_path: Path, recording_di
     assert shown == 1
     assert len(history) == 0
     assert history.max_length == 0
+
+
+def test_show_previous_from_history_same_or_older(recording_display) -> None:
+    display = recording_display
+    history = PhotoHistory(4)
+    first = HistoryEntry(1, "first.png", Image.new("RGB", (32, 16), "red"))
+    second = HistoryEntry(2, "second.png", Image.new("RGB", (32, 16), "blue"))
+    history.add(first)
+    assert _show_previous_from_history(display, history, None) is True
+    assert display.images[-1].tobytes() == first.image.tobytes()
+
+    history.add(second)
+    display.calls.clear()
+    display.images.clear()
+    assert _show_previous_from_history(display, history, None) is True
+    assert display.images[-1].tobytes() == first.image.tobytes()  # previous = older entry
+    assert display.calls == ["open", "show", "sleep"]
+
+    empty = PhotoHistory(4)
+    display.calls.clear()
+    assert _show_previous_from_history(display, empty, None) is False
+    assert display.calls == []
+
+    # With control state, previous moves one entry older than the displayed photo.
+    third = HistoryEntry(3, "third.png", Image.new("RGB", (32, 16), "green"))
+    history.add(third)
+    control = SlideshowControl()
+    control.set_current(3, "third.png")
+    display.images.clear()
+    assert _show_previous_from_history(display, history, control) is True
+    assert display.images[-1].tobytes() == second.image.tobytes()
+    assert control.status()["current_photo_id"] == 2
+    assert _show_previous_from_history(display, history, control) is True
+    assert display.images[-1].tobytes() == first.image.tobytes()
+    assert control.status()["current_photo_id"] == 1
+    # At the oldest entry, previous keeps showing the same (oldest) photo.
+    assert _show_previous_from_history(display, history, control) is True
+    assert display.images[-1].tobytes() == first.image.tobytes()
+    assert control.status()["current_photo_id"] == 1
+
+
+def test_show_history_at_index_jumps_cursor_and_displays_entry(recording_display) -> None:
+    display = recording_display
+    history = PhotoHistory(4)
+    first = HistoryEntry(1, "first.png", Image.new("RGB", (32, 16), "red"))
+    second = HistoryEntry(2, "second.png", Image.new("RGB", (32, 16), "blue"))
+    third = HistoryEntry(3, "third.png", Image.new("RGB", (32, 16), "green"))
+    for entry in (first, second, third):
+        history.add(entry)
+    control = SlideshowControl()
+    assert _show_history_at_index(display, history, 0, control) is True
+    assert display.images[-1].tobytes() == first.image.tobytes()
+    assert control.status()["current_photo_id"] == 1
+    assert history.current_index() == 0
+    display.images.clear()
+    assert _show_history_at_index(display, history, 2, control) is True
+    assert display.images[-1].tobytes() == third.image.tobytes()
+    assert control.status()["current_photo_id"] == 3
+    assert history.current_index() == 2
+    assert _show_history_at_index(display, history, 9, control) is False
+
+
+def test_slideshow_previous_command_shows_history_photo_in_thread(
+    tmp_path: Path, recording_display
+) -> None:
+    config = _make_config(tmp_path, names=("a.png", "b.png"))
+    _set_interval(config, 10)
+    control = SlideshowControl()
+    stop = threading.Event()
+    history = PhotoHistory(10)
+    result: list[int] = []
+    thread = threading.Thread(
+        target=lambda: result.append(
+            run_slideshow(
+                recording_display,
+                config,
+                stop,
+                rng=random.Random(1),
+                now_fn=_midday,
+                control=control,
+                history=history,
+            )
+        )
+    )
+    thread.start()
+    deadline = time.monotonic() + 3
+    while time.monotonic() < deadline and len(recording_display.images) < 1:
+        time.sleep(0.01)
+    assert len(recording_display.images) == 1
+    control.request_previous()
+    deadline = time.monotonic() + 3
+    while time.monotonic() < deadline and len(recording_display.images) < 2:
+        time.sleep(0.01)
+    stop.set()
+    control.notify_all()
+    thread.join(timeout=3)
+    assert not thread.is_alive()
+    assert len(recording_display.images) >= 2
+    # One history entry: previous shows the same photo again.
+    assert recording_display.images[1].tobytes() == recording_display.images[0].tobytes()
+    assert result == [1]
+
+
+def test_slideshow_sleep_now_and_wake_now_resume_immediately(
+    tmp_path: Path, recording_display, caplog: pytest.LogCaptureFixture
+) -> None:
+    config = _make_config(tmp_path, names=("a.png",))
+    _set_interval(config, 10)
+    control = SlideshowControl()
+    stop = threading.Event()
+    history = PhotoHistory(10)
+    result: list[int] = []
+    thread = threading.Thread(
+        target=lambda: result.append(
+            run_slideshow(
+                recording_display,
+                config,
+                stop,
+                rng=random.Random(1),
+                now_fn=_midday,
+                control=control,
+                history=history,
+            )
+        )
+    )
+    thread.start()
+    deadline = time.monotonic() + 3
+    while time.monotonic() < deadline and len(recording_display.images) < 1:
+        time.sleep(0.01)
+    assert len(recording_display.images) == 1
+
+    with caplog.at_level(logging.INFO, logger="ukukhumbula.slideshow"):
+        control.request_sleep_now()
+        deadline = time.monotonic() + 3
+        while time.monotonic() < deadline and len(recording_display.images) < 2:
+            time.sleep(0.01)
+        assert len(recording_display.images) == 2
+        assert control.status()["mode"] == "sleep"
+
+        control.request_wake_now()
+        deadline = time.monotonic() + 3
+        while time.monotonic() < deadline and len(recording_display.images) < 3:
+            time.sleep(0.01)
+
+    stop.set()
+    control.notify_all()
+    thread.join(timeout=3)
+    assert not thread.is_alive()
+    assert result == [2]
+    assert len(recording_display.images) == 3  # photo, sleep screen, resumed photo
+    # Sleep screen (clear) then wake resets/clears before showing next photo.
+    assert recording_display.calls == [
+        "open",
+        "show",
+        "sleep",
+        "open",
+        "clear",
+        "show",
+        "sleep",
+        "open",
+        "clear",
+        "show",
+        "sleep",
+        "close_fast",
+    ]
+    assert "sleep now requested; sleeping until" in caplog.text
+    assert "wake up now requested; waking immediately" in caplog.text
+
+
+def test_slideshow_show_now_displays_requested_photo_immediately(
+    tmp_path: Path, recording_display, caplog: pytest.LogCaptureFixture
+) -> None:
+    config = _make_config(tmp_path, names=("a.png", "b.png"))
+    _set_interval(config, 10)
+    control = SlideshowControl()
+    stop = threading.Event()
+    history = PhotoHistory(10)
+    connection = ensure_library(config.slideshow.db_path, config.slideshow.photos_dir)
+    items = {item.filename: item for item in list_photos(connection)}
+    connection.close()
+    target = items["b.png"]
+    thread = threading.Thread(
+        target=run_slideshow,
+        args=(recording_display, config, stop),
+        kwargs={
+            "rng": random.Random(1),
+            "now_fn": _midday,
+            "control": control,
+            "history": history,
+        },
+    )
+    thread.start()
+    deadline = time.monotonic() + 3
+    while time.monotonic() < deadline and len(recording_display.images) < 1:
+        time.sleep(0.01)
+    assert len(recording_display.images) == 1
+    with caplog.at_level(logging.INFO, logger="ukukhumbula.slideshow"):
+        control.request_show_photo(target.id)
+        deadline = time.monotonic() + 3
+        while time.monotonic() < deadline and len(recording_display.images) < 2:
+            time.sleep(0.01)
+    stop.set()
+    control.notify_all()
+    thread.join(timeout=3)
+    assert not thread.is_alive()
+    assert len(recording_display.images) == 2
+    assert history.latest() is not None
+    assert history.latest().photo_id == target.id
+    assert history.latest().filename == "b.png"
+    assert "showing requested b.png (id=" in caplog.text
+    connection = open_library(config.slideshow.db_path)
+    try:
+        rows = {item.filename: item for item in list_photos(connection)}
+    finally:
+        connection.close()
+    assert rows["b.png"].display_count >= 1
 
 
 def test_single_photo_by_filename_and_id_shows_forever(

@@ -1,0 +1,16 @@
+[Unit]
+Description=Memorias3 (Ukukhumbula) e-Paper photo frame
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+# Long-running slideshow service (restart on failure).
+Type=simple
+User=__USER__
+WorkingDirectory=__DIR__
+ExecStart=__DIR__/scripts/rpi/run.sh
+Restart=on-failure
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target

@@ -62,6 +62,8 @@ def test_seconds_until_end_for_same_day_and_overnight() -> None:
     overnight = SleepSchedule(enabled=True, start=time(23, 0), end=time(7, 0))
     assert overnight.seconds_until_end(datetime(2026, 1, 1, 23, 30)) == 7.5 * 3600.0
     assert overnight.seconds_until_end(datetime(2026, 1, 2, 6, 0)) == 3600.0
+    assert same_day.next_end(datetime(2026, 1, 1, 12, 0)) == datetime(2026, 1, 2, 7, 0)
+    assert same_day.next_end(datetime(2026, 1, 1, 5, 0)) == datetime(2026, 1, 1, 7, 0)
 
 
 def test_from_settings_parses_and_falls_back(caplog: pytest.LogCaptureFixture) -> None:

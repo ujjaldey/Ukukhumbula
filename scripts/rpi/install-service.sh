@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# Runs ON the Raspberry Pi. Renders deploy/ukukhumbula.service for this checkout and
+# Runs ON the Raspberry Pi. Renders deploy/memorias3.service for this checkout and
 # user, installs it to /etc/systemd/system, enables it at boot, and (re)starts it.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-TEMPLATE="$ROOT/deploy/ukukhumbula.service"
-UNIT="/etc/systemd/system/ukukhumbula.service"
+TEMPLATE="$ROOT/deploy/memorias3.service"
+UNIT="/etc/systemd/system/memorias3.service"
 RUN_USER="$(id -un)"
 
 if [[ ! -x "$ROOT/scripts/rpi/run.sh" ]]; then
@@ -18,8 +18,8 @@ rendered="$(sed -e "s|__USER__|$RUN_USER|g" -e "s|__DIR__|$ROOT|g" "$TEMPLATE")"
 printf '%s\n' "$rendered" | sudo tee "$UNIT" >/dev/null
 
 sudo systemctl daemon-reload
-sudo systemctl enable ukukhumbula.service
-sudo systemctl restart ukukhumbula.service
+sudo systemctl enable memorias3.service
+sudo systemctl restart memorias3.service
 
 echo "--> Service installed and started as user '$RUN_USER'."
-echo "    Logs: ./scripts/remote.sh logs   (or: journalctl -u ukukhumbula -f)"
+echo "    Logs: ./scripts/remote.sh logs   (or: journalctl -u memorias3 -f)"

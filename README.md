@@ -1,9 +1,10 @@
 # UKUKHUMBULA
 
 A personal Python e-ink photo frame for the **Raspberry Pi**. It runs **directly on
-the Raspberry Pi** with a Waveshare e-Paper display: it shows a short banner (when
-enabled), then rotates the photos you upload to `photos/` as a slideshow. If there are
-no photos yet, it displays a **“No photos found — Add photos to get started”** screen.
+the Raspberry Pi** with a Waveshare e-Paper display, shows a 5-second banner, rotates
+the photos you upload to `photos/` as a slideshow, and includes a built-in **web UI**
+(by hostname) for controls, uploads and settings. If there are no photos yet, it
+displays a **“No photos found — Add photos to get started”** screen.
 
 - **End-user setup (this file):** install and run UKUKHUMBULA directly on your
   Raspberry Pi.
@@ -22,6 +23,46 @@ no photos yet, it displays a **“No photos found — Add photos to get started�
   `config.ini` with its driver name and resolution.
 - The project folder on the Pi (git clone or copied folder).
 - No laptop, SSH deployment or `uv` is required when running directly on the Pi.
+
+## Install from the release package (zip)
+
+Push/merge to a **`release/**`** branch (or open a PR targeting it) to trigger the
+GitHub Actions workflow. It runs lint + tests, builds the Python wheel, and creates a
+downloadable Raspberry Pi package artifact: **`memorias3-<version>-rpi.zip`** (plus the
+`ukukhumbula-<version>-py3-none-any.whl` artifact).
+
+On the Raspberry Pi:
+
+```bash
+unzip memorias3-0.1.0-rpi.zip -d memorias3
+cd memorias3
+bash install.sh
+```
+
+`install.sh` prompts you to **choose/enter your Waveshare display type** (default
+`epd5in65f` 600×448; common panels listed, or enter a custom driver/width/height), then:
+
+1. Installs system packages (`python3-venv`, Pillow, numpy, spidev, gpiozero, git)
+   with `apt`.
+2. Installs the wheel, the pinned Waveshare e-Paper driver, `qrcode`, and HEIC/RAW
+   decoders.
+3. Writes `/opt/memorias3/config.ini` with the selected display and initializes the
+   empty `photos/` folder + SQLite database + settings.
+4. Installs and enables the **`memorias3`** systemd service (auto-start on boot) and
+   starts it.
+5. Installs the **`memorias3`** management command:
+
+```bash
+memorias3 status     # service status
+memorias3 start      # start the service
+memorias3 stop       # stop the service
+memorias3 restart    # restart the service
+memorias3 logs       # follow logs (journalctl -u memorias3 -f)
+```
+
+The installed app lives in `/opt/memorias3` (config, `photos/`, `data/`, `logs/`).
+Edit `/opt/memorias3/config.ini` then `memorias3 restart` to change web/heartbeat
+settings.
 
 ## 1. Prepare the Raspberry Pi (once)
 
@@ -155,8 +196,9 @@ bash scripts/rpi/run.sh
   If the app starts inside the sleep window, the startup banner is skipped too.
   Windows crossing midnight (e.g. `23:00`–`07:00`) work; set `sleep_enabled = 0` to
   disable.
-- The banner is **disabled by default for now** (`show_banner = 0` in the database);
-  the slideshow starts directly. You can enable it in the database (see below).
+- The startup banner is **enabled by default for 5 seconds** (`show_banner = 1`,
+  `banner_seconds = 5.0` in the database). Its QR code opens the web UI URL below.
+  You can change duration or disable the banner in the web UI/SQLite.
 - **No photos yet?** A fresh installation has none. After the banner (if enabled), the
   screen shows **“No photos found” / “Add photos to get started”** for **30 seconds**,
   then the app clears the screen, puts the panel to deep sleep and exits cleanly
@@ -189,6 +231,92 @@ You can also start it explicitly with the Pi's Python wrapper:
 ```bash
 ./scripts/rpi/python.sh -m ukukhumbula [--sleep-mode | --photo ID_OR_FILENAME]
 ```
+
+### Web UI (hostname-based)
+
+While the app runs, it starts a built-in web server configured in `config.ini`
+(app-level, not DB):
+
+```ini
+[web]
+host = 0.0.0.0
+port = 8080
+# Public hostname for browser/QR URLs; empty = <system-hostname>.local (mDNS/Avahi)
+hostname =
+```
+
+Open **`http://<hostname>:8080/`** — not the IP; e.g. `http://<pi-hostname>.local:8080/`
+when `hostname` is empty. The **QR code on the banner opens this same URL**, so
+scanning it with a phone opens the control panel. Clicking the **Ukukhumbula**
+header always returns to the Status page (URL hash navigation is supported). Set `hostname` explicitly in
+`config.ini` if your network uses a different name (no scheme/port in the value).
+No authentication — use only on a trusted local network.
+
+The UI is Bootstrap 5 dark theme with Font Awesome icons (primary-blue accent, no
+yellow default) and a responsive, mobile-first layout (menus: **Status** default,
+**Upload Photos**, **List Photos**, **Settings**). A single **Refresh** button at the right of
+the header (no card/list Refresh/Reload buttons) reloads data for the page you are
+currently on (status, photo list, settings, or the upload form); there is no periodic
+auto-refresh timer — data also refreshes automatically after actions you trigger.
+
+- **Status:** current photo thumbnail (uncropped, sized to the panel/photo aspect
+  ratio so it fills its frame cleanly with no letterboxing) + name, slideshow
+  status (`Banner` / `Sleeping` / `Running` etc.), display/sleep/photo counts (e.g. `11 visible · 3 favs · 12 total`);
+  **Previous photo** (from in-memory FIFO history; moves back from the currently shown
+  photo, keeping the same photo if already oldest/only one; repeated clicks are queued
+  and step further back one photo each time), **Pause/Resume** (warning
+  color), **Next photo**, **Sleep now** (danger color; sleeps immediately and wakes at
+  the scheduled `sleep_end` time) and **Wake up now** (info color; wakes immediately
+  and resumes the slideshow); while sleeping, Previous/Next/Pause and Sleep now are
+  disabled; while awake, Wake up now is disabled; while paused, Previous/Next are
+  disabled (Pause becomes Resume). All control buttons are enabled/disabled from the
+  current status: in Slideshow mode Previous (with history), Pause/Resume, Next, Sleep
+  now and modal Show now are enabled; when Sleeping only Wake up now is enabled; in
+  Banner/Idle/No photos/Single photo modes the playback controls are disabled. A **Photo history** strip with small thumbnails highlights the
+  **currently displayed history entry** (by position, so duplicate photos in history
+  highlight only the selected one) with a primary-color border. Clicking any history
+  thumbnail jumps the history cursor back to that entry and shows that photo
+  immediately (no display-count change). Button changes reflect in
+  the UI immediately (before the slow e-paper refresh finishes), and buttons are
+  disabled while an operation is in progress to prevent double clicks.
+- **Upload Photos:** drag/drop or pick files, preview thumbnails, adjustment sliders
+  (brightness, contrast, sharpness, saturation), overwrite toggle (checked by default;
+  unchecked saves same-name uploads as `_2`, `_3`, ...), runs the same converter/
+  importer as the CLI, shows per-file results (with DB IDs and thumbnails). Only the
+  short format list (JPG, PNG, WEBP, HEIC/HEIF, RAW/DNG etc.) is shown; a vertical
+  photo produces a skip message only when you actually upload one.
+- **List Photos:** searchable, paginated list (fixed 12 per page, pagination controls
+  below) with small thumbnails (shown-count overlay badge on each thumbnail, auto-
+  refreshed while the page is open as the slideshow runs; filenames truncated to one
+  line); click any photo to open a modal with preview, **pill badges**
+  for Visible, Favorite and Display count, other metadata, and buttons **Show now**,
+  **mark visible/hidden** and **add/remove favorite** (Add to favorites is success green;
+  Remove from favorites is warning).
+- **Settings:** each group is a **full-width card**, with the fields inside arranged
+  in a **3-column responsive row** — **Startup banner** (Show banner toggle first, then
+  Banner duration with an attached `seconds` unit at the right; duration blank+disabled
+  when off), **Sleep schedule** (Sleep enabled
+  toggle first, then Sleep start/end; times blank+disabled when off), and **Slideshow &
+  history** (`interval_minutes` with an attached `minutes` unit at the right of the
+  field, `photo_history_limit`); saved in SQLite
+  (`data/ukukhumbula.db`) and applied on the next cycle/start. Help text / the controls
+  guide panel were removed to keep the UI clean.
+
+### Heartbeat status LED (PWM)
+
+A calm PWM “heartbeat” LED can show the app is running. Configure in `config.ini`:
+
+```ini
+[heartbeat]
+enabled = true
+# BCM GPIO pin; default 22. Reserved for the Waveshare display (do not use):
+# 8 (CE0), 10 (MOSI), 11 (SCLK), 17 (RST), 18 (PWR), 24 (BUSY), 25 (DC).
+pin = 22
+```
+
+The default pin 22 avoids all Waveshare display pins; config validation rejects any
+reserved display GPIO. The LED pulses smoothly (gpiozero `PWMLED`, ~2.4 s breathing
+cycle) and turns off/cleans up on exit. Set `enabled = false` to disable it.
 
 ### Upload photos with the tool (recommended)
 
@@ -262,11 +390,11 @@ not available), or any SQLite tool:
 # How many minutes each photo stays on screen (default: 1; must be > 0)
 sqlite3 data/ukukhumbula.db "UPDATE settings SET value='5' WHERE key='interval_minutes';"
 
-# Show the startup banner (1) or not (0; default seeded as 0 for now)
+# Show the startup banner (1) or not (0; default seeded enabled)
 sqlite3 data/ukukhumbula.db "UPDATE settings SET value='1' WHERE key='show_banner';"
 
-# How long the banner stays on screen in seconds (default: 10; must be > 0)
-sqlite3 data/ukukhumbula.db "UPDATE settings SET value='10' WHERE key='banner_seconds';"
+# How long the banner stays on screen in seconds (default: 5; must be > 0)
+sqlite3 data/ukukhumbula.db "UPDATE settings SET value='5.0' WHERE key='banner_seconds';"
 
 # Daily sleep window (local time, HH:MM 24h; default enabled 01:00-07:00)
 sqlite3 data/ukukhumbula.db "UPDATE settings SET value='1' WHERE key='sleep_enabled';"
@@ -315,17 +443,20 @@ end exclusive).
 | Upload tool skipped a file | Only image formats are imported; check the extension and the `FAILED`/`skipped` lines printed by the tool |
 | No photos message on screen | Add photos to `photos/` with the upload tool (or copy images); the app shows the message for 30 s, clears the screen and exits — run it again |
 | No image / blank panel | Check wiring and SPI; test with `bash scripts/rpi/python.sh -m ukukhumbula --simulate` to verify logs without hardware |
+| Web UI not reachable by hostname | Ensure `hostname` in `[web]` is correct (or empty for `<system-hostname>.local`); mDNS/Avahi must resolve it; check `[web] host = 0.0.0.0` and `port = 8080` is free |
+| `[heartbeat] pin ... reserved` config error | Use a free GPIO pin (default 22); do not use display pins 8,10,11,17,18,24,25 |
+| Web upload returns error for vertical photo | Vertical/portrait photos are skipped by design; upload landscape photos |
 | View logs | `tail -f logs/ukukhumbula.log` on the Pi |
 
 ## Project layout (high level)
 
 ```text
-config.ini          app configuration (display selection, photos dir, DB path)
+config.ini          app configuration ([display], [slideshow], [web], [heartbeat])
 photos/             your photos (created empty by the installer; not committed)
 data/ukukhumbula.db SQLite photo metadata + settings (created on install/run)
 logs/               running logs (rotated, 7-day retention)
 assets/fonts/       bundled Alkatra font for the banner
-src/ukukhumbula/    application code (photo uploader: `uploader.py` + CLI `upload.py`; sleep screen: `sleep_screen.py`)
+src/ukukhumbula/    application code (web UI: `web_server.py` + `web_ui.html`; uploader: `uploader.py`; heartbeat: `heartbeat.py`; sleep/screen, controls, history)
 scripts/rpi/        Pi-side launcher, photo upload tool (`upload-photos.sh`), dependency installer, debug, service scripts
 ```
 

@@ -2,7 +2,7 @@ UV ?= uv
 SHELL := /bin/bash
 
 .DEFAULT_GOAL := help
-.PHONY: help install install-deps doctor test lint format run run-local run-remote script python debug debug-script deploy logs status restart stop service-install
+.PHONY: help install install-deps doctor test lint format package run run-local run-remote script python debug debug-script deploy logs status restart stop service-install
 
 help: ## List available targets
 	@awk 'BEGIN {FS = ":.*## "} /^[a-zA-Z_-]+:.*## / {printf "  \033[36m%-16s\033[0m %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -25,6 +25,9 @@ lint: ## Check formatting and lint rules
 
 format: ## Auto-format the code
 	$(UV) run ruff format . && $(UV) run ruff check --fix .
+
+package: ## Build the Python wheel and downloadable Raspberry Pi release zip
+	./scripts/package_release.sh
 
 run: ## Sync to the Pi and run there: prints "Hello, World!" from the Pi
 	./scripts/deploy.sh

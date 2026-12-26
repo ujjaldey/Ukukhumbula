@@ -17,6 +17,11 @@ _DEFAULT_START_TIME = time(1, 0)
 _DEFAULT_END_TIME = time(7, 0)
 
 
+def is_valid_time_string(value: str) -> bool:
+    """True for a valid 24-hour HH:MM string."""
+    return bool(_TIME_RE.fullmatch(value.strip()))
+
+
 @dataclass(frozen=True)
 class SleepSchedule:
     """Daily sleep window (local time); supports windows crossing midnight.
@@ -74,11 +79,15 @@ class SleepSchedule:
             return start_seconds <= current_seconds < end_seconds
         return current_seconds >= start_seconds or current_seconds < end_seconds
 
+    def next_end(self, now: datetime) -> datetime:
+        """Next datetime at the configured `end` time (today or tomorrow)."""
+        end_dt = now.replace(hour=self.end.hour, minute=self.end.minute, second=0, microsecond=0)
+        if end_dt <= now:
+            end_dt += timedelta(days=1)
+        return end_dt
+
     def seconds_until_end(self, now: datetime) -> float:
         """Seconds from `now` until the current sleep window ends (0 if not active)."""
         if not self.is_active(now):
             return 0.0
-        end_dt = now.replace(hour=self.end.hour, minute=self.end.minute, second=0, microsecond=0)
-        if end_dt <= now:
-            end_dt += timedelta(days=1)
-        return max(0.0, (end_dt - now).total_seconds())
+        return max(0.0, (self.next_end(now) - now).total_seconds())

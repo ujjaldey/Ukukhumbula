@@ -63,6 +63,21 @@ def test_history_resize_evicts_oldest_or_expands_capacity() -> None:
     assert len(history) == 0
 
 
+def test_history_cursor_tracks_duplicate_photos_by_index() -> None:
+    history = PhotoHistory(4)
+    history.add(_entry(1))
+    history.add(_entry(2))
+    history.add(_entry(2))  # same photo id appears twice in history
+    assert history.current_index() == 2
+    assert history.select_previous().photo_id == 2  # older duplicate at index 1
+    assert history.current_index() == 1 and history.current().photo_id == 2
+    assert history.select_previous().photo_id == 1
+    assert history.current_index() == 0
+    assert history.select_previous().photo_id == 1  # stays at oldest
+    history.resize(2)  # evicts index 0-1, including current cursor
+    assert history.current_index() is None
+
+
 def test_history_validation_and_clear() -> None:
     with pytest.raises(ValueError, match="max_length"):
         PhotoHistory(-1)

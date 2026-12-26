@@ -31,6 +31,7 @@ from ukukhumbula.photo_library import (
     pick_next_photo,
     set_setting,
     sync_photos,
+    update_photo_metadata,
 )
 
 
@@ -84,11 +85,10 @@ def test_fresh_library_has_no_photos_and_creates_empty_photos_dir(tmp_path: Path
     assert get_interval_minutes(connection) == DEFAULT_INTERVAL_MINUTES
     assert get_setting(connection, SETTING_BANNER_SECONDS) == str(DEFAULT_BANNER_SECONDS)
     assert get_banner_seconds(connection) == DEFAULT_BANNER_SECONDS
-    # Seed for show_banner is false for now (intended seed is true).
     assert DEFAULT_SHOW_BANNER is True
-    assert SEED_SHOW_BANNER is False
-    assert get_setting(connection, SETTING_SHOW_BANNER) == "0"
-    assert get_show_banner(connection) is False
+    assert SEED_SHOW_BANNER is True
+    assert get_setting(connection, SETTING_SHOW_BANNER) == "1"
+    assert get_show_banner(connection) is True
     # Sleep schedule seeded: enabled=true, 01:00-07:00.
     assert get_setting(connection, SETTING_SLEEP_ENABLED) == "1"
     assert get_setting(connection, SETTING_SLEEP_START) == "01:00"
@@ -135,11 +135,10 @@ def test_first_run_creates_db_tables_and_seeds_rows_from_photos_dir(tmp_path: Pa
     assert get_interval_minutes(connection) == DEFAULT_INTERVAL_MINUTES
     assert get_setting(connection, SETTING_BANNER_SECONDS) == str(DEFAULT_BANNER_SECONDS)
     assert get_banner_seconds(connection) == DEFAULT_BANNER_SECONDS
-    # Seed for show_banner is false for now (intended seed is true).
     assert DEFAULT_SHOW_BANNER is True
-    assert SEED_SHOW_BANNER is False
-    assert get_setting(connection, SETTING_SHOW_BANNER) == "0"
-    assert get_show_banner(connection) is False
+    assert SEED_SHOW_BANNER is True
+    assert get_setting(connection, SETTING_SHOW_BANNER) == "1"
+    assert get_show_banner(connection) is True
 
 
 def test_existing_metadata_settings_preserved_and_files_synced(tmp_path: Path) -> None:
@@ -246,6 +245,19 @@ def test_settings_validation_and_increment(tmp_path: Path) -> None:
     assert increment_display_count(connection, item.id) == 1
     assert increment_display_count(connection, item.id) == 2
     assert list_photos(connection)[0].display_count == 2
+
+
+def test_update_photo_metadata_visibility_and_favorite(tmp_path: Path) -> None:
+    connection = open_library(tmp_path / "lib.db")
+    with connection:
+        connection.execute("INSERT INTO photos (filename) VALUES ('a.png')")
+    updated = update_photo_metadata(connection, 1, visible=False, favorite=True)
+    assert updated is not None
+    assert updated.visible is False and updated.favorite is True
+    assert updated.display_count == 0
+    updated = update_photo_metadata(connection, 1, visible=True)
+    assert updated is not None and updated.visible is True and updated.favorite is True
+    assert update_photo_metadata(connection, 999, favorite=True) is None
 
 
 def test_pick_next_photo_prioritizes_least_shown_and_skips_hidden(tmp_path: Path) -> None:

@@ -53,6 +53,9 @@ build-backend = "hatchling.build"
 [tool.hatch.build.targets.wheel]
 packages = ["src/ukukhumbula"]
 
+[tool.hatch.build.targets.wheel.force-include]
+"assets/fonts" = "ukukhumbula/assets/fonts"
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["src"]

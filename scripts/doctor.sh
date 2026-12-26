@@ -137,10 +137,10 @@ else
 fi
 
 if remote 'command -v systemctl >/dev/null'; then
-  if remote 'systemctl list-unit-files ukukhumbula.service >/dev/null 2>&1 && systemctl is-active --quiet ukukhumbula'; then
-    ok "systemd service 'ukukhumbula' is active"
+  if remote 'systemctl list-unit-files memorias3.service >/dev/null 2>&1 && systemctl is-active --quiet memorias3'; then
+    ok "systemd service 'memorias3' is active"
   else
-    warn "systemd service 'ukukhumbula' is not installed/running - use: make service-install"
+    warn "systemd service 'memorias3' is not installed/running - use: make service-install"
   fi
 else
   warn "systemctl not found on the Pi - service targets are unavailable"

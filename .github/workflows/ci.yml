@@ -2,26 +2,21 @@ name: CI
 
 on:
   push:
-    branches: [main, develop]
   pull_request:
 
 jobs:
   test:
-    name: Lint and test (Python ${{ matrix.python-version }})
+    name: Lint and test (Python 3.14)
     runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        python-version: ["3.9", "3.12", "3.14"]
     env:
-      UV_PYTHON: ${{ matrix.python-version }}
+      UV_PYTHON: "3.14"
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v5
         with:
           enable-cache: true
-      - name: Install Python ${{ matrix.python-version }}
-        run: uv python install ${{ matrix.python-version }}
+      - name: Install Python 3.14
+        run: uv python install 3.14
       - name: Install dependencies
         run: uv sync --extra dev
       - name: Lint

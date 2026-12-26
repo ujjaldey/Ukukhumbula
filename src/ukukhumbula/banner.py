@@ -19,8 +19,12 @@ from .display import Display
 log = logging.getLogger("ukukhumbula.banner")
 
 # Single bundled OFL font family (assets/fonts) — the Pi has no system fonts installed.
+# Wheels bundle the font at ukukhumbula/assets/fonts; source checkouts use ROOT/assets/fonts.
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
-FONT_DIR = PROJECT_ROOT / "assets" / "fonts"
+_PACKAGE_DIR = Path(__file__).resolve().parent
+FONT_DIR = _PACKAGE_DIR / "assets" / "fonts"
+if not FONT_DIR.is_dir():
+    FONT_DIR = PROJECT_ROOT / "assets" / "fonts"
 FONT_FILE = "Alkatra.ttf"  # Alkatra variable font: weight axis 400-700
 BODY_WEIGHT = 500
 BOLD_WEIGHT = 700
@@ -259,7 +263,12 @@ def render_no_photos(size: tuple[int, int]) -> Image.Image:
 
 
 def show_banner(
-    display: Display, config: DisplayConfig, seconds: float, stop: threading.Event
+    display: Display,
+    config: DisplayConfig,
+    seconds: float,
+    stop: threading.Event,
+    *,
+    qr_data: str = QR_SAMPLE_DATA,
 ) -> bool:
     """Open the display, show the banner for `seconds` seconds, then always clean up.
 
@@ -279,7 +288,7 @@ def show_banner(
         display.clear()
         if stop.is_set():
             return False
-        banner = render_banner((config.width, config.height))
+        banner = render_banner((config.width, config.height), qr_data=qr_data)
         display.show(banner)
         log.info("banner: showing for %gs on %s", seconds, config.driver)
         if stop.wait(seconds):

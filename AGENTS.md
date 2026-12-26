@@ -22,7 +22,7 @@ _Last updated: 2026-12-26_
   selection, dependencies, the **banner screen** and the **photo slideshow + SQLite
   photo library** are implemented. Hardware/banner were verified on the Pi earlier
   (Pi 4 Model B Rev 1.4, Debian 13 trixie, Python 3.13.5, SPI enabled, user in
-  `spi`/`gpio` groups); slideshow/library/no-photos/uploader changes are covered by **159 local tests**
+  `spi`/`gpio` groups); slideshow/library/no-photos/uploader changes are covered by **202 local tests**
   and need a final Pi run.
   - **Banner** (only shown when DB setting `show_banner` is true; first-run seed is
     currently false for now though intended seed is true): centred single-column in
@@ -41,8 +41,8 @@ _Last updated: 2026-12-26_
     screen for 30s, then clears the screen and exits cleanly. Picks random visible photo with lowest
     `display_count` (fair), shows it, deep-sleeps keeping image, waits DB
     `interval_minutes` (default **1 minute**) and increments the count. DB settings:
-    `interval_minutes=1`, `banner_seconds=10`, `show_banner=false for now`,
-    `sleep_enabled=true`, `sleep_start=01:00`, `sleep_end=07:00` (daily local-time
+    `interval_minutes=1`, `banner_seconds=5`, `show_banner=true`,
+    `sleep_enabled=true`, `sleep_start=01:00`, `sleep_end=07:00`, `photo_history_limit=10` (daily local-time
     sleep window: skips banner if starting inside it, pauses slideshow/waits until end,
     then resumes; clears screen and shows only a small "Sleeping..." text at a random
     readable position, shown once per sleep period and stays until sleep ends; new
@@ -63,7 +63,7 @@ _Last updated: 2026-12-26_
     committed or auto-generated). `install-deps.sh` runs `python -m
     ukukhumbula.init_library --config config.ini` (also app first-run fallback) which
     creates the empty dir + DB/tables/settings (`interval_minutes=1`,
-    `banner_seconds=10`, `show_banner=0`); idempotent and preserves existing data.
+    `banner_seconds=5`, `show_banner=1`); idempotent and preserves existing data.
     When no visible photos exist, after the banner (if enabled) the app renders/shows
     a simple plain **"No photos found" / "Add photos to get started"** message
     (`render_no_photos` in `banner.py`, plain regular-weight Alkatra text, no
@@ -329,10 +329,13 @@ All development code must follow these rules (tracked as `R-CODE-1..5` in
 - `src/ukukhumbula/config.py` — `DisplayConfig(driver, width, height, color_mode)`
   with `.module` (`waveshare_epd.<driver>`), `SlideshowConfig(photos_dir, db_path)`, `Config`, `config_path()`
   (arg > `UKK_CONFIG` > `./config.ini`), `load_config()` + `ConfigError` validation.
+- `src/ukukhumbula/slideshow_control.py` — `SlideshowControl`/`WaitResult`: pause/resume/next/previous/show-now/sleep-now/wake-now/status shared with web API.
+- `src/ukukhumbula/web_server.py` + `web_ui.html` — stdlib HTTP server + JSON API + Bootstrap/FontAwesome responsive dark web UI.
+- `src/ukukhumbula/heartbeat.py` — `HeartbeatLed` PWM heartbeat LED; config rejects display-reserved GPIO pins (8,10,11,17,18,24,25), default pin 22.
 - `src/ukukhumbula/photo_history.py` — `PhotoHistory`/`HistoryEntry`: bounded FIFO in-memory loaded-photo history + `rewind(steps)`, capacity from DB `photo_history_limit` (seed 10).
 - `src/ukukhumbula/instance_lock.py` — `InstanceLock`/`InstanceAlreadyRunningError`: single-instance POSIX flock next to DB (`<db_path>.lock`), second CLI instance exits 3.
 - `src/ukukhumbula/sleep_screen.py` — `SleepScreenRenderer`: "Sleeping..." text (~16 px, width-fitted), random readable position, shown once per sleep period (no periodic refresh).
-- `src/ukukhumbula/sleep_schedule.py` — `SleepSchedule` dataclass: HH:MM parsing/validation, local window activity incl. overnight, seconds until end.
+- `src/ukukhumbula/sleep_schedule.py` — `SleepSchedule` dataclass: HH:MM parsing/validation, local window activity incl. overnight, `next_end(now)`, `seconds_until_end(now)`.
 - `src/ukukhumbula/uploader.py` — generic class-based photo uploader service (formats loader, adjustments, display palette conversion, DB registration).
 - `src/ukukhumbula/upload.py` — `UploadCommand` CLI (`python -m ukukhumbula.upload`).
 - `scripts/rpi/upload-photos.sh` — Pi wrapper for the upload tool.
@@ -340,7 +343,7 @@ All development code must follow these rules (tracked as `R-CODE-1..5` in
   `log_file_from_env()`, `IsoUtcFormatter`, `LOG_FORMAT`, `LOG_RETENTION_DAYS = 7`
   (`backupCount = 6` daily backups), `UKK_LOG_FILE` / `UKK_LOG_DIR`.
 - `config.ini` — app config; `[display] driver = epd5in65f`, `width = 600`,
-  `height = 448`, `banner_seconds = 10` (user-set for dev; code default 5, must be > 0;
+  `height = 448`, `color_mode = auto`, `[web] host/port/hostname`, `[heartbeat] enabled/pin`; banner defaults 5 s/show_banner true;
   default dev panel Waveshare 5.65" F; change for any Waveshare panel).
 - `assets/fonts/` — single bundled OFL font: `Alkatra.ttf` (variable 400–700) +
   `Alkatra-OFL.txt`. No other fonts in the app.
@@ -371,12 +374,16 @@ All development code must follow these rules (tracked as `R-CODE-1..5` in
 - `scripts/rpi/debug.sh` — same under `debugpy` on `127.0.0.1:$DEBUG_PORT`.
 - `scripts/rpi/bootstrap.sh` — creates `.venv --system-site-packages --without-pip`,
   prints interpreter.
-- `scripts/rpi/install-service.sh` — renders/installs `deploy/ukukhumbula.service`.
-- `deploy/ukukhumbula.service` — systemd template; currently `Type=oneshot` (hello
-  world exits). Switch to `Type=simple` + restart policy when the app becomes a
-  long-running service.
+- `scripts/rpi/install-service.sh` — renders/installs `deploy/memorias3.service`.
+- `deploy/memorias3.service` — systemd template (`Type=simple`, `Restart=on-failure`).
+- `packaging/install.sh` + `packaging/memorias3` — release zip installer (prompts
+  display type, installs deps/wheel, enables `memorias3.service`, installs service
+  control CLI `memorias3 start|stop|restart|status|logs`).
+- `scripts/package_release.sh` — builds wheel (`uv build --wheel`) + zip package.
+- `.github/workflows/release.yml` — on push/PR to `release/**`, lint/test + wheel/zip
+  build + artifact upload.
 - `deploy.conf.example` — template; `deploy.conf` is local/git-ignored.
-- `.github/workflows/ci.yml` — ruff + pytest on Python 3.9, 3.12, 3.14.
+- `.github/workflows/ci.yml` — ruff + pytest on every push/PR, Python 3.14 only.
 - `README.md` (end-user setup/install/run **directly on the Raspberry Pi**),
   `DEVELOPMENT.md` (developer workflow from the MacBook over SSH to the Pi),
   `AGENTS.md` (contributor/agent guide), `requirements.md` (living requirements),
@@ -530,7 +537,7 @@ All development code must follow these rules (tracked as `R-CODE-1..5` in
   `UploadCommand` in `upload.py`, wrapper `scripts/rpi/upload-photos.sh`. Uploads print
   and log `id=<photo id>`; slideshow `showing` log (including id) now emitted before
   showing photo. `install-deps.sh` installs `pillow-heif==1.1.1` + `rawpy==0.25.1`
-  into `.deps/`; pyproject extra `formats`. Docs updated. **159 tests pass**, lint clean.
+  into `.deps/`; pyproject extra `formats`. Docs updated. **202 tests pass**, lint clean.
 - **2026-12-26 — daily sleep window (uncommitted):** Added `sleep_schedule.py`
   (`SleepSchedule` dataclass: HH:MM validation/fallback, local-time active window incl.
   overnight, seconds until end) and DB settings `sleep_enabled` seed true,
@@ -538,7 +545,7 @@ All development code must follow these rules (tracked as `R-CODE-1..5` in
   each cycle before picking photos: during the window it logs and waits until the end
   (`stop.wait`) without display refreshes, then resumes; app skips the startup banner
   during the window; disabled/start==end disables sleep. Clock injectable via `now_fn`
-  for deterministic tests. **159 tests pass**, lint clean. Docs updated.
+  for deterministic tests. **202 tests pass**, lint clean. Docs updated.
 - **2026-12-26 — sleep screen + forced sleep/single-photo CLI modes (uncommitted):**
   Added `sleep_screen.py` (`SleepScreenRenderer`: "Sleeping..." regular Alkatra at
   regular-weight ~28 px at 600×448, random position inside margins with whole text
@@ -547,7 +554,7 @@ All development code must follow these rules (tracked as `R-CODE-1..5` in
   added mutually exclusive `--sleep-mode`/`--sleep` (force sleep screen only, skip
   banner/photos) and `--photo ID_OR_FILENAME` (`resolve_photo`, shows one photo forever
   without slideshow/banner/count change; missing selector -> `PhotoSelectionError` exit
-  1). **159 tests pass**, lint clean. Docs updated.
+  1). **202 tests pass**, lint clean. Docs updated.
 - **2026-12-26 — sleep screen no-rotation + larger font (uncommitted):** Sleep text
   font increased to regular Alkatra ~28 px at 600×448 (`height//16` clamped 10..28,
   width-fitted so full text always fits). Sleep screen is now rendered/shown **once**
@@ -555,7 +562,7 @@ All development code must follow these rules (tracked as `R-CODE-1..5` in
   previous) and stays until sleep ends; removed periodic 10 s/60 min refreshes.
   Forced sleep mode waits indefinitely. On sleep end, first slideshow update resets
   (open/init) + clears/refreshes before showing photo/message. Partial refresh is not
-  supported by `epd5in65f` (full refresh only). **159 tests pass**, lint clean.
+  supported by `epd5in65f` (full refresh only). **202 tests pass**, lint clean.
 - **2026-12-26 — single-instance lock (uncommitted):** Added `instance_lock.py`
   (`InstanceLock`: non-blocking flock on `<db_path>.lock`, writes owner pid; raises
   `InstanceAlreadyRunningError`). `cli()` acquires it before signals/run; a second
@@ -567,7 +574,19 @@ All development code must follow these rules (tracked as `R-CODE-1..5` in
   with newest access/`rewind(steps)`, resize evicting oldest, clear). Slideshow stores
   every successfully loaded photo before display; capacity from DB setting
   `photo_history_limit` (seed 10, 0 disables, invalid falls back), read/resized each
-  cycle; internal history cleared on exit. Docs updated. **159 tests pass**, lint clean.
+  cycle; internal history cleared on exit. Docs updated. **202 tests pass**, lint clean.
+- **2026-12-26 — web UI/API + heartbeat LED + final sleep/UI refinements (uncommitted):**
+  Added `web_server.py`/`web_ui.html` (Bootstrap dark + Font Awesome, mobile-first menus
+  Status/Upload/See Photos/Settings; full-width current photo card with thumbnail,
+  Previous/Pause/Resume/Next controls with distinct colors, in-memory history strip
+  marking Latest, paginated/searchable photo thumbnails with modal metadata and
+  visible/favorite PATCH, upload overwrite default checked, settings save, thumbnail
+  & preview endpoints), `slideshow_control.py` (pause/next/previous/status shared with
+  slideshow), `heartbeat.py` (PWM calm heartbeat on configurable GPIO; default pin 22,
+  reserved display pins rejected), `[web]` host/port/hostname and `[heartbeat]`
+  config; banner QR encodes hostname-based web UI URL; banner defaults 5 s/show true
+  (local + Pi DB updated). Added `photo_library.update_photo_metadata`, previous
+  history display, README/DEVELOPMENT/requirements updates. **202 tests pass**, lint clean.
 - **Next:** verify slideshow/color modes/no-photos screen/upload tool on Pi; confirm service mode
   and remaining questions. **TODO (future):** user can select favourite-images-only
   slideshow for the next N minutes, then revert to normal fair selection (see
@@ -579,3 +598,68 @@ All development code must follow these rules (tracked as `R-CODE-1..5` in
   adding photos, troubleshooting). Moved the previous dev/remote workflow docs to
   `DEVELOPMENT.md` (Mac + SSH `make` commands, internals, debugging). Updated
   AGENTS/requirements/llms links and rules.
+
+- **2026-12-26 — web UI/control refinements (uncommitted):** Web UI uses a calm
+  primary-blue accent (no yellow default; Pause neutral), settings grouped with
+  toggles beside fields (banner duration / sleep times blank+disabled when off),
+  modal shows Visible/Favorite/Display count as pill badges plus Show now, upload page
+  has selected previews/results thumbnails and simplified format text (vertical skip
+  message only when uploaded), history highlights the currently displayed photo with a
+  primary border, and slideshow controls add Sleep now (until `sleep_end`) / Wake up
+  now (immediate resume) with mode status `Banner`/`Sleeping`. `SlideshowControl`
+  handles show-now/sleep-now/wake-now; `/api/control` supports all actions; history
+  payload marks `current`. Added a clean "How the controls work" guide panel,
+  consistent professional card/form styling, and a single right-aligned header Refresh
+  button that reloads the current page's data (card/list refresh buttons removed; no
+  periodic auto-refresh). Pause is warning, Sleep now danger, Wake up info; while
+  sleeping prev/next/pause/sleep are disabled. Control/modal actions update the UI
+  optimistically before the e-paper refresh and poll `/api/status` (`waitForStatus`)
+  with all action buttons disabled while in progress (double-click safe). Previous
+  navigates one entry older from the currently displayed history photo. Clicking the
+  Ukukhumbula header now navigates back to Status and `hashchange` navigation is
+  handled. Current-photo thumbnail frame now matches the panel/photo aspect ratio so
+  the image fills the frame consistently without letterboxing. Removed all help texts
+  (controls guide, history FIFO note, upload "saved to photos/" sentence, settings save
+  note, modal note) and the per-page selector; See Photos uses fixed 12 per page with
+  pagination controls. Settings groups are full-width cards with fields inside in a
+  responsive 3-column row, each toggle placed before its fields. Wake up now is disabled while awake (enabled only
+  when sleeping); while paused Previous/Next are disabled. Repeated previous requests
+  are queued as counted steps (no collapse), previous/next waits allow a full e-paper
+  refresh, and periodic background refresh pauses while an action is in flight.
+  Control buttons (Previous/Pause-Resume/Next/Sleep now/Wake up now/Show now) are
+  enabled/disabled from the current status (Slideshow vs Sleeping vs paused vs
+  Banner/Idle/No photos/Single photo). Upload overwrite switch moved to its own row
+  below the upload button. Footer updated to "Memorias3 (Ukukhumbula). All rights
+  reserved. © Ujjal Dey." with the current year via JS. Photo history now tracks the
+  selected entry by cursor/index (duplicates highlight only one entry). Sleep window
+  status shows "Disabled" when disabled; paused badge shows "Paused" and active sleep
+  window shows "(Active)". "Show now" polls `GET /api/photos/<id>` until the display
+  count increments after the e-paper refresh, then updates the open modal and photo
+  grid automatically (no manual refresh). Modal meta pills use flex alignment (icon +
+  text vertically centered). "See Photos" menu renamed "List Photos"; while that page
+  is active, photo counts auto-refresh every 5 s (`refreshPhotoLive`, updates card
+  overlays and open modal count without re-fetching thumbnails). History thumbnails
+  are clickable: `show_history` jumps the cursor to that oldest-based index via
+  `_show_history_at_index`, status includes `history_index`. Slide interval label is
+  now "Slide interval" with `minutes` as an attached input-group unit on the right;
+  Banner duration uses the same pattern with `seconds`. Settings toggles use a
+  `.settings-toggle` wrapper matching input height so toggle and text fields line up
+  horizontally. Status "Photos" card now shows `visible · favs · total`
+  (`favorite_count` added to `/api/status`); sleep window range is spaced
+  (`01:00 – 07:00`). Display status color mode labels are capitalized (`Auto`, `Mono`,
+  `BWR`, `Color`, `Gray4`, `RGB`). GitHub Actions CI now runs lint + pytest only on
+  Python 3.14 (matrix removed). Added `favicon.svg` (blue camera-retro matching header
+  brand) served at `/favicon.svg` and linked in UI; browser page title is `Memorias3`.
+  Modal meta pills use balanced padding (.4375rem top / .40625rem bottom, verified
+  equal visual gaps at 4x rendering) to center text. Modal "Add to favorites" button
+  uses success green; remove uses warning. **212 tests pass**, lint clean. Synced to Pi;
+  final Pi web check pending.
+- **2026-12-26 — CI + release package + memorias3 service (uncommitted):** CI runs lint
+  + pytest on every push/PR (Python 3.14 single version). Added `release.yml` for
+  `release/**` push/PR building wheel + `memorias3-<version>-rpi.zip` artifacts via
+  `scripts/package_release.sh`; zip contains `install.sh` (display-type prompt, apt +
+  pinned Waveshare/decoders + wheel, library init, systemd install), `memorias3` CLI
+  (`start|stop|restart|status|logs|enable|disable`), `config.ini`, wheel, README. Wheel
+  now bundles Alkatra fonts via hatchling force-include and banner resolves packaged
+  assets. Renamed systemd unit/service to `memorias3` across deploy/scripts/docs.
+  **217 tests pass**, lint clean.

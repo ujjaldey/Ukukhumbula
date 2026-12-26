@@ -1,0 +1,74 @@
+"""Checks for GitHub Actions, release packaging and the Raspberry Pi installer."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def _read(path: str) -> str:
+    return (ROOT / path).read_text(encoding="utf-8")
+
+
+def test_ci_runs_lint_and_tests_for_every_commit() -> None:
+    ci = _read(".github/workflows/ci.yml")
+    assert "push:" in ci and "pull_request:" in ci
+    assert "uv run ruff check . && uv run ruff format --check ." in ci
+    assert "uv run pytest -q" in ci
+    assert 'UV_PYTHON: "3.14"' in ci
+    assert "matrix:" not in ci
+
+
+def test_release_workflow_builds_wheel_and_rpi_zip_on_release_branch() -> None:
+    release = _read(".github/workflows/release.yml")
+    assert 'branches: ["release/**"]' in release
+    assert "push:" in release and "pull_request:" in release
+    assert "uv build --wheel" not in release  # delegated to scripts/package_release.sh
+    assert "scripts/package_release.sh" in release
+    assert "dist/ukukhumbula-*.whl" in release
+    assert "dist/memorias3-*-rpi.zip" in release
+    assert "actions/upload-artifact@v4" in release
+
+
+def test_package_script_builds_wheel_and_zip_layout() -> None:
+    script = _read("scripts/package_release.sh")
+    assert "uv build --wheel" in script
+    assert "memorias3-rpi" in script
+    assert 'zip -qr "$ZIP" .' in script
+    assert 'cp "$ROOT/packaging/install.sh"' in script
+    assert 'cp "$ROOT/packaging/memorias3"' in script
+    assert 'cp "$ROOT/config.ini"' in script
+    wheel = _read("pyproject.toml")
+    assert "[tool.hatch.build.targets.wheel.force-include]" in wheel
+    assert '"assets/fonts" = "ukukhumbula/assets/fonts"' in wheel
+
+
+def test_pi_installer_prompts_display_installs_service_and_commands() -> None:
+    installer = _read("packaging/install.sh")
+    assert "read -rp" in installer
+    assert "epd5in65f" in installer and "epd7in5_V2" in installer
+    assert "python3-venv" in installer and "python3-gpiozero" in installer
+    assert "pillow-heif" in installer and "rawpy" in installer
+    assert "qrcode" in installer and "waveshare/e-Paper.git" in installer
+    assert "pip install" in installer and "ukukhumbula-*.whl" in installer
+    assert "ukukhumbula.init_library" in installer
+    assert "/etc/systemd/system/$SERVICE_NAME" in installer
+    assert "systemctl enable" in installer and "systemctl restart" in installer
+    assert "install -m 0755" in installer and "/usr/local/bin/memorias3" in installer
+
+    command = _read("packaging/memorias3")
+    for action in ("start)", "stop)", "restart)", "status)"):
+        assert action in command
+    assert "memorias3.service" in command
+
+
+def test_dev_service_uses_memorias3_name() -> None:
+    unit = _read("deploy/memorias3.service")
+    assert "Memorias3" in unit and "Type=simple" in unit and "WantedBy=multi-user.target" in unit
+    assert not (ROOT / "deploy/ukukhumbula.service").exists()
+    install_service = _read("scripts/rpi/install-service.sh")
+    assert "deploy/memorias3.service" in install_service
+    assert "/etc/systemd/system/memorias3.service" in install_service
+    remote = _read("scripts/remote.sh")
+    assert "systemctl restart memorias3" in remote and "systemctl stop memorias3" in remote

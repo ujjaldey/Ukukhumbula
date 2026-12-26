@@ -34,6 +34,8 @@ def _config_text(tmp_path: Path, *, extra_display: str = "", extra_slideshow: st
         f"photos_dir = {tmp_path / 'photos'}\n"
         f"db_path = {tmp_path / 'data' / 'ukukhumbula.db'}\n"
         f"{extra_slideshow}"
+        "[web]\nhost = 127.0.0.1\nport = 0\n"
+        "[heartbeat]\nenabled = false\npin = 22\n"
     )
 
 
@@ -99,10 +101,9 @@ def test_cli_logs_banner_lifecycle_in_simulate_mode(
     assert _stub_slideshow == ["slideshow"]
 
 
-def test_cli_first_run_seed_disables_banner_for_now(
+def test_cli_first_run_seeds_banner_5s_and_sleep_defaults(
     tmp_path: Path,
     capsys: pytest.CaptureFixture[str],
-    monkeypatch: pytest.MonkeyPatch,
     _stub_slideshow: list[str],
 ) -> None:
     other = tmp_path / "fresh"
@@ -112,19 +113,36 @@ def test_cli_first_run_seed_disables_banner_for_now(
     config_file.write_text(_config_text(other), encoding="utf-8")
     log_file = other / "run.log"
 
-    assert cli(["--simulate", "--config", str(config_file), "--log-file", str(log_file)]) == 0
+    assert (
+        cli(
+            [
+                "--simulate",
+                "--sleep-mode",
+                "--config",
+                str(config_file),
+                "--log-file",
+                str(log_file),
+            ]
+        )
+        == 0
+    )
     logged = log_file.read_text(encoding="utf-8")
 
     assert "Hello, World!" in capsys.readouterr().err
-    assert "banner: disabled in DB settings; skipping" in logged
+    assert "banner: skipped (sleep mode requested)" in logged
     assert "banner: showing" not in logged
     assert _stub_slideshow == ["slideshow"]
     connection = open_library(other / "data" / "ukukhumbula.db")
     try:
-        row = connection.execute(
-            "SELECT value FROM settings WHERE key = ?", (SETTING_SHOW_BANNER,)
-        ).fetchone()
-        assert row["value"] == "0"
+        rows = {
+            str(row["key"]): str(row["value"])
+            for row in connection.execute("SELECT key, value FROM settings")
+        }
+        assert rows[SETTING_SHOW_BANNER] == "1"
+        assert rows[SETTING_BANNER_SECONDS] == "5.0"
+        assert rows["sleep_enabled"] == "1"
+        assert rows["sleep_start"] == "01:00"
+        assert rows["sleep_end"] == "07:00"
     finally:
         connection.close()
 
@@ -151,7 +169,9 @@ def test_cli_uses_config_flag(tmp_path: Path, _isolate_cli: Path) -> None:
         "[display]\ndriver = epd7in5b_V2\nwidth = 800\nheight = 480\n"
         "[slideshow]\n"
         f"photos_dir = {other / 'photos'}\n"
-        f"db_path = {other / 'data' / 'ukukhumbula.db'}\n",
+        f"db_path = {other / 'data' / 'ukukhumbula.db'}\n"
+        "[web]\nhost = 127.0.0.1\nport = 0\n"
+        "[heartbeat]\nenabled = false\n",
         encoding="utf-8",
     )
     assert cli(["--simulate", "--config", str(config_file), "--log-file", str(_isolate_cli)]) == 0

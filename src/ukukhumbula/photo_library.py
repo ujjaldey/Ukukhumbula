@@ -51,12 +51,10 @@ BEGIN
 END;
 """
 DEFAULT_INTERVAL_MINUTES = 1.0
-DEFAULT_BANNER_SECONDS = 10.0
+DEFAULT_BANNER_SECONDS = 5.0
 DEFAULT_SHOW_BANNER = True
-# First-run seed value for settings.show_banner. The intended seed is True, but it is
-# seeded as False for now per the user's request; flip back to True when the banner
-# should be shown by default again.
-SEED_SHOW_BANNER = False
+# First-run seed value for settings.show_banner (banner enabled by default for 5 s).
+SEED_SHOW_BANNER = True
 SETTING_INTERVAL_MINUTES = "interval_minutes"
 SETTING_BANNER_SECONDS = "banner_seconds"
 SETTING_SHOW_BANNER = "show_banner"
@@ -246,8 +244,8 @@ def ensure_library(db_path: str | Path, photos_dir: str | Path) -> sqlite3.Conne
     photo file the user later places in `photos_dir` gets a row with default metadata
     (visible=1, favorite=0, display_count=0); files missing from disk are removed from
     the table while existing metadata/settings are preserved. Default settings are
-    inserted into `settings` (`interval_minutes = 1`, `banner_seconds = 10`,
-    `show_banner` seeded from `SEED_SHOW_BANNER` = false for now, sleep schedule
+    inserted into `settings` (`interval_minutes = 1`, `banner_seconds = 5`,
+    `show_banner` seeded true, sleep schedule
     `sleep_enabled = true`, `sleep_start = 01:00`, `sleep_end = 07:00`).
     """
     directory = Path(photos_dir)
@@ -271,6 +269,16 @@ def ensure_library(db_path: str | Path, photos_dir: str | Path) -> sqlite3.Conne
     if added:
         log.info("library synced: added %d photo metadata rows from %s", len(added), photos_dir)
     return connection
+
+
+def get_photo(connection: sqlite3.Connection, photo_id: int) -> PhotoItem | None:
+    """Return one photo metadata row by DB id, or None if not found."""
+    row = connection.execute(
+        "SELECT id, filename, visible, favorite, display_count, created_at, updated_at "
+        "FROM photos WHERE id = ?",
+        (photo_id,),
+    ).fetchone()
+    return _row_to_photo(row) if row is not None else None
 
 
 def list_photos(connection: sqlite3.Connection) -> list[PhotoItem]:
@@ -347,6 +355,34 @@ def register_photo(connection: sqlite3.Connection, filename: str) -> bool:
             "INSERT OR IGNORE INTO photos (filename) VALUES (?)", (filename,)
         )
     return cursor.rowcount > 0
+
+
+def update_photo_metadata(
+    connection: sqlite3.Connection,
+    photo_id: int,
+    *,
+    visible: bool | None = None,
+    favorite: bool | None = None,
+) -> PhotoItem | None:
+    """Update visible/favorite flags for `photo_id`; return the updated item or None."""
+    assignments: list[str] = []
+    params: list[object] = []
+    if visible is not None:
+        assignments.append("visible = ?")
+        params.append(int(bool(visible)))
+    if favorite is not None:
+        assignments.append("favorite = ?")
+        params.append(int(bool(favorite)))
+    if assignments:
+        params.append(photo_id)
+        with connection:
+            connection.execute(f"UPDATE photos SET {', '.join(assignments)} WHERE id = ?", params)
+    row = connection.execute(
+        "SELECT id, filename, visible, favorite, display_count, created_at, updated_at "
+        "FROM photos WHERE id = ?",
+        (photo_id,),
+    ).fetchone()
+    return _row_to_photo(row) if row is not None else None
 
 
 def get_photo_id(connection: sqlite3.Connection, filename: str) -> int | None:

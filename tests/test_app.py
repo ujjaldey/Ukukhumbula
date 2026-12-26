@@ -13,11 +13,12 @@ import pytest
 from PIL import Image
 
 from ukukhumbula.app import greet, run, runtime_info
-from ukukhumbula.config import Config, DisplayConfig, SlideshowConfig
+from ukukhumbula.config import Config, DisplayConfig, SlideshowConfig, WebConfig
 from ukukhumbula.photo_library import (
     SETTING_BANNER_SECONDS,
     SETTING_SHOW_BANNER,
     SETTING_SLEEP_ENABLED,
+    get_setting,
     open_library,
     set_setting,
 )
@@ -148,15 +149,22 @@ def test_run_creates_first_run_db_and_uses_seeded_settings(
         display=DisplayConfig(width=32, height=16),
         slideshow=SlideshowConfig(photos_dir=str(photos_dir), db_path=str(db_path)),
     )
-    stop = ScriptedStop(lambda n: stop.set() if n >= 1 else None)
+    stop = threading.Event()
+    stop.set()
 
     with caplog.at_level(logging.INFO, logger="ukukhumbula"):
         run("Pi", config, stop=stop, display=recording_display, now_fn=_midday)
 
     assert db_path.is_file()
-    # Seeded show_banner is false for now, so only the slideshow runs.
-    assert "banner: disabled in DB settings; skipping" in caplog.text
-    assert recording_display.calls == ["open", "show", "sleep", "close_fast"]
+    assert "banner: enabled for 5s" in caplog.text
+    assert "banner: interrupted before start; nothing to display" in caplog.text
+    assert recording_display.calls == []
+    connection = open_library(db_path)
+    try:
+        assert get_setting(connection, SETTING_BANNER_SECONDS) == "5.0"
+        assert get_setting(connection, SETTING_SHOW_BANNER) == "1"
+    finally:
+        connection.close()
 
 
 def test_run_shows_no_photos_message_after_banner(
@@ -226,6 +234,32 @@ def test_run_skips_banner_during_sleep_window_and_slideshow_waits(
     assert "banner: skipped during sleep mode (01:00-07:00); sleeping until 07:00" in caplog.text
     assert "sleep mode active (01:00-07:00 until 07:00); sleep screen at" in caplog.text
     assert stop.waits == 1
+
+
+def test_run_starts_and_stops_web_server(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture, recording_display
+) -> None:
+    config = _make_config(tmp_path)
+    config = Config(
+        display=config.display,
+        slideshow=config.slideshow,
+        web=WebConfig(host="127.0.0.1", port=0, hostname="frame.local"),
+    )
+    stop = threading.Event()
+    stop.set()
+
+    with caplog.at_level(logging.INFO, logger="ukukhumbula"):
+        run(
+            "Pi",
+            config,
+            stop=stop,
+            display=recording_display,
+            now_fn=_midday,
+            web=True,
+        )
+
+    assert "web: UI listening on http://frame.local:" in caplog.text
+    assert "web: UI stopped" in caplog.text
 
 
 def test_run_forced_sleep_mode_skips_banner_and_shows_sleep_screen(

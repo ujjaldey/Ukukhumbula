@@ -44,8 +44,8 @@ Run / debug (uses the Pi's Python interpreter through scripts/rpi/python.sh):
 Service management (systemd on the Pi):
   logs                      Follow the systemd service logs
   status                    Show the systemd service status
-  restart                   Restart the systemd service
-  stop                      Stop the systemd service
+  restart                   Restart the memorias3 systemd service
+  stop                      Stop the memorias3 systemd service
   service-install           Install/update the systemd service on the Pi and (re)start it
 
 Other:
@@ -133,16 +133,16 @@ case "$cmd" in
       "cd '$RPI_DIR' && DEBUG_PORT='$DEBUG_PORT' exec ./scripts/rpi/debug.sh '$rel'$(quote_args "$@")"
     ;;
   logs)
-    ssh "${SSH_OPTS[@]}" "$TARGET" "journalctl -u ukukhumbula -f -n 50"
+    ssh "${SSH_OPTS[@]}" "$TARGET" "journalctl -u memorias3 -f -n 50"
     ;;
   status)
-    ssh "${SSH_OPTS[@]}" "$TARGET" "systemctl status ukukhumbula --no-pager"
+    ssh "${SSH_OPTS[@]}" "$TARGET" "systemctl status memorias3 --no-pager"
     ;;
   restart)
-    ssh "${SSH_OPTS[@]}" "$TARGET" "sudo systemctl restart ukukhumbula"
+    ssh "${SSH_OPTS[@]}" "$TARGET" "sudo systemctl restart memorias3"
     ;;
   stop)
-    ssh "${SSH_OPTS[@]}" "$TARGET" "sudo systemctl stop ukukhumbula"
+    ssh "${SSH_OPTS[@]}" "$TARGET" "sudo systemctl stop memorias3"
     ;;
   service-install)
     ssh "${SSH_OPTS[@]}" "$TARGET" "cd '$RPI_DIR' && ./scripts/rpi/install-service.sh"

@@ -15,6 +15,7 @@ from .display import DisplayError
 from .instance_lock import InstanceAlreadyRunningError, InstanceLock
 from .logging_setup import DEFAULT_LOG_DIR, DEFAULT_LOG_FILE, LOG_RETENTION_DAYS, setup_logging
 from .photo_library import PhotoSelectionError
+from .slideshow_control import SlideshowControl
 
 log = logging.getLogger("ukukhumbula")
 
@@ -75,6 +76,7 @@ def cli(argv: Sequence[str] | None = None) -> int:
         return 2
 
     stop = threading.Event()
+    control = SlideshowControl()
     lock = InstanceLock(Path(config.slideshow.db_path).with_suffix(".lock"))
     try:
         lock.acquire()
@@ -89,6 +91,7 @@ def cli(argv: Sequence[str] | None = None) -> int:
             signal_name = str(signum)
         log.info("received %s; cleaning up and exiting", signal_name)
         stop.set()
+        control.notify_all()
 
     try:
         previous_handlers = {
@@ -102,6 +105,9 @@ def cli(argv: Sequence[str] | None = None) -> int:
                 simulate=args.simulate,
                 force_sleep=args.sleep_mode,
                 photo_selector=args.photo,
+                control=control,
+                web=True,
+                heartbeat=True,
             )
         except (DisplayError, PhotoSelectionError) as exc:
             log.error("%s", exc)

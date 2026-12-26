@@ -12,6 +12,8 @@ from datetime import datetime
 from .banner import show_banner
 from .config import Config
 from .display import Display, create_display
+from .heartbeat import HeartbeatLed
+from .photo_history import PhotoHistory
 from .photo_library import (
     ensure_library,
     get_banner_seconds,
@@ -19,6 +21,8 @@ from .photo_library import (
     get_sleep_schedule,
 )
 from .slideshow import NowProvider, run_single_photo, run_slideshow
+from .slideshow_control import SlideshowControl
+from .web_server import WebServer
 
 log = logging.getLogger("ukukhumbula")
 
@@ -46,6 +50,9 @@ def run(
     now_fn: NowProvider | None = None,
     force_sleep: bool = False,
     photo_selector: str | None = None,
+    control: SlideshowControl | None = None,
+    web: bool = False,
+    heartbeat: bool = False,
 ) -> None:
     """Log runtime info, show the banner (if enabled), then run the slideshow.
 
@@ -74,7 +81,27 @@ def run(
     )
     connection = ensure_library(config.slideshow.db_path, config.slideshow.photos_dir)
     clock: Callable[[], datetime] = now_fn if now_fn is not None else datetime.now
+    control_state: SlideshowControl | None
+    if control is not None:
+        control_state = control
+    elif web:
+        control_state = SlideshowControl()
+    else:
+        control_state = None
+    history = PhotoHistory(0)
+    web_server: WebServer | None = None
+    heartbeat_led: HeartbeatLed | None = None
     try:
+        if web and control_state is not None:
+            web_server = WebServer(config, control_state, history=history)
+            web_server.start()
+        if heartbeat:
+            if simulate:
+                if config.heartbeat.enabled:
+                    log.info("heartbeat: simulated PWM LED on GPIO%d", config.heartbeat.pin)
+            else:
+                heartbeat_led = HeartbeatLed(config.heartbeat.pin, enabled=config.heartbeat.enabled)
+                heartbeat_led.start()
         if force_sleep:
             log.info("banner: skipped (sleep mode requested)")
             if not stop_event.is_set():
@@ -85,6 +112,8 @@ def run(
                     connection=connection,
                     now_fn=clock,
                     force_sleep=True,
+                    control=control_state,
+                    history=history,
                 )
             return
         if photo_selector is not None:
@@ -96,6 +125,7 @@ def run(
                     stop_event,
                     photo_selector,
                     connection=connection,
+                    control=control_state,
                 )
             return
         if get_show_banner(connection):
@@ -110,10 +140,33 @@ def run(
             else:
                 seconds = get_banner_seconds(connection)
                 log.info("banner: enabled for %gs", seconds)
-                show_banner(active_display, config.display, seconds, stop_event)
+                if control_state is not None:
+                    control_state.set_mode("banner")
+                show_banner(
+                    active_display,
+                    config.display,
+                    seconds,
+                    stop_event,
+                    qr_data=config.web.base_url(),
+                )
         else:
             log.info("banner: disabled in DB settings; skipping")
         if not stop_event.is_set():
-            run_slideshow(active_display, config, stop_event, connection=connection, now_fn=clock)
+            run_slideshow(
+                active_display,
+                config,
+                stop_event,
+                connection=connection,
+                now_fn=clock,
+                control=control_state,
+                history=history,
+            )
     finally:
+        if heartbeat_led is not None:
+            heartbeat_led.stop()
+        if web_server is not None:
+            web_server.stop()
+        history.clear()
+        if control_state is not None:
+            control_state.set_mode("idle")
         connection.close()
