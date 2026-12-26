@@ -670,9 +670,8 @@ All development code must follow these rules (tracked as `R-CODE-1..5` in
   prefix, fetch-depth 0) with `release/v0.0` producing sequential patch versions
   (0.0.20, 0.0.21, ...), passes `RELEASE_VERSION` to packaging for versioned wheel/zip,
   and creates GitHub Releases with assets + install instructions on push; PRs
-  build/upload artifacts only. USER_GUIDE/README/release notes document that the repo
-  is private: use `gh release download` or a token (plain wget 404s). **218 tests
-  pass**, lint clean.
+  build/upload artifacts only. USER_GUIDE/README/release notes document downloading
+  the public release assets (no auth needed). **218 tests pass**, lint clean.
 - **2026-12-26 — no-photo timeout + header Restart App (uncommitted):** No-photo message
   window increased from 30s to 300s (5 minutes) before clearing/exiting. Added header
   **Restart App** button with confirmation dialog → `POST /api/restart` → backend runs
@@ -696,3 +695,14 @@ All development code must follow these rules (tracked as `R-CODE-1..5` in
   buttons (`btn-group` + `btn-check` labels: All / Hidden / Favorites) in List Photos,
   backed by `/api/photos?filter=all|hidden|favorite` combined with search and
   pagination; live count refresh includes the filter. **221 tests pass**, lint clean.
+- Docs: repository `README.md` is developer-focused; `USER_GUIDE.md` is end-user
+  focused and packaged as `README.md` inside the release zip. Release notes for every
+  tag include fresh-Pi install steps (public download URL). Download instructions use
+  the public latest-release API (`releases/latest` -> `browser_download_url`) or
+  version-specific URL / `gh release download` without requiring authentication.
+- **2026-12-26 — public repo docs + /opt README retention (uncommitted):** Repo
+  `README.md` rewritten as developer-focused; `USER_GUIDE.md` remains end-user guide and
+  is packaged as `README.md` inside the release zip; installer also retains it at
+  `/opt/memorias3/README.md`. Public-repo download instructions (latest API /
+  version-specific curl / gh, no private/token steps) and release notes template
+  updated. **221 tests pass**, lint clean.

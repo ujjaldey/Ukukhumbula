@@ -119,6 +119,11 @@ run_as_user env PIP_DISABLE_PIP_VERSION_CHECK=1 "$VENV_PY" -m pip install \
   --no-cache-dir --no-deps --force-reinstall "$WHEEL"
 run_as_user cp -f "$WHEEL" "$WHEELS_DIR/$(basename "$WHEEL")"
 printf '%s\n' "$WHEEL_VERSION" | run_as_user tee "$INSTALL_DIR/version.txt" >/dev/null
+if [[ -f "$SCRIPT_DIR/README.md" ]]; then
+  run_as_user cp -f "$SCRIPT_DIR/README.md" "$INSTALL_DIR/README.md"
+elif [[ -f "$SCRIPT_DIR/USER_GUIDE.md" ]]; then
+  run_as_user cp -f "$SCRIPT_DIR/USER_GUIDE.md" "$INSTALL_DIR/README.md"
+fi
 
 install_dep_if_missing() {
   local module="$1"
@@ -248,5 +253,6 @@ echo "    Web UI:         http://$(hostname).local:8080/ (or your configured hos
 echo "    Version:        $INSTALL_DIR/version.txt ($WHEEL_VERSION)"
 echo "    Photos folder:  $LINK_PATH/photos"
 echo "    Config file:    $LINK_PATH/config.ini"
+echo "    User guide:     $LINK_PATH/README.md"
 echo "    Wheel file:     $LINK_PATH/wheels/$(basename "$WHEEL")"
 echo "    Data/logs are preserved on reinstall. Uninstall: memorias3 uninstall [--purge]"

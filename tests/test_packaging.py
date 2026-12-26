@@ -58,7 +58,9 @@ def test_package_script_builds_wheel_and_zip_layout() -> None:
 def test_user_guide_is_packaged_and_has_service_commands() -> None:
     guide = _read("USER_GUIDE.md")
     assert "bash install.sh" in guide
-    assert "unzip memorias3-<version>-rpi.zip -d /tmp/memorias3-installer" in guide
+    assert "unzip /tmp/memorias3-rpi.zip -d /tmp/memorias3-installer" in guide
+    assert "releases/latest" in guide and "browser_download_url" in guide
+    assert "repository is private" not in guide and "GH_TOKEN" not in guide
     assert "~/memorias3 -> /opt/memorias3" in guide
     assert "memorias3 start" in guide
     assert "memorias3 stop" in guide
@@ -90,6 +92,7 @@ def test_pi_installer_prompts_display_installs_service_and_commands() -> None:
     assert 'run_as_user ln -sfn "$INSTALL_DIR" "$LINK_PATH"' in installer
     assert 'LINK_PATH="$RUN_HOME/memorias3"' in installer
     assert "version.txt" in installer and 'WHEELS_DIR="$INSTALL_DIR/wheels"' in installer
+    assert 'cp -f "$SCRIPT_DIR/README.md" "$INSTALL_DIR/README.md"' in installer
     assert "force-reinstall" in installer
     assert "install_dep_if_missing" in installer
     assert 'rm -rf -- "$EXTRACT_DIR"' in installer
