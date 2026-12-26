@@ -667,5 +667,5 @@ All development code must follow these rules (tracked as `R-CODE-1..5` in
   uses `paulhatch/semantic-version@v6.0.2` (`version_from_branch: true`, empty tag
   prefix, fetch-depth 0) with `release/v0.0` producing sequential patch versions
   (0.0.20, 0.0.21, ...), passes `RELEASE_VERSION` to packaging for versioned wheel/zip,
-  and creates GitHub Releases with assets on push; PRs build/upload artifacts only.
-  **218 tests pass**, lint clean.
+  and creates GitHub Releases with assets + install instructions on push; PRs
+  build/upload artifacts only. **218 tests pass**, lint clean.
