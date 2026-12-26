@@ -138,4 +138,7 @@ print(f"--> waveshare_epd.{driver} ready: {module_width}x{module_height}")
 print("--> " + ", ".join(versions))
 PY
 
+echo "==> Initializing photo library (empty photos folder + SQLite settings)"
+"$PYTHON" -m ukukhumbula.init_library --config "$ROOT/config.ini"
+
 echo "==> Dependencies installed cleanly."

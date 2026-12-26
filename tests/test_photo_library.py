@@ -1,0 +1,265 @@
+"""Tests for the SQLite photo library: schema, seeding, metadata, settings, selection."""
+
+from __future__ import annotations
+
+import random
+from pathlib import Path
+
+from PIL import Image
+
+from ukukhumbula.photo_library import (
+    DEFAULT_BANNER_SECONDS,
+    DEFAULT_INTERVAL_MINUTES,
+    DEFAULT_SHOW_BANNER,
+    SEED_SHOW_BANNER,
+    SETTING_BANNER_SECONDS,
+    SETTING_INTERVAL_MINUTES,
+    SETTING_SHOW_BANNER,
+    ensure_library,
+    get_banner_seconds,
+    get_interval_minutes,
+    get_setting,
+    get_show_banner,
+    increment_display_count,
+    list_photos,
+    open_library,
+    pick_next_photo,
+    set_setting,
+    sync_photos,
+)
+
+
+def _photo(directory: Path, name: str, color: str = "red") -> Path:
+    directory.mkdir(parents=True, exist_ok=True)
+    path = directory / name
+    Image.new("RGB", (16, 12), color).save(path)
+    return path
+
+
+def _tables(connection) -> set[str]:
+    rows = connection.execute(
+        "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'"
+    ).fetchall()
+    return {str(row["name"]) for row in rows}
+
+
+def _triggers(connection) -> set[str]:
+    rows = connection.execute("SELECT name FROM sqlite_master WHERE type='trigger'").fetchall()
+    return {str(row["name"]) for row in rows}
+
+
+def test_open_library_creates_only_photos_and_settings_tables(tmp_path: Path) -> None:
+    connection = open_library(tmp_path / "data" / "lib.db")
+    assert _tables(connection) == {"photos", "settings"}
+    photo_columns = {row["name"] for row in connection.execute("PRAGMA table_info(photos)")}
+    assert photo_columns == {
+        "id",
+        "filename",
+        "visible",
+        "favorite",
+        "display_count",
+        "created_at",
+        "updated_at",
+    }
+    settings_columns = {row["name"] for row in connection.execute("PRAGMA table_info(settings)")}
+    assert settings_columns == {"key", "value", "created_at", "updated_at"}
+    assert _triggers(connection) == {"photos_set_updated_at", "settings_set_updated_at"}
+
+
+def test_fresh_library_has_no_photos_and_creates_empty_photos_dir(tmp_path: Path) -> None:
+    db_path = tmp_path / "data" / "lib.db"
+    photos_dir = tmp_path / "photos"
+
+    connection = ensure_library(db_path, photos_dir)
+
+    assert photos_dir.is_dir()
+    assert list(photos_dir.iterdir()) == []
+    assert list_photos(connection) == []
+    assert get_setting(connection, SETTING_INTERVAL_MINUTES) == str(DEFAULT_INTERVAL_MINUTES)
+    assert get_interval_minutes(connection) == DEFAULT_INTERVAL_MINUTES
+    assert get_setting(connection, SETTING_BANNER_SECONDS) == str(DEFAULT_BANNER_SECONDS)
+    assert get_banner_seconds(connection) == DEFAULT_BANNER_SECONDS
+    # Seed for show_banner is false for now (intended seed is true).
+    assert DEFAULT_SHOW_BANNER is True
+    assert SEED_SHOW_BANNER is False
+    assert get_setting(connection, SETTING_SHOW_BANNER) == "0"
+    assert get_show_banner(connection) is False
+
+
+def test_first_run_creates_db_tables_and_seeds_rows_from_photos_dir(tmp_path: Path) -> None:
+    photos_dir = tmp_path / "photos"
+    _photo(photos_dir, "a.png")
+    _photo(photos_dir, "b.png")
+    db_path = tmp_path / "data" / "lib.db"
+
+    connection = ensure_library(db_path, photos_dir)
+
+    assert db_path.is_file()
+    assert _tables(connection) == {"photos", "settings"}
+    items = list_photos(connection)
+    assert [item.filename for item in items] == ["a.png", "b.png"]
+    assert all(item.visible and not item.favorite and item.display_count == 0 for item in items)
+    for item in items:
+        assert item.created_at.endswith("Z") and item.updated_at.endswith("Z")
+    assert get_setting(connection, SETTING_INTERVAL_MINUTES) == str(DEFAULT_INTERVAL_MINUTES)
+    assert get_interval_minutes(connection) == DEFAULT_INTERVAL_MINUTES
+    assert get_setting(connection, SETTING_BANNER_SECONDS) == str(DEFAULT_BANNER_SECONDS)
+    assert get_banner_seconds(connection) == DEFAULT_BANNER_SECONDS
+    # Seed for show_banner is false for now (intended seed is true).
+    assert DEFAULT_SHOW_BANNER is True
+    assert SEED_SHOW_BANNER is False
+    assert get_setting(connection, SETTING_SHOW_BANNER) == "0"
+    assert get_show_banner(connection) is False
+
+
+def test_existing_metadata_settings_preserved_and_files_synced(tmp_path: Path) -> None:
+    photos_dir = tmp_path / "photos"
+    db_path = tmp_path / "data" / "lib.db"
+    _photo(photos_dir, "a.png")
+    _photo(photos_dir, "b.png")
+    connection = ensure_library(db_path, photos_dir)
+    with connection:
+        connection.execute(
+            "UPDATE photos SET favorite = 1, visible = 0, display_count = 4 "
+            "WHERE filename = 'a.png'"
+        )
+    set_setting(connection, SETTING_INTERVAL_MINUTES, "12.5")
+    set_setting(connection, SETTING_SHOW_BANNER, "1")
+    connection.close()
+
+    (photos_dir / "b.png").unlink()
+    _photo(photos_dir, "c.png")
+    connection = ensure_library(db_path, photos_dir)
+    items = {item.filename: item for item in list_photos(connection)}
+    assert sorted(items) == ["a.png", "c.png"]
+    assert items["a.png"].favorite is True
+    assert items["a.png"].visible is False
+    assert items["a.png"].display_count == 4
+    assert items["c.png"].visible is True
+    assert items["c.png"].display_count == 0
+    assert get_interval_minutes(connection) == 12.5
+    assert get_show_banner(connection) is True
+
+
+def test_created_at_preserved_and_updated_at_bumped_on_update(tmp_path: Path) -> None:
+    connection = open_library(tmp_path / "lib.db")
+    with connection:
+        connection.execute("INSERT INTO photos (filename) VALUES ('a.png')")
+        connection.execute("INSERT INTO settings (key, value) VALUES ('interval_minutes', '30')")
+    photo = list_photos(connection)[0]
+
+    # Force a visible timestamp difference so the bump is detectable.
+    old = "2000-01-01T00:00:00.000Z"
+    with connection:
+        connection.execute("UPDATE photos SET updated_at = ? WHERE id = ?", (old, photo.id))
+        connection.execute("UPDATE photos SET display_count = 1 WHERE id = ?", (photo.id,))
+    updated = list_photos(connection)[0]
+    assert updated.created_at == photo.created_at
+    assert old < updated.updated_at
+
+    old_setting = connection.execute(
+        "SELECT created_at FROM settings WHERE key = 'interval_minutes'"
+    ).fetchone()["created_at"]
+    with connection:
+        connection.execute(
+            "UPDATE settings SET updated_at = ? WHERE key = 'interval_minutes'", (old,)
+        )
+        connection.execute("UPDATE settings SET value = '5' WHERE key = 'interval_minutes'")
+    row = connection.execute(
+        "SELECT created_at, updated_at FROM settings WHERE key = 'interval_minutes'"
+    ).fetchone()
+    assert row["created_at"] == old_setting
+    assert old < row["updated_at"]
+
+
+def test_sync_photos_missing_directory_leaves_library_unchanged(tmp_path: Path) -> None:
+    connection = open_library(tmp_path / "lib.db")
+    with connection:
+        connection.execute("INSERT INTO photos (filename) VALUES ('a.png')")
+    assert sync_photos(connection, tmp_path / "missing") == []
+    assert [item.filename for item in list_photos(connection)] == ["a.png"]
+
+
+def test_settings_validation_and_increment(tmp_path: Path) -> None:
+    connection = open_library(tmp_path / "lib.db")
+    assert get_interval_minutes(connection) == DEFAULT_INTERVAL_MINUTES
+    assert get_banner_seconds(connection) == DEFAULT_BANNER_SECONDS
+    assert get_show_banner(connection) is DEFAULT_SHOW_BANNER
+
+    set_setting(connection, SETTING_INTERVAL_MINUTES, "not-a-number")
+    assert get_interval_minutes(connection) == DEFAULT_INTERVAL_MINUTES
+    set_setting(connection, SETTING_INTERVAL_MINUTES, "-5")
+    assert get_interval_minutes(connection) == DEFAULT_INTERVAL_MINUTES
+    set_setting(connection, SETTING_INTERVAL_MINUTES, "2.5")
+    assert get_interval_minutes(connection) == 2.5
+
+    set_setting(connection, SETTING_BANNER_SECONDS, "0")
+    assert get_banner_seconds(connection) == DEFAULT_BANNER_SECONDS
+    set_setting(connection, SETTING_BANNER_SECONDS, "7.5")
+    assert get_banner_seconds(connection) == 7.5
+
+    for raw, expected in (
+        ("1", True),
+        ("true", True),
+        ("YES", True),
+        ("0", False),
+        ("false", False),
+        ("off", False),
+        ("maybe", DEFAULT_SHOW_BANNER),
+    ):
+        set_setting(connection, SETTING_SHOW_BANNER, raw)
+        assert get_show_banner(connection) is expected
+
+    with connection:
+        connection.execute("INSERT INTO photos (filename) VALUES ('a.png')")
+    item = list_photos(connection)[0]
+    assert increment_display_count(connection, item.id) == 1
+    assert increment_display_count(connection, item.id) == 2
+    assert list_photos(connection)[0].display_count == 2
+
+
+def test_pick_next_photo_prioritizes_least_shown_and_skips_hidden(tmp_path: Path) -> None:
+    connection = open_library(tmp_path / "lib.db")
+    with connection:
+        connection.executemany(
+            "INSERT INTO photos (filename, visible, favorite, display_count) VALUES (?, ?, ?, ?)",
+            [
+                ("a.png", 1, 0, 0),
+                ("b.png", 1, 1, 1),
+                ("c.png", 1, 0, 2),
+                ("hidden.png", 0, 0, 0),
+            ],
+        )
+    rng = random.Random(1)
+    picks = [pick_next_photo(connection, rng=rng) for _ in range(5)]
+    assert [item.filename for item in picks] == ["a.png"] * 5
+
+    with connection:
+        connection.execute("UPDATE photos SET display_count = 3 WHERE visible = 1")
+    picked_names = {pick_next_photo(connection, rng=rng).filename for _ in range(30)}
+    assert picked_names == {"a.png", "b.png", "c.png"}
+    assert pick_next_photo(connection, rng=rng, exclude_ids={1, 2, 3}) is None
+    assert pick_next_photo(connection, rng=rng, exclude_ids={1, 2}).filename == "c.png"
+
+
+def test_pick_next_photo_fair_distribution(tmp_path: Path) -> None:
+    connection = open_library(tmp_path / "lib.db")
+    with connection:
+        connection.executemany(
+            "INSERT INTO photos (filename) VALUES (?)",
+            [("a.png",), ("b.png",), ("c.png",), ("d.png",)],
+        )
+    rng = random.Random(42)
+    for _ in range(40):
+        item = pick_next_photo(connection, rng=rng)
+        assert item is not None
+        increment_display_count(connection, item.id)
+    counts = [item.display_count for item in list_photos(connection)]
+    assert counts == [10, 10, 10, 10]
+
+
+def test_pick_next_photo_none_when_no_visible(tmp_path: Path) -> None:
+    connection = open_library(tmp_path / "lib.db")
+    with connection:
+        connection.execute("INSERT INTO photos (filename, visible) VALUES ('hidden.png', 0)")
+    assert pick_next_photo(connection, rng=random.Random(1)) is None

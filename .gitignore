@@ -33,6 +33,16 @@ secrets/
 logs/
 *.log
 
+# --- Runtime data (never commit the database) ---
+data/
+*.db
+*.sqlite
+*.sqlite3
+
+# --- Photos: generated locally on install/first run (5 display-aware sample seeds
+# --- plus user-added photos); never committed ---
+photos/
+
 # --- Generated files ---
 # uv.lock is generated locally by `uv sync` / `uv lock`.
 uv.lock

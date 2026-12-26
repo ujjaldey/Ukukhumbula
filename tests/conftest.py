@@ -44,8 +44,11 @@ class RecordingDisplay:
         self._record("show")
         self.images.append(image.copy())
 
-    def close(self) -> None:
-        self._record("close")
+    def sleep(self) -> None:
+        self._record("sleep")
+
+    def close(self, *, clear: bool = True) -> None:
+        self._record("close" if clear else "close_fast")
 
 
 @pytest.fixture

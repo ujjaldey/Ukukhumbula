@@ -19,21 +19,52 @@ _Last updated: 2026-12-26_
   default dev panel `epd5in65f` 600×448) so any Waveshare e-Paper panel can be used;
   the installer, doctor and app read that config.
 - **Current phase:** Phase 1 in progress — display hardware, configurable display
-  selection, dependencies and the **banner screen** are implemented and verified on the
-  Pi (Pi 4 Model B Rev 1.4, Debian 13 trixie, Python 3.13.5, SPI enabled, user in
-  `spi`/`gpio` groups). The app shows a centred single-column banner on run, in order:
-  **"Memorias 3"** at the top (largest, Alkatra variable font weight 700, max 82% panel
-  width ≈95 px at 600×448, with top padding), a placeholder **QR code** centred and
-  placed low (top at 50% height; `QR_SAMPLE_DATA`, real link TBD), then attribution
-  lines near the bottom: **"Project Ukukhumbula"** (Alkatra weight 500, no italic, ~19 px)
-  and **"Designed and Built by **Ujjal Dey**."** (Ujjal Dey weight 700, rest 500,
-  smaller ~14 px, ~74% of line 1). **No date/time** (removed at user request). **Single
-  bundled OFL font only**: `assets/fonts/Alkatra.ttf` (+ `Alkatra-OFL.txt`) — Montserrat
-  and all other fonts were removed. It stays for `banner_seconds` (config.ini currently
-  10 s intentionally; code default 5 s), then clears + deep-sleeps; SIGINT/SIGTERM
-  interrupts the wait, clears/sleeps and exits cleanly (code 0). Remaining app behaviour
-  (image source, refresh loop, selection, processing, service) still has open questions
-  in `requirements.md` — confirm with the user before implementing.
+  selection, dependencies, the **banner screen** and the **photo slideshow + SQLite
+  photo library** are implemented. Hardware/banner were verified on the Pi earlier
+  (Pi 4 Model B Rev 1.4, Debian 13 trixie, Python 3.13.5, SPI enabled, user in
+  `spi`/`gpio` groups); slideshow/library/no-photos changes are covered by **96 local tests**
+  and need a final Pi run.
+  - **Banner** (only shown when DB setting `show_banner` is true; first-run seed is
+    currently false for now though intended seed is true): centred single-column in
+    order **"Memorias 3"** (largest, Alkatra weight 700, max 82% panel width ≈95 px at
+    600×448, top padding), placeholder QR at 50% height (`QR_SAMPLE_DATA`, real link
+    TBD), attribution lines at bottom: **"Project Ukukhumbula"** (Alkatra weight 500,
+    no italic, ~19 px) and **"Designed and Built by **Ujjal Dey**."** (Ujjal Dey
+    weight 700, rest 500, ~14 px). No date/time. **Single bundled OFL font only**:
+    `assets/fonts/Alkatra.ttf` (+ `Alkatra-OFL.txt`). Duration DB `banner_seconds`
+    (default 10 s).
+  - **Slideshow:** starts only after the banner completes; uses `photos/` (empty on a
+    fresh install, user uploads their own photos; local dev/test samples stay in the
+    ignored folder) and SQLite `data/ukukhumbula.db` (git-ignored, rsync-excluded;
+    tables plural `photos` + `settings`, both with `created_at`/`updated_at`). When
+    there are no visible photos it shows the **"No photos found" / "Add photos to get started"**
+    screen for 30s, then clears the screen and exits cleanly. Picks random visible photo with lowest
+    `display_count` (fair), shows it, deep-sleeps keeping image, waits DB
+    `interval_minutes` (default **1 minute**) and increments the count. DB settings:
+    `interval_minutes=1`, `banner_seconds=10`, `show_banner=false for now`.
+    `config.ini` holds only app-level config (`[display] driver/width/height/
+    color_mode`; `[slideshow] photos_dir/db_path`).
+  - **Fast interrupt (dev, TEMPORARY — TODO(dev-fast-interrupt)):** SIGINT/SIGTERM
+    exits immediately via `close(clear=False)` (deep sleep without slow full clear; no
+    hardware calls when panel already asleep after a photo). This is a **dev shortcut**
+    marked with TODO comments in `banner.py`/`slideshow.py`/`display.py` and docs:
+    before dev completion restore clear + deep sleep on interruption (or gate fast path
+    behind explicit dev-only option). Banner full-duration finish still clears + sleeps;
+    error cleanup clears + sleeps. Next run clears/refreshes.
+  - **Fresh install = no photos + empty-state screen:** a fresh installation creates
+    `photos/` empty and the DB `photos` table with zero rows (no sample photos are
+    committed or auto-generated). `install-deps.sh` runs `python -m
+    ukukhumbula.init_library --config config.ini` (also app first-run fallback) which
+    creates the empty dir + DB/tables/settings (`interval_minutes=1`,
+    `banner_seconds=10`, `show_banner=0`); idempotent and preserves existing data.
+    When no visible photos exist, after the banner (if enabled) the app renders/shows
+    a simple plain **"No photos found" / "Add photos to get started"** message
+    (`render_no_photos` in `banner.py`, plain regular-weight Alkatra text, no
+    stripes/bold) for **30 seconds** (`NO_PHOTOS_MESSAGE_SECONDS` in `slideshow.py`),
+    logs it, then wakes, clears the screen, deep-sleeps and exits cleanly (code 0).
+    Dev/test sample photos may be kept locally in the ignored `photos/` folder
+    (never committed; `photos/` is excluded from rsync so each device keeps its own
+    photos).
 - **Rule of thumb:** build only what `requirements.md` lists as confirmed. If the
   user asks for something new, capture it in `requirements.md` first (mark confirmed
   vs. open question), then implement.
@@ -128,14 +159,19 @@ Sync only happens in `make run`, `make debug`, `make debug-script`, `make deploy
    **"Designed and Built by **Ujjal Dey**."** with Ujjal Dey weight 700, rest 500, on a
    smaller second line; **no date/time**; placeholder QR (`QR_SAMPLE_DATA`, real link
    TBD); **single font only: Alkatra** (`assets/fonts/Alkatra.ttf` + OFL, no other font
-   families); 7-colour palette; guaranteed cleanup (clear + deep sleep) on start,
-   finish, SIGINT/SIGTERM or error with clean exit code 0 on interruption.
+   families); 7-colour palette; on start/normal finish/error clear + deep sleep.
+   **TODO(dev-fast-interrupt):** SIGINT/SIGTERM currently uses a TEMPORARY dev fast
+   path (`close(clear=False)` deep sleep without slow full clear; no hardware calls if
+   already asleep), clean exit 0; before dev completion restore clear + deep sleep on
+   interruption (or gate behind dev-only option). Slideshow/DB/seed-photo rules are in
+   `requirements.md` R-EINK-11..14.
 3. **Keep the living docs current:** after every meaningful change, update
    `requirements.md` (requirements, decisions, status, open questions) and this file
    (state, code map, progress log). **Always update the instructions in `README.md`**
-   whenever setup, dependencies, install steps, commands, display hardware or
-   configuration change — README must always reflect how to install and run the
-   project. Keep `llms.txt` consistent too.
+   (end-user setup/run directly on the Raspberry Pi) and `DEVELOPMENT.md` (developer
+   workflow on the Mac + remote Pi over SSH) whenever setup, dependencies, install
+   steps, commands, display hardware or configuration change — they must always
+   reflect how to install and run the project. Keep `llms.txt` consistent too.
 4. **Be factual:** mark unverified things as TBD; record real outputs/checks. Don't
    claim a remote run unless you actually ran it.
 5. **Verify before finishing:** run `make lint` and `make test`; for anything that runs
@@ -265,8 +301,8 @@ All development code must follow these rules (tracked as `R-CODE-1..5` in
   `WaveshareDisplay` (lazy import of `waveshare_epd.<driver>`, validates resolution,
   init/Clear/getbuffer/display; `close()` = Clear + sleep, idempotent),
   `SimulatedDisplay`, `create_display(config, simulate=False)`.
-- `src/ukukhumbula/config.py` — `DisplayConfig(driver, width, height, banner_seconds)`
-  with `.module` (`waveshare_epd.<driver>`), `Config(display)`, `config_path()`
+- `src/ukukhumbula/config.py` — `DisplayConfig(driver, width, height, color_mode)`
+  with `.module` (`waveshare_epd.<driver>`), `SlideshowConfig(photos_dir, db_path)`, `Config`, `config_path()`
   (arg > `UKK_CONFIG` > `./config.ini`), `load_config()` + `ConfigError` validation.
 - `src/ukukhumbula/logging_setup.py` — `setup_logging()`, `prune_old_logs()`,
   `log_file_from_env()`, `IsoUtcFormatter`, `LOG_FORMAT`, `LOG_RETENTION_DAYS = 7`
@@ -308,7 +344,10 @@ All development code must follow these rules (tracked as `R-CODE-1..5` in
   long-running service.
 - `deploy.conf.example` — template; `deploy.conf` is local/git-ignored.
 - `.github/workflows/ci.yml` — ruff + pytest on Python 3.9, 3.12, 3.14.
-- `requirements.md`, `AGENTS.md`, `README.md`, `llms.txt`.
+- `README.md` (end-user setup/install/run **directly on the Raspberry Pi**),
+  `DEVELOPMENT.md` (developer workflow from the MacBook over SSH to the Pi),
+  `AGENTS.md` (contributor/agent guide), `requirements.md` (living requirements),
+  `llms.txt` (LLM summary).
 
 ## Conventions
 
@@ -424,5 +463,38 @@ All development code must follow these rules (tracked as `R-CODE-1..5` in
   SIGINT/SIGTERM and cleanup on error/interrupt). Final Alkatra-only layout Pi run:
   verified 2026-12-26, exit 0 (30 s banner on epd5in65f, cleared + deep sleep; final 19/14 px tweak covered by tests + preview). Docs updated with banner instructions/constraints. Previous
   configurable-display checkpoint committed `ef1be6d`.
-- **Next:** confirm remaining Phase 1 behaviour questions (image source, refresh loop,
-  selection, processing, service).
+- **2026-12-26 — slideshow + SQLite photo library + palette seed photos + fast interrupt
+  (uncommitted):** Added `photos.py`, `photo_library.py` (SQLite `photos` + `settings` tables
+  with `created_at`/`updated_at` and update triggers, DB-driven seeding from files in
+  `photos/`, settings `interval_minutes`, `banner_seconds`, `show_banner`), `slideshow.py`
+  (fair random least-displayed selection, DB interval read each cycle, display deep-sleep
+  between photos, error skipping), display colour modes (`auto`/`mono`/`bwr`/`color`/`gray4`,
+  two-plane detection, `sleep()`), config `[slideshow]` + `[display] color_mode`. Removed old
+  draft names (`media`, `library`, `samples`). Added 5 committed palette-only seed PNGs in
+  `photos/` (exact 7 panel colours, flat fills; fixes faded/dithered look), interval default
+  now **1 minute** (updated local `data/ukukhumbula.db` and Pi DB), `show_banner` seeded
+  **false for now** (intended true; `banner_seconds` default 10). Fast interrupt during dev:
+  `display.close(clear=False)` deep-sleeps without slow full clear; slideshow interrupt no-op
+  when panel already asleep → immediate exit; tests cover fast exit (<1s simulation) and
+  cleanup paths. 87 tests pass, lint clean. Docs updated. Final Pi slideshow run still pending.
+- **2026-12-26 — sample seeding replaced by empty fresh install + no-photos screen
+  (uncommitted):** Removed display-aware sample generator (`seed_photos.py`, `seed.py`,
+  `test_seed_photos.py`) after user requested fresh installs have no photos. Added
+  `init_library.py` CLI (run by install-deps) creating empty `photos/` + DB/tables/default
+  settings; `ensure_library()` no longer takes display/seeds and creates empty photos dir.
+  Added `render_no_photos()` screen ("No photos found" / "Add photos to get started") shown for 30s then clear+exit, after
+  the banner (if enabled) when no visible photos exist for 30s, then clears the screen,
+  deep-sleeps and exits cleanly. Local dev/test sample photos may be
+  kept in ignored `photos/` (not committed; `photos/` is excluded from rsync).
+  Docs/tests updated; **96 tests pass**, lint clean. Final Pi verification pending.
+- **Next:** verify slideshow/color modes/no-photos screen on Pi; confirm service mode
+  and remaining questions. **TODO (future):** user can select favourite-images-only
+  slideshow for the next N minutes, then revert to normal fair selection (see
+  `requirements.md` 6.2).
+- **2026-12-26 — split docs into user + developer READMEs (uncommitted):** Rewrote
+  `README.md` as end-user setup/run instructions for installing directly on the
+  Raspberry Pi (`bash scripts/rpi/install-deps.sh`, `bash scripts/rpi/run.sh`,
+  `config.ini` display selection, generated sample photos/DB, settings via SQLite,
+  adding photos, troubleshooting). Moved the previous dev/remote workflow docs to
+  `DEVELOPMENT.md` (Mac + SSH `make` commands, internals, debugging). Updated
+  AGENTS/requirements/llms links and rules.

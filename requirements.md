@@ -26,7 +26,7 @@ are added, changed, clarified, completed or ruled out._
 | R-DEV-6 | Maintain an OpenCode-readable guide (`AGENTS.md`) that agents read and refer to during development. | ✅ |
 | R-DEV-7 | Maintain `requirements.md` capturing all requirements up to date. | ✅ |
 | R-DEV-8 | Keep `AGENTS.md` and `requirements.md` updated as development progresses (every meaningful change). | ✅ (ongoing rule) |
-| R-DEV-9 | Keep `README.md` and `llms.txt` consistent with actual commands and behaviour. **Always update the instructions in `README.md`** whenever setup, dependencies, install steps, commands, display hardware or configuration change. | ✅ (ongoing rule) |
+| R-DEV-9 | Keep `README.md`, `DEVELOPMENT.md` and `llms.txt` consistent with actual commands and behaviour. **Always update the instructions in `README.md`** (end-user setup/run directly on the Raspberry Pi — e.g. `bash scripts/rpi/install-deps.sh`, `bash scripts/rpi/run.sh`, config, DB settings) **and `DEVELOPMENT.md`** (developer Mac + remote Pi over SSH workflow, `make` commands, tests/debugging) whenever setup, dependencies, install steps, commands, display hardware or configuration change. | ✅ (ongoing rule) |
 | R-DEV-10 | The project has its own Git repository: `origin` = `git@github.com:ujjaldey/Ukukhumbula.git`; the original template remote is kept as `template`. | ✅ |
 | R-DEV-11 | **Never commit anything unless the user explicitly asks — ask the user before every commit.** When asked to commit, commit locally (branch `develop`); push to `origin` only after finishing a feature/milestone or when explicitly asked. | ✅ (ongoing rule) |
 | R-DEV-12 | Do not commit unwanted, generated or sensitive files/info to GitHub: no `deploy.conf`, `.env*`, SSH keys/tokens, `.venv/`, `.deps/`, `.idea/`, caches, `uv.lock`, logs, bytecode, or real IP/hostname/username/remote paths in tracked docs (use placeholders). Review staged files before every commit. | ✅ (ongoing rule) |
@@ -94,8 +94,12 @@ the Waveshare `e-Paper` Python library (`RaspberryPi_JetsonNano/python`).
 | R-EINK-6 | **Panel care (from manual):** put the panel to deep sleep after every refresh (`sleep()`); clear on first/wake refresh; wait/re-init after sleep before refreshing again; recommended refresh interval ≥ 180 s and refresh at least once every 24 h; never leave the panel powered in high-voltage state for long periods. | 🚧 guideline for implementation |
 | R-EINK-7 | **7-colour rendering:** images prepared at 600×448 and mapped to the panel's 7-colour palette (Floyd–Steinberg dithering via Pillow/driver `getbuffer`); border colour comes from driver init (`0x3C`/`0x50`). | 🚧 to implement |
 | R-EINK-8 | **Configurable display selection (any Waveshare e-Paper panel):** `config.ini` `[display]` holds `driver` (module name under `waveshare_epd`, default dev panel `epd5in65f`), `width`, `height`; `--config PATH` / `UKK_CONFIG` override the path. `config.py` loads/validates it, the app logs the selected display at startup, `make install-deps` reads it (skips the download if that driver is already in `.deps/`, otherwise fetches the pinned Waveshare library; verifies the `EPD` class and that `EPD_WIDTH`×`EPD_HEIGHT` match `width`×`height`), and `make doctor` validates the selected display + driver. After switching panels the user edits `config.ini` and re-runs `make install-deps` (re-running the installer is expected/okay). | ✅ verified 2026-12-26 |
-| R-EINK-9 | **Banner screen on run:** on app start, show a centred single-column banner for a configurable `banner_seconds` (config.ini `[display]`, code default 5, current config 10 intentionally, must be > 0) and then clean up. Order: (1) header **"Memorias 3"** at top — largest text, **Alkatra** variable font weight 700, capped to 82% panel width (~95 px at 600×448), with padding below the top stripe (centre at 25% panel height); (2) sample **QR code** centred and placed low (top at 50% panel height; placeholder `QR_SAMPLE_DATA = https://example.com/ukukhumbula`, real link TBD); (3) attribution lines near the bottom — **"Project Ukukhumbula"** Alkatra weight 500, no italic (~19 px) and **"Designed and Built by **Ujjal Dey**."** with Ujjal Dey weight 700, rest 500, smaller (~14 px, ~74% of line 1); **no date/time**. 7-colour stripes top/bottom. **Single font only: `Alkatra.ttf` (+ `Alkatra-OFL.txt`)** under `assets/fonts/` — no other font families; Pi has no system fonts. | ✅ verified 2026-12-26 (preview + 51 tests; Alkatra-only banner ran on Pi exit 0; final +1 size-step tweak covered by tests + preview) |
-| R-EINK-10 | **Display lifecycle & clean exit:** on start initialize/reset the panel and clear the screen before showing the banner; after the banner duration clear the screen to white and put the panel to deep sleep; on SIGINT/SIGTERM interrupt the wait immediately, clear + deep sleep, log the interruption, exit cleanly with code 0 (no traceback, no leftover process); on errors always clean up in `finally`; `close()` is idempotent. `--simulate` (used by `make run-local`) runs the same lifecycle with a simulated display (no SPI/GPIO). | ✅ verified 2026-12-26 (tests + Pi run exit 0) |
+| R-EINK-9 | **Banner screen on run:** on app start, if DB setting `show_banner` is true (first-run seed is **false for now**; intended seed true), show a centred single-column banner for `banner_seconds` (DB `settings`, default 10, must be > 0) and then clean up; the slideshow starts only after the banner has finished. Order: (1) header **"Memorias 3"** at top — largest text, **Alkatra** variable font weight 700, capped to 82% panel width (~95 px at 600×448), with padding below the top stripe (centre at 25% panel height); (2) sample **QR code** centred and placed low (top at 50% panel height; placeholder `QR_SAMPLE_DATA = https://example.com/ukukhumbula`, real link TBD); (3) attribution lines near the bottom — **"Project Ukukhumbula"** Alkatra weight 500, no italic (~19 px) and **"Designed and Built by **Ujjal Dey**."** with Ujjal Dey weight 700, rest 500, smaller (~14 px, ~74% of line 1); **no date/time**. 7-colour stripes top/bottom. **Single font only: `Alkatra.ttf` (+ `Alkatra-OFL.txt`)** under `assets/fonts/` — no other font families; Pi has no system fonts. | ✅ verified 2026-12-26 (banner ran on Pi exit 0); DB-driven duration/visibility implemented (96 local tests, final Pi run pending) |
+| R-EINK-10 | **Display lifecycle & clean exit:** on start initialize/reset the panel and clear the screen before showing the banner; after the banner duration clear the screen to white and put the panel to deep sleep; on SIGINT/SIGTERM interrupt the wait immediately and **TODO(dev-fast-interrupt): currently exits fast** — deep sleep without the slow full-screen clear (`close(clear=False)`; no hardware calls if already asleep), log the interruption, exit cleanly code 0 (no traceback, no leftover process). **Temporary development shortcut:** before dev completion restore proper cleanup (wake, clear screen, deep sleep on interruption) or gate the fast path behind an explicit dev-only option; on errors always clean up in `finally` (clear + sleep); `close()` is idempotent. `--simulate` (used by `make run-local`) runs the same lifecycle with a simulated display (no SPI/GPIO). | 🚧 dev shortcut with TODO comments in code/docs; 96 local tests |
+| R-EINK-11 | **Slideshow:** starts only after the banner has completed; picks a photo from the SQLite library, loads it (EXIF orientation, crop-fit to panel `width`×`height`), shows it, puts the display to deep sleep keeping the image visible, then waits `interval_minutes` from DB settings (default 1, read from DB each cycle, must be > 0). Random among **visible** photos with the lowest `display_count` (fair rotation; counts differ ≤ 1); hidden photos excluded; `display_count` increments after a successful show. Load/display errors are logged and the photo skipped for that cycle. On exit (SIGINT/SIGTERM) **TODO(dev-fast-interrupt): temporary dev shortcut** — the panel is already asleep after a photo, so close without clearing (no hardware calls); awake panel just deep-sleeps without the slow clear; exit cleanly code 0. Before dev completion restore wake+clear+deep-sleep on interruption (or gate fast path behind a dev-only option). Error cleanup clears + sleeps. | 🚧 dev shortcut (96 local tests); final Pi run pending |
+| R-EINK-12 | **SQLite photo library & DB settings:** `data/ukukhumbula.db` (git-ignored, rsync-excluded; path in `config.ini [slideshow] db_path`), tables plural: `photos` (`id`, `filename` UNIQUE, `visible` 0/1, `favorite` 0/1, `display_count` >= 0, `created_at`, `updated_at`) and `settings` (`key` PK, `value`, `created_at`, `updated_at`); ISO-8601 UTC timestamps defaulted on insert, `updated_at` bumped by triggers on update; no users table. First install/run creates DB/tables + an **empty** `photos/` folder (no sample photos, `photos` table has zero rows) and inserts default settings (`interval_minutes=1`, `banner_seconds=10`, `show_banner=false for now`). Later runs sync `photos` rows from files found in `photos_dir` (new files added, missing removed) preserving metadata/settings. Everything user-changeable lives in DB, `config.ini` only holds app-level config. | ✅ implemented (96 local tests); final Pi run pending |
+| R-EINK-13 | **Display colour handling:** `config.ini [display] color_mode` = `auto` (default) / `mono` / `bwr` / `color` / `gray4`. `auto` detects two-buffer drivers (`display(black, red)`) and splits black/red masks; single-buffer drivers receive RGB and apply their own palette (7-colour, mono, ...). `mono` 1-bit dithered B/W; `bwr` black/white/red palette; `color` RGB to driver palette; `gray4` uses drivers with `init_4Gray`/`Init_4Gray` + `getbuffer_4Gray`/`display_4Gray`. `display.sleep()` deep-sleeps keeping the image; `display.close()` clears + deep-sleeps (idempotent). | ✅ implemented (local tests); final Pi run pending |
+| R-EINK-14 | **Fresh install = no photos + empty-state screen:** a fresh installation has **no photos** — `photos/` is created empty and the `photos` table has zero rows (no sample photos are committed or auto-generated). `make install-deps` (and app first run fallback) runs `python -m ukukhumbula.init_library` to create the empty photos dir + DB/tables/settings; idempotent, preserves existing photos/metadata/settings. When there are no visible photos, after the banner (if enabled) the app renders/shows a simple plain message screen **"No photos found" / "Add photos to get started"** (plain centered regular-weight Alkatra text, panel size; no stripes/bold) for **30 seconds** (`NO_PHOTOS_MESSAGE_SECONDS`), logs it, then wakes, **clears the screen**, deep-sleeps and exits cleanly (exit code 0). Run the app again after adding photos. Dev/test sample photos may be kept locally in the ignored `photos/` folder (never committed; `photos/` is excluded from rsync so each device keeps its own photos). | ✅ implemented (96 local tests); Pi display check pending |
 
 **Verification record — dependency install (2026-12-26):** `make install-deps` output
 on the Pi:
@@ -137,19 +141,45 @@ Preview saved at `logs/banner-preview.png`. On the Pi: `make install-deps` insta
 layouts ran cleanly on `epd5in65f` (shown, cleared + deep sleep, exit 0). Final
 Alkatra-only banner ran on Pi 2026-12-26: exit 0 (`showing for 30s`, `done; cleaning up display`); final 19/14 px tweak covered by tests + preview. Committed and pushed 2026-12-26.
 
+**Verification record — slideshow/photo library (2026-12-26):** 96 pytest tests pass,
+lint clean; covers SQLite schema with exactly plural tables `photos` + `settings` and
+`created_at`/`updated_at` columns/triggers, fresh install creating an empty `photos/`
+dir + empty `photos` table + default DB settings, install init CLI
+(`python -m ukukhumbula.init_library`) idempotent/preserving photos, sync preserving
+metadata/settings, fair least-displayed random selection, hidden/skip/failure
+handling, no-photos message screen rendered after the banner and logged, no-photos message
+shown for 30s then full cleanup (wake/clear/deep sleep) and exit, DB-driven `banner_seconds`/
+`show_banner`/`interval_minutes`, slideshow cleanup, CLI subprocess banner-then-
+slideshow ordering and SIGINT/SIGTERM exit 0, display colour modes, and banner/no-
+photos screen rendering. Final Pi hardware run of the slideshow/empty screen pending.
+**Files:** `photos.py`, `photo_library.py`, `init_library.py`, `slideshow.py`,
+`tests/test_photos.py`, `tests/test_photo_library.py`, `tests/test_init_library.py`,
+`tests/test_slideshow.py`; removed old sample-generator modules (`seed_photos.py`,
+`seed.py`, `test_seed_photos.py`) and old draft naming (`media`, `library`, `samples`).
+Uncommitted pending user commit request.
+
 ### 6.2 Open questions — confirm before implementing app behaviour
 
-- ❓ **Image source:** where images come from and how they get to the Pi (local folder
-  synced over rsync, URL download, phone/cloud upload, etc.).
-- ❓ **When to refresh:** fixed interval (must respect ≥ 180 s and at least once/24 h),
-  time of day, manual trigger, button, remote command, or a mix.
-- ❓ **Image selection:** order (sequential, random, favourites/curated list) and
-  whether position must persist across restarts.
-- ❓ **Image processing details:** crop/fill vs. letterbox, rotation, handling of photo
-  orientation/EXIF, border colour.
-- ❓ **How it runs:** manually via `make run`, as a systemd service/timer at boot, or
-  both.
-- ❓ **Control/monitoring:** any web page, API, buttons, or specific logging needs.
+- ✅ **Image source (answered):** local `photos/` folder (`config.ini [slideshow]
+  photos_dir`); fresh install starts empty (no sample photos) and users upload their
+  own photos.
+- ✅ **When to refresh (answered):** every `interval_minutes` from DB `settings`
+  (default 1, read each cycle); panel deep-sleeps between refreshes keeping image.
+- ✅ **Image selection (answered):** random among visible photos with the least
+  `display_count` (fair rotation); `display_count` persisted in SQLite; hidden
+  (`visible=0`) excluded; failed displays don't increment the count.
+- ✅ **Image processing (answered):** EXIF orientation applied, crop-fit (`ImageOps.fit`)
+  to panel resolution; colour handling is display-type aware via `color_mode`.
+- 🚧 **How it runs:** currently foreground via `make run` until interrupted; systemd
+  service switching (`Type=simple` + restart policy) still open for confirmation.
+- ❓ **Control/monitoring:** any web page, API, buttons, or specific logging needs
+  beyond the current sliding logs + SQLite metadata?
+- ❓ **Favourites:** `favorite` flag is stored in `photos`, but no selection weighting
+  or UI rule confirmed yet.
+- 📝 **TODO (future enhancement):** user can select to display **favourite images only
+  for the next N minutes** (temporary favourites-only slideshow window, then revert to
+  normal fair selection). Implementation/control mechanism TBD (e.g. a DB setting such
+  as `favorites_only_until` plus interval minutes, or a UI/command trigger).
 
 Confirmed environment: Raspberry Pi 4 Model B Rev 1.4, Debian GNU/Linux 13 (trixie),
 aarch64, Python 3.13.5, SPI enabled.
@@ -164,27 +194,26 @@ aarch64, Python 3.13.5, SPI enabled.
   (no italic, ~19 px) and **"Designed and Built by **Ujjal Dey**."** with Ujjal Dey
   weight 700, rest 500, smaller (~14 px); **no date/time**; QR centred low (top at 50%
   height; `QR_SAMPLE_DATA` placeholder, real link TBD); 7-colour palette; **single font
-  only: Alkatra.ttf + Alkatra-OFL.txt** under `assets/fonts/` — no Montserrat or other
-  font families (never rely on system fonts). `banner_seconds` in `config.ini` `[display]`
-  (code default 5, current config.ini 10 intentionally, > 0; don't hardcode its current
-  value in tests). The display must always be cleared and put to deep sleep on start,
-  finish, interruption and error; SIGINT/SIGTERM must exit cleanly with code 0.
-- **Python & dependency bounds:** keep code Python 3.9+ compatible (`requires-python =
-  ">=3.9"`); remote Pi runs Python 3.13.5. Bounded dependencies: `pillow>=10`,
-  `qrcode>=8.0,<8.3` (8.3+ requires Python 3.10); Pi installer pins `qrcode==8.2` and
-  the Waveshare library commit in `.deps/`. Update `scripts/rpi/install-deps.sh` and
-  docs whenever dependencies change; never `sudo pip install` into system Python.
-- Display choice is configuration (`config.ini` `[display]`), never hardcoded in app
-  code; after switching panels re-run `make install-deps` and `make doctor`.
-- **Git:** never commit unless the user explicitly asks — ask the user before every
-  commit. Push to `origin` only after a finished feature/milestone or on explicit
-  request.
-- **Docs:** always keep the setup/usage instructions in `README.md` current (plus
-  `AGENTS.md`, `requirements.md`, `llms.txt`) whenever commands, dependencies, display
-  hardware/behaviour or configuration change.
-- Keep Pi-only dependencies out of the local venv so local tests stay portable. On
-  the Pi use `python3` with apt system packages + project-local `.deps/` (never
-  `sudo pip install` into the system Python or commit `.deps/`).
+  only: **Alkatra.ttf + Alkatra-OFL.txt** under `assets/fonts/` — no Montserrat or other
+  font families (never rely on system fonts). Banner `banner_seconds` (default 10) and
+  `show_banner` (intended seed true, currently seeded false for now) live in the
+  SQLite `settings` table along with `interval_minutes` (default 1); `config.ini` is
+  app-level only (`[display] driver`, `width`, `height`, `color_mode`; `[slideshow]
+  photos_dir`, `db_path`). Don't hardcode current user values in tests. The display must
+  always be cleared and put to deep sleep on start, normal finish and error;
+  **TODO(dev-fast-interrupt):** the fast interrupt path (deep sleep without full clear,
+  code + docs comments) is a **temporary development shortcut** — before development is
+  finished restore clear + deep sleep on interruption (or gate fast path behind an
+  explicit dev-only option) and keep clean exit code 0.
+- **Data & fresh install / photos:** runtime SQLite DB lives under `data/` and is
+  git-ignored and rsync-excluded; `photos/` is git-ignored and starts **empty** on a
+  fresh installation (no sample photos committed or auto-generated). With no visible
+  photos the app shows **"No photos found" / "Add photos to get started"** after the banner (if
+  enabled) for 30 seconds, then clears the screen, deep-sleeps and exits cleanly.
+  Dev/test sample photos may be kept in the ignored local `photos/` folder but
+  never committed (`photos/` is excluded from rsync so each device keeps its own
+  photos). Tables are plural (`photos`, `settings`) with `created_at` and
+  `updated_at`; no users table. All user-changeable settings are DB-driven.
 - All code must follow section 5 (PEP 8/ruff, DRY, modular layout, 24×7 efficiency, no
   leaks) and section 4 (running log with proper format and 7-day rotation).
 - Never commit unwanted, generated or sensitive files/info: `deploy.conf`, `.env*`,

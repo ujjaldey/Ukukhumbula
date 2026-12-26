@@ -14,6 +14,8 @@ from ukukhumbula.banner import (
     BLACK,
     BODY_WEIGHT,
     BOLD_WEIGHT,
+    EMPTY_SUBTITLE,
+    EMPTY_TITLE,
     FONT_DIR,
     FONT_FILE,
     ORANGE,
@@ -25,6 +27,7 @@ from ukukhumbula.banner import (
     _fit_font,
     _fit_rich_size,
     render_banner,
+    render_no_photos,
     render_qr,
     show_banner,
 )
@@ -93,12 +96,32 @@ def test_render_banner_rejects_bad_size(size: tuple[int, int]) -> None:
         render_banner(size)
 
 
+def test_render_no_photos_message_screen() -> None:
+    assert EMPTY_TITLE == "No photos found"
+    assert EMPTY_SUBTITLE == "Add photos to get started"
+    image = render_no_photos((600, 448))
+    assert image.mode == "RGB" and image.size == (600, 448)
+    # Simple plain screen: white background, no stripes/decorations.
+    assert image.getpixel((0, 0)) == WHITE
+    assert image.getpixel((0, 447)) == WHITE
+    assert image.getpixel((599, 0)) == WHITE
+    assert image.getpixel((0, 200)) == WHITE
+    # Plain regular text is drawn in black in the centre region.
+    center_region = image.crop((100, 130, 500, 310))
+    assert any(color == BLACK for _, color in center_region.getcolors(maxcolors=1 << 20))
+
+
+@pytest.mark.parametrize("size", [(0, 448), (600, 0), (-1, 10)])
+def test_render_no_photos_rejects_bad_size(size: tuple[int, int]) -> None:
+    with pytest.raises(ValueError):
+        render_no_photos(size)
+
+
 def test_show_banner_full_duration_cleans_up(
     recording_display, caplog: pytest.LogCaptureFixture
 ) -> None:
-    config = DisplayConfig(banner_seconds=0.02)
     with caplog.at_level(logging.INFO, logger="ukukhumbula.banner"):
-        completed = show_banner(recording_display, config, threading.Event())
+        completed = show_banner(recording_display, DisplayConfig(), 0.02, threading.Event())
 
     assert completed is True
     assert recording_display.calls == ["open", "clear", "show", "close"]
@@ -110,29 +133,28 @@ def test_show_banner_full_duration_cleans_up(
 
 
 def test_show_banner_interrupted_cleans_up(recording_display) -> None:
-    config = DisplayConfig(banner_seconds=30)
     stop = threading.Event()
     timer = threading.Timer(0.05, stop.set)
     started = time.monotonic()
     timer.start()
     try:
-        completed = show_banner(recording_display, config, stop)
+        completed = show_banner(recording_display, DisplayConfig(), 30, stop)
     finally:
         timer.cancel()
     assert completed is False
     assert time.monotonic() - started < 5
-    assert recording_display.calls == ["open", "clear", "show", "close"]
+    assert recording_display.calls == ["open", "clear", "show", "close_fast"]
 
 
 def test_show_banner_stop_before_start_does_not_touch_display(recording_display) -> None:
     stop = threading.Event()
     stop.set()
-    assert show_banner(recording_display, DisplayConfig(), stop) is False
+    assert show_banner(recording_display, DisplayConfig(), 10, stop) is False
     assert recording_display.calls == []
 
 
 def test_show_banner_cleans_up_on_error(recording_display) -> None:
     recording_display.fail_on = "show"
     with pytest.raises(RuntimeError, match="simulated failure in show"):
-        show_banner(recording_display, DisplayConfig(banner_seconds=0.01), threading.Event())
+        show_banner(recording_display, DisplayConfig(), 0.01, threading.Event())
     assert recording_display.calls == ["open", "clear", "close"]

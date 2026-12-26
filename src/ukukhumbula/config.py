@@ -12,7 +12,10 @@ from pathlib import Path
 DEFAULT_CONFIG_FILE = "config.ini"
 CONFIG_ENV_VAR = "UKK_CONFIG"
 DISPLAY_SECTION = "display"
-DEFAULT_BANNER_SECONDS = 5.0
+SLIDESHOW_SECTION = "slideshow"
+DEFAULT_PHOTOS_DIR = "photos"
+DEFAULT_DB_PATH = "data/ukukhumbula.db"
+COLOR_MODES = ("auto", "mono", "bwr", "color", "gray4")
 _DRIVER_NAME_RE = re.compile(r"^[A-Za-z0-9_]+$")
 
 
@@ -27,7 +30,7 @@ class DisplayConfig:
     driver: str = "epd5in65f"
     width: int = 600
     height: int = 448
-    banner_seconds: float = DEFAULT_BANNER_SECONDS
+    color_mode: str = "auto"
 
     @property
     def module(self) -> str:
@@ -36,10 +39,19 @@ class DisplayConfig:
 
 
 @dataclass(frozen=True)
+class SlideshowConfig:
+    """Photo folder and SQLite DB paths for the slideshow."""
+
+    photos_dir: str = DEFAULT_PHOTOS_DIR
+    db_path: str = DEFAULT_DB_PATH
+
+
+@dataclass(frozen=True)
 class Config:
     """Top-level application configuration."""
 
     display: DisplayConfig = field(default_factory=DisplayConfig)
+    slideshow: SlideshowConfig = field(default_factory=SlideshowConfig)
 
 
 def config_path(path: str | Path | None = None, env: Mapping[str, str] | None = None) -> Path:
@@ -49,6 +61,15 @@ def config_path(path: str | Path | None = None, env: Mapping[str, str] | None = 
     env = os.environ if env is None else env
     configured = env.get(CONFIG_ENV_VAR)
     return Path(configured) if configured else Path(DEFAULT_CONFIG_FILE)
+
+
+def _required_text(
+    section: configparser.SectionProxy, key: str, default: str, file_path: Path
+) -> str:
+    value = section.get(key, default).strip()
+    if not value:
+        raise ConfigError(f"[{SLIDESHOW_SECTION}] {key} must not be empty in {file_path}")
+    return value
 
 
 def load_config(path: str | Path | None = None, env: Mapping[str, str] | None = None) -> Config:
@@ -84,25 +105,30 @@ def load_config(path: str | Path | None = None, env: Mapping[str, str] | None = 
         raise ConfigError(
             f"[{DISPLAY_SECTION}] width and height are required integers in {file_path}"
         )
-    try:
-        banner_seconds = section.getfloat("banner_seconds", fallback=DEFAULT_BANNER_SECONDS)
-    except (configparser.Error, ValueError) as exc:
-        raise ConfigError(
-            f"[{DISPLAY_SECTION}] banner_seconds must be a number in {file_path}"
-        ) from exc
-    if banner_seconds is None or banner_seconds <= 0:
-        raise ConfigError(
-            f"[{DISPLAY_SECTION}] banner_seconds must be > 0, got {banner_seconds} in {file_path}"
-        )
     if width <= 0 or height <= 0:
         raise ConfigError(
             f"[{DISPLAY_SECTION}] width and height must be > 0, got {width}x{height} in {file_path}"
         )
+    color_mode = section.get("color_mode", "auto").strip().lower()
+    if color_mode not in COLOR_MODES:
+        raise ConfigError(
+            f"[{DISPLAY_SECTION}] color_mode must be one of {COLOR_MODES}, got {color_mode!r} "
+            f"in {file_path}"
+        )
+    slideshow = SlideshowConfig()
+    if parser.has_section(SLIDESHOW_SECTION):
+        slide = parser[SLIDESHOW_SECTION]
+        slideshow = SlideshowConfig(
+            photos_dir=_required_text(slide, "photos_dir", DEFAULT_PHOTOS_DIR, file_path),
+            db_path=_required_text(slide, "db_path", DEFAULT_DB_PATH, file_path),
+        )
+
     return Config(
         display=DisplayConfig(
             driver=driver,
             width=width,
             height=height,
-            banner_seconds=float(banner_seconds),
-        )
+            color_mode=color_mode,
+        ),
+        slideshow=slideshow,
     )

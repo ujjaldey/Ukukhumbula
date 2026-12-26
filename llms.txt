@@ -1,123 +1,143 @@
 # ukukhumbula
 
-> UKUKHUMBULA: personal Python Raspberry Pi e-ink project. Phase 1 in progress — the app shows a
-> centred "Memorias 3" banner on a Waveshare 5.65inch e-Paper Module (F) for a configurable
-> duration, then clears the screen and puts the panel to deep sleep. A placeholder QR is on the
-> banner until the real link is provided.
+> UKUKHUMBULA: personal Python Raspberry Pi e-ink photo frame. `make run` syncs to the Pi
+> and runs the app: banner (if enabled in DB settings) then a photo slideshow backed by
+> SQLite (`data/ukukhumbula.db`) and a local `photos/` folder; SIGINT/SIGTERM exits fast.
 
-License: MIT. Code stays Python 3.9+ compatible (`requires-python = ">=3.9"`, local Python 3.14,
-CI 3.9/3.12/3.14). Remote Pi: Raspberry Pi 4 Model B Rev 1.4, Debian 13 trixie, aarch64, Python
-3.13.5, SPI enabled; connection details only in local git-ignored `deploy.conf`.
+License: MIT. Code stays Python 3.9+ compatible (`requires-python = ">=3.9"`, local Python
+3.14, CI 3.9/3.12/3.14). Remote Pi: Raspberry Pi 4 Model B Rev 1.4, Debian 13 trixie,
+aarch64, Python 3.13.5, SPI enabled; connection details only in local git-ignored
+`deploy.conf`.
 
 ## Live docs (keep them updated; always update README instructions)
-- `AGENTS.md`: guide for OpenCode/contributors, banner constraints, coding standards, log.
+- `AGENTS.md`: guide for OpenCode/contributors, constraints, coding standards, log.
 - `requirements.md`: confirmed requirements R-PROD/R-DEV/R-LOG/R-CODE/R-EINK + open questions.
-- `README.md`: user-facing setup, display/wiring/install, banner, config, commands, constraints.
+- `README.md`: end-user setup directly on the Raspberry Pi (install script, sample
+  photos/DB, run, settings, troubleshooting).
+- `DEVELOPMENT.md`: developer workflow from the MacBook over SSH (deploy, Makefile,
+  commands, tests, debugging, internals; the previous README content).
 
 ## What it does
-- `make run` syncs to the Pi and runs `python -m ukukhumbula` there: initialize/reset panel ->
-  clear screen -> render/show banner -> wait `banner_seconds` (config.ini [display]; code default
-  5 s, current config.ini 10 s intentional, must be > 0) -> clear screen + panel deep sleep.
-  SIGINT/SIGTERM interrupts wait, clears/sleeps, logs, exits cleanly code 0. Errors always clean
-  up; CLI returns 1; invalid config returns 2. `--simulate` (`make run-local`) uses
-  `SimulatedDisplay` (same lifecycle, no hardware).
+- `python -m ukukhumbula` (`make run` on Pi): load `config.ini` -> ensure SQLite library
+  (`data/ukukhumbula.db`, tables plural `photos` + `settings`; fresh install has **no photos**:
+  `photos/` created empty, `photos` table empty, default settings created by
+  `python -m ukukhumbula.init_library`, no sample photos committed/generated) -> show banner if DB `show_banner` true (seeded **false for
+  now**, intended true) for DB `banner_seconds` (default 10) -> then slideshow loop:
+  pick random visible photo with lowest `display_count` (fair; hidden excluded), load with
+  EXIF orientation + crop-fit to panel size, show, deep sleep keeping image, wait DB
+  `interval_minutes` (default **1** minute, read each cycle), increment `display_count`.
+  Load/display errors are logged and skipped for the cycle.
+- Fast interrupt: SIGINT/SIGTERM exits immediately via `display.close(clear=False)` (deep
+  sleep without slow full clear; no hardware calls if already asleep after a photo); banner
+  full-duration finish clears+sleeps; error cleanup clears+sleeps; next run refreshes.
+  Clean exit code 0; invalid config returns 2; display errors return 1.
+  `--simulate` (`make run-local`) uses `SimulatedDisplay` (same lifecycle, no hardware).
 - Banner — single centred column, single font Alkatra, in order:
-  1. Header at top: "Memorias 3" — largest, Alkatra weight 700, capped to 82% panel width
-     (~95 px at 600x448), padding below top stripe (centre at 25% height).
-  2. Sample QR code centred and low (top at 50% height; `qrcode` lib; `QR_SAMPLE_DATA =
-     "https://example.com/ukukhumbula"` placeholder — replace with real link later).
-  3. Attribution lines near bottom, all Alkatra: "Project Ukukhumbula" weight 500 (no italic,
-     ~19 px) and "Designed and Built by **Ujjal Dey**." with Ujjal Dey weight 700, rest 500,
-     smaller (~14 px = ~74% of line 1).
+  1. "Memorias 3" at top — largest, Alkatra weight 700, max 82% panel width (~95 px at
+     600x448), padding below top stripe (centre at 25% height).
+  2. Sample QR code centred low (top at 50% height; `qrcode` lib; `QR_SAMPLE_DATA =
+     "https://example.com/ukukhumbula"` placeholder).
+  3. Attribution lines near bottom: "Project Ukukhumbula" weight 500 (no italic, ~19 px)
+     and "Designed and Built by **Ujjal Dey**." with Ujjal Dey weight 700, rest 500 (~14 px).
   4. No date/time. 7-colour stripes top/bottom.
-  Only bundled font: `assets/fonts/Alkatra.ttf` (variable wght 400-700) +
-  `assets/fonts/Alkatra-OFL.txt`. No other font families (Montserrat/Poppins/Abril/italic all
-  removed). Pi has no system fonts; never rely on them.
-- Deps: pyproject `pillow>=10`, `qrcode>=8.0,<8.3` (qrcode 8.3+ needs Python 3.10). Pi installer
-  pins `qrcode==8.2` inside `.deps/`.
-- Logging: console + `logs/ukukhumbula.log` (UKK_LOG_FILE/UKK_LOG_DIR/--log-file), daily midnight
-  rotation, 7-day retention, startup pruning. Format:
+  Only bundled font: `assets/fonts/Alkatra.ttf` (variable wght 400-700) + `Alkatra-OFL.txt`.
+- `config.ini` is app-level only:
+  `[display] driver = epd5in65f`, `width = 600`, `height = 448`,
+  `color_mode = auto` (`auto|mono|bwr|color|gray4`; auto detects two-plane B/W/Red drivers,
+  single-buffer drivers get RGB and apply their own palette; mono 1-bit dither; bwr palette;
+  gray4 uses driver 4-gray methods);
+  `[slideshow] photos_dir = photos`, `db_path = data/ukukhumbula.db`.
+  Override config path via `--config` or `UKK_CONFIG`.
+- DB settings (user-changeable at runtime, SQLite `settings`; also `created_at`/`updated_at`
+  ISO-8601 UTC columns on both tables, update triggers):
+  `interval_minutes = 1`, `banner_seconds = 10`, `show_banner = 0` (seeded false for now;
+  intended true). Update e.g. `sqlite3 data/ukukhumbula.db "UPDATE settings SET value='5'
+  WHERE key='interval_minutes';"`. DB `data/` is git-ignored and excluded from rsync.
+- Photos: `photos/` (git-ignored) is created **empty** on fresh install — no sample
+  photos are bundled/committed/generated; users upload their own photos. Local dev/test
+  sample photos may stay in the ignored `photos/` folder (never committed; `photos/`
+  is excluded from rsync so each device keeps its own photos).
+- No photos screen: after the banner (if enabled), if there are no visible photos the app
+  renders/shows **"No photos found" / "Add photos to get started"** on the panel for
+  **30 seconds** (`NO_PHOTOS_MESSAGE_SECONDS` in `slideshow.py`, plain regular-weight
+  Alkatra text, no stripes/bold; `render_no_photos` in `banner.py`), logs it, then wakes,
+  clears the screen, deep-sleeps and exits cleanly (exit code 0). Run again after adding
+  photos.
+- Deps: pyproject `pillow>=10`, `qrcode>=8.0,<8.3`; Pi installer pins `qrcode==8.2` and
+  Waveshare library commit `d28b3c4cfc78eef1c6cd6e6e3013654e449d2864` into `.deps/`.
+- Logging: console + `logs/ukukhumbula.log` (UKK_LOG_FILE/UKK_LOG_DIR/--log-file), daily
+  midnight rotation, 7-day retention, pruning. Format:
   `<ISO-8601 UTC ms> <LEVEL> <logger> [<pid>] <module>:<function>:<line> - <message>`;
-  `logs/` git-ignored + rsync-excluded, never committed.
-- `config.ini` `[display]`: `driver = epd5in65f`, `width = 600`, `height = 448`,
-  `banner_seconds = 10` (user-editable; override path via `--config` or `UKK_CONFIG`). Any
-  Waveshare `waveshare_epd` driver can be selected with its resolution; app logs selected display.
-- `make install-deps` -> `scripts/rpi/install-deps.sh` (python3 on Pi): checks/installs apt packages
-  python3-pil/numpy/spidev/gpiozero (+python3-pip, git), checks `/dev/spidev0.0` + spi/gpio groups,
-  reads config.ini, skips download if selected driver importable else installs Waveshare library
-  pinned at commit d28b3c4cfc78eef1c6cd6e6e3013654e449d2864 into `.deps/` (pip --target --no-deps
-  --no-cache-dir, no sudo), installs qrcode==8.2 into `.deps/` if missing, verifies EPD class +
-  EPD_WIDTH/HEIGHT match config + qrcode matrix. Idempotent; re-run after switching display.
-- `scripts/rpi/env.sh` resolves $PYTHON and exports PYTHONPATH="$ROOT/src:$ROOT/.deps"; used by
-  python.sh/debug.sh/install-deps.sh. `.deps/` is git-ignored and rsync-excluded.
-- Modular layout: `cli.py` (args/signals/exit), `app.py` (logging + calls banner only),
-  `banner.py` (render_banner/render_qr/show_banner lifecycle; Alkatra weights 500/700),
-  `display.py` (Display protocol, WaveshareDisplay lazy adapter + clear/deep-sleep cleanup,
-  SimulatedDisplay, create_display), `config.py` (load/validate config.ini), `logging_setup.py`
-  (format/rotation/pruning).
-- Tests: 51 pytest tests (config, CLI/--simulate, SIGINT/SIGTERM clean exit, banner copy/styles/
-  sizes/QR/palette/cleanup, single-font check, display adapter errors, logging). `make lint` clean.
-  Preview saved at `logs/banner-preview.png` (git-ignored). Final Alkatra-only Pi run:
-  verified 2026-12-26, exit 0 (30 s banner on epd5in65f, cleared + deep sleep; final 19/14 px size tweak covered by tests + preview).
+  `logs/` git-ignored + rsync-excluded.
 
 ## Files
-- `config.ini`: `[display]` driver/width/height/banner_seconds.
-- `src/ukukhumbula/__init__.py`, `__main__.py` (module entry -> cli.cli).
-- `src/ukukhumbula/cli.py`: argparse (--name, --config, --simulate, --log-file), SIGINT/SIGTERM
-  handlers, cli().
-- `src/ukukhumbula/app.py`: greet(), runtime_info(), run(name, config, *, stop, display, simulate).
-- `src/ukukhumbula/banner.py`: render_banner(), render_qr(), show_banner(); FONT_FILE="Alkatra.ttf",
-  BODY_WEIGHT=500, BOLD_WEIGHT=700, BANNER_TITLE="Memorias 3", BANNER_LINES, SUBTITLE_FIRST/SECOND,
-  QR_SAMPLE_DATA.
-- `src/ukukhumbula/display.py`: Display protocol, DisplayError, WaveshareDisplay (lazy driver
-  import, cleanup clear+sleep, idempotent close), SimulatedDisplay, create_display().
-- `src/ukukhumbula/config.py`: DisplayConfig(driver,width,height,banner_seconds), Config,
-  config_path(), load_config(), ConfigError.
-- `src/ukukhumbula/logging_setup.py`: setup_logging(), prune_old_logs(), log_file_from_env(),
-  IsoUtcFormatter, LOG_FORMAT, LOG_RETENTION_DAYS=7.
-- `assets/fonts/`: Alkatra.ttf + Alkatra-OFL.txt only (single font for the app).
-- `tests/`: conftest.py, test_app.py, test_cli.py, test_config.py, test_banner.py, test_display.py,
-  test_logging_setup.py (51 tests).
-- `scripts/`: deploy.sh, remote.sh, doctor.sh, rpi/{env.sh,python.sh,run.sh,debug.sh,
-  install-deps.sh,bootstrap.sh,install-service.sh}.
-- `deploy/ukukhumbula.service` (oneshot template), `deploy.conf.example` (deploy.conf local/ignored).
-- `Makefile`, `pyproject.toml` (entry ukukhumbula.cli:cli; deps pillow>=10, qrcode>=8.0,<8.3),
-  `.github/workflows/ci.yml`; `uv.lock` generated and git-ignored.
-- `AGENTS.md`, `requirements.md`, `README.md`, `llms.txt`, `logs/` (ignored), `.deps/` (ignored).
-- No VS Code files/templates; IDE is PyCharm (.idea/ local, git-ignored).
+- `config.ini`: `[display] driver/width/height/color_mode`; `[slideshow] photos_dir/db_path`.
+- `photos/`: user photos, starts empty (git-ignored).
+- `src/ukukhumbula/`: `__init__.py`, `__main__.py`, `cli.py` (args `--name/--config/
+  --simulate/--log-file`, SIGINT/SIGTERM handlers, cli()), `app.py` (greet/runtime_info/run:
+  ensure library, DB settings -> banner -> slideshow), `banner.py` (render_banner/render_qr/
+  show_banner; Alkatra 500/700), `display.py` (Display protocol incl. `sleep()` and
+  `close(clear=True/False)`, WaveshareDisplay colour modes, SimulatedDisplay,
+  create_display), `config.py` (DisplayConfig, SlideshowConfig, Config, load_config),
+  `photos.py` (scan_photos/load_photo), `init_library.py` (`python -m ukukhumbula.init_library`),
+  `photo_library.py` (schema, ensure_library/sync,
+  settings getters/setters, list_photos, pick_next_photo, increment_display_count),
+  `slideshow.py` (run_slideshow loop + fast cleanup), `logging_setup.py`.
+- `tests/`: conftest.py, test_app.py, test_cli.py, test_config.py, test_banner.py,
+  test_display.py, test_photos.py, test_photo_library.py, test_init_library.py,
+  test_slideshow.py, test_logging_setup.py — **96 tests**.
+- `scripts/`: deploy.sh (rsync excludes `.deps/`, `logs/`, `data/`, `.venv/`, tests, ...),
+  remote.sh, doctor.sh, rpi/{env.sh,python.sh,run.sh,debug.sh,install-deps.sh,bootstrap.sh,
+  install-service.sh}.
+- `deploy/ukukhumbula.service` (oneshot template; service mode still open),
+  `deploy.conf.example` (deploy.conf local/ignored). `Makefile`, `pyproject.toml` (entry
+  ukukhumbula.cli:cli), `.github/workflows/ci.yml`; `uv.lock` git-ignored.
+- `README.md` (end-user setup directly on Pi), `DEVELOPMENT.md` (dev workflow),
+  `AGENTS.md`, `requirements.md`, `llms.txt`; `logs/`, `data/`, `.deps/`,
+  `uv.lock`, `.idea/` ignored. No VS Code files; IDE is PyCharm.
 
 ## Commands
 - `make install` (uv sync --extra dev), `make install-deps` (Pi deps incl. qrcode), `make doctor`,
   `make test`, `make lint`, `make format`.
-- `make run [ARGS="--name Pi"]`, `make run-local` (simulate), `make run-remote`, `make deploy`.
+- `make run [ARGS=...]`, `make run-local` (simulate), `make run-remote`, `make deploy`.
 - `make script ARGS="path.py"`, `make python ARGS="--version"`.
 - `make debug`, `make debug-script ARGS="path.py"`, `make service-install`, `make logs`,
   `make status`, `make restart`, `make stop`.
 
 ## Constraints (mandatory)
-- Banner copy/style/order/layout fixed unless user asks: centred single column header (top) -> QR
-  (low, top at 50% height) -> attribution lines (bottom); "Memorias 3" largest in Alkatra weight
-  700 (~95 px, max 82% width, padding below top stripe); "Project Ukukhumbula" Alkatra weight 500
-  (no italic) + "Designed and Built by **Ujjal Dey**." weight 700 rest 500, smaller (~19/14 px);
-  NO date/time; QR placeholder until real link; **single font Alkatra only** (no other fonts).
-- Always clear screen + deep sleep on start/finish/SIGINT/SIGTERM/error; clean exit 0 on interrupt.
-- Python 3.9+ compatible even though remote Pi is 3.13.5; keep qrcode<8.3; update install script +
-  README/AGENTS/requirements/llms for any dependency/config/behaviour change.
-- Low CPU/memory 24x7: no busy loops, bounded state/caches, close resources, lazy imports and lazy
-  %s logging; PEP 8/ruff, DRY, modular code, tests mirror modules, no leaks.
-- Never commit deploy.conf, .env*, keys/tokens, .venv, .deps, logs, caches, uv.lock, .idea, or real
-  IPs/hostnames/remote paths in tracked docs (use placeholders like <pi-host>, <RPI_DIR>).
+- Banner copy/style/order/layout fixed unless user asks: centred single column header ->
+  QR (low, top 50% height) -> attribution lines; "Memorias 3" Alkatra 700 (~95 px, max 82%
+  width); "Project Ukukhumbula" Alkatra 500 (no italic) + "Designed and Built by **Ujjal
+  Dey**." weight 700 rest 500 (~19/14 px); no date/time; single font Alkatra only.
+- User-changeable settings live in DB `settings`, not config.ini; tables are plural
+  (`photos`, `settings`) with `created_at`/`updated_at`; DB `data/` git-ignored/rsync-excluded.
+- Fresh install has no photos: `photos/` empty + DB `photos` table empty; install runs
+  `init_library`; no sample photos committed/generated. When none visible, after banner
+  show "No photos found" / "Add photos to get started" for 30s, then clear the screen and exit cleanly.
+  Dev/test sample photos may remain in ignored local `photos/` (not committed).
+- Cleanup: clear + deep sleep on start/normal finish/error. **TODO(dev-fast-interrupt):**
+  SIGINT/SIGTERM currently fast-exits via `close(clear=False)` (deep sleep without slow
+  clear, no calls if already asleep) — temporary dev shortcut; restore clear + deep
+  sleep on interruption (or gate behind dev-only option) before dev completion.
+- Python 3.9+ compatible; qrcode<8.3; update install script + README/AGENTS/requirements/llms
+  for dependency/config/behaviour changes.
+- Low CPU/memory 24x7: no busy loops, bounded state, close resources, lazy imports/log %s;
+  PEP 8/ruff, DRY, modular code, tests mirror modules, no leaks.
+- Never commit deploy.conf, .env*, keys/tokens, .venv, .deps, logs, data, caches, uv.lock,
+  .idea, user photos, or real IPs/hostnames/remote paths in tracked docs (use placeholders).
 
 ## Git
 - origin = git@github.com:ujjaldey/Ukukhumbula.git (branch develop);
-  template = Raspberry-PI-Remote-Development (reference only).
+  template = Raspberry-PI-Remote-Development (reference only; never push to template).
 - NEVER commit unless the user explicitly asks; ask first. Push to origin only after a finished
-  feature/milestone or when user asks explicitly; never push to template.
-- Last local commits: ef1be6d configurable display selection; ba2c3cd e-Paper dependency installer.
-  Banner work + all design changes were committed and pushed to origin on 2026-12-26 at the user's request.
+  feature/milestone or when user asks explicitly.
+- Last pushed commit: 95e364b. Slideshow/photo-library/seed-photo/DB/color-mode/fast-interrupt
+  work is currently uncommitted in the working tree (seed photos were explicitly requested to
+  be committed; ask before committing anything else).
 
-## Not yet implemented
-- Image display behaviour beyond the banner: image source, continuous refresh loop/schedule,
-  selection/ordering, image processing, systemd service. Hardware, config selection, deps, banner
-  are done/verified. Remaining questions are in requirements.md section 6.2 — confirm with user.
-  Paused old draft sits in git stash (stash@{0}); reference only.
+## Not yet implemented / open
+- Final Pi hardware verification of slideshow + colour modes + palette seed photos.
+- Systemd service mode (`Type=simple` + restart policy) pending user confirmation.
+- Favourites weighting/UI, web control/monitoring still open in requirements.md section 6.2.
+  **TODO (future):** user can select to display favourite images only for the next N
+  minutes, then revert to normal selection.

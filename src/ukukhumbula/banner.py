@@ -24,8 +24,11 @@ FONT_DIR = PROJECT_ROOT / "assets" / "fonts"
 FONT_FILE = "Alkatra.ttf"  # Alkatra variable font: weight axis 400-700
 BODY_WEIGHT = 500
 BOLD_WEIGHT = 700
+NORMAL_WEIGHT = 400  # regular Alkatra weight for plain message screens
 
 BANNER_TITLE = "Memorias 3"
+EMPTY_TITLE = "No photos found"
+EMPTY_SUBTITLE = "Add photos to get started"
 BANNER_LINES = (
     "Project Ukukhumbula",
     "Designed and Built by Ujjal Dey.",
@@ -235,8 +238,30 @@ def render_banner(
     return image
 
 
-def show_banner(display: Display, config: DisplayConfig, stop: threading.Event) -> bool:
-    """Open the display, show the banner for `banner_seconds`, then always clean up.
+def render_no_photos(size: tuple[int, int]) -> Image.Image:
+    """Render a simple plain message screen: 'No photos found' / 'Add photos to get started'"""
+    width, height = size
+    if width <= 0 or height <= 0:
+        raise ValueError(f"size must be positive, got {size}")
+    image = Image.new("RGB", size, WHITE)
+    draw = ImageDraw.Draw(image)
+    margin_x = max(12, width // 20)
+    max_width = min(width - 2 * margin_x, int(width * 0.72))
+    center_x = width // 2
+    font_size = int(height * 0.085)
+    # Both lines share the same regular-weight size, fitted to the panel width.
+    first = _fit_rich_size(((EMPTY_SUBTITLE, NORMAL_WEIGHT),), max_width, font_size)
+    second = _fit_rich_size(((EMPTY_TITLE, NORMAL_WEIGHT),), max_width, font_size)
+    font = _load_font(min(first, second), NORMAL_WEIGHT)
+    _draw_centered(draw, center_x, int(height * 0.43), EMPTY_TITLE, font, BLACK)
+    _draw_centered(draw, center_x, int(height * 0.56), EMPTY_SUBTITLE, font, BLACK)
+    return image
+
+
+def show_banner(
+    display: Display, config: DisplayConfig, seconds: float, stop: threading.Event
+) -> bool:
+    """Open the display, show the banner for `seconds` seconds, then always clean up.
 
     The screen is cleared on start, the banner is displayed for the configured
     duration, and on completion, interruption (SIGINT/SIGTERM via `stop`) or error
@@ -256,12 +281,18 @@ def show_banner(display: Display, config: DisplayConfig, stop: threading.Event) 
             return False
         banner = render_banner((config.width, config.height))
         display.show(banner)
-        log.info("banner: showing for %gs on %s", config.banner_seconds, config.driver)
-        if stop.wait(config.banner_seconds):
+        log.info("banner: showing for %gs on %s", seconds, config.driver)
+        if stop.wait(seconds):
             log.info("banner: interrupted; cleaning up display")
         else:
             completed = True
             log.info("banner: done; cleaning up display")
     finally:
-        display.close()
+        # TODO(dev-fast-interrupt): TEMPORARY DEVELOPMENT SHORTCUT.
+        # On SIGINT/SIGTERM this skips the slow full Clear() refresh and only puts the
+        # panel to deep sleep so Ctrl-C returns quickly (the image stays visible until
+        # the next run). Before development is finished, restore the proper cleanup:
+        # always clear + deep sleep on interruption (or gate the fast path behind an
+        # explicit dev-only option and default to clear).
+        display.close(clear=not stop.is_set())
     return completed

@@ -56,6 +56,8 @@ rsync -az --delete \
   --exclude '.env' \
   --exclude '.env.*' \
   --exclude 'logs/' \
+  --exclude 'data/' \
+  --exclude 'photos/' \
   "$ROOT/" "$TARGET:$RPI_DIR/"
 
 echo "==> Preparing the virtualenv on the Pi"

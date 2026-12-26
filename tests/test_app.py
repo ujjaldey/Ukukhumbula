@@ -5,11 +5,49 @@ from __future__ import annotations
 import logging
 import platform
 import sys
+import threading
+from pathlib import Path
 
 import pytest
+from PIL import Image
 
 from ukukhumbula.app import greet, run, runtime_info
-from ukukhumbula.config import Config, DisplayConfig
+from ukukhumbula.config import Config, DisplayConfig, SlideshowConfig
+from ukukhumbula.photo_library import (
+    SETTING_BANNER_SECONDS,
+    SETTING_SHOW_BANNER,
+    open_library,
+    set_setting,
+)
+
+
+class ScriptedStop(threading.Event):
+    def __init__(self, on_wait) -> None:
+        super().__init__()
+        self._on_wait = on_wait
+        self.waits = 0
+
+    def wait(self, timeout: float | None = None) -> bool:
+        self.waits += 1
+        self._on_wait(self.waits)
+        return super().wait(timeout)
+
+
+def _make_config(
+    tmp_path: Path, *, banner_seconds: float = 0.01, show_banner: bool = True
+) -> Config:
+    photos_dir = tmp_path / "photos"
+    photos_dir.mkdir()
+    Image.new("RGB", (40, 20), "red").save(photos_dir / "a.png")
+    db_path = tmp_path / "data" / "ukukhumbula.db"
+    connection = open_library(db_path)
+    set_setting(connection, SETTING_BANNER_SECONDS, str(banner_seconds))
+    set_setting(connection, SETTING_SHOW_BANNER, "1" if show_banner else "0")
+    connection.close()
+    return Config(
+        display=DisplayConfig(width=32, height=16),
+        slideshow=SlideshowConfig(photos_dir=str(photos_dir), db_path=str(db_path)),
+    )
 
 
 def test_greet_default() -> None:
@@ -28,19 +66,119 @@ def test_runtime_info_describes_runtime() -> None:
     assert f"executable={sys.executable}" in info
 
 
-def test_run_logs_and_shows_banner_then_cleans_up(
-    caplog: pytest.LogCaptureFixture, recording_display
+def test_run_shows_db_banner_then_slideshow_and_cleans_up(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture, recording_display
 ) -> None:
-    config = Config(
-        display=DisplayConfig(driver="epd7in5_V2", width=800, height=480, banner_seconds=0.01)
-    )
-    with caplog.at_level(logging.INFO, logger="ukukhumbula"):
-        completed = run("Pi", config, display=recording_display)
+    config = _make_config(tmp_path, banner_seconds=0.01)
+    stop = ScriptedStop(lambda n: stop.set() if n >= 2 else None)
 
-    assert completed is True
+    with caplog.at_level(logging.INFO, logger="ukukhumbula"):
+        result = run("Pi", config, stop=stop, display=recording_display)
+
+    assert result is None
     assert "Hello, Pi!" in caplog.text
     assert f"host={platform.node()}" in caplog.text
-    assert "display=epd7in5_V2 size=800x480 banner_seconds=0.01s" in caplog.text
-    assert recording_display.calls == ["open", "clear", "show", "close"]
-    assert recording_display.images[0].size == (800, 480)
-    assert recording_display.images[0].mode == "RGB"
+    assert "display=epd5in65f size=32x16 color_mode=auto" in caplog.text
+    assert "banner: enabled for 0.01s" in caplog.text
+    assert "banner: showing for 0.01s on epd5in65f" in caplog.text
+    assert "banner: done; cleaning up display" in caplog.text
+    assert "slideshow: showing a.png (display_count=1, interval=1 min)" in caplog.text
+    # Banner: open -> clear -> show -> close, then slideshow: open -> show -> sleep;
+    # fast cleanup on stop: close_fast (already asleep, no clear).
+    assert recording_display.calls == [
+        "open",
+        "clear",
+        "show",
+        "close",
+        "open",
+        "show",
+        "sleep",
+        "close_fast",
+    ]
+    assert len(recording_display.images) == 2
+    assert recording_display.images[0].size == (32, 16)
+    assert recording_display.images[1].size == (32, 16)
+
+
+def test_run_skips_banner_when_disabled_in_db(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture, recording_display
+) -> None:
+    config = _make_config(tmp_path, show_banner=False)
+    stop = ScriptedStop(lambda n: stop.set() if n >= 1 else None)
+
+    with caplog.at_level(logging.INFO, logger="ukukhumbula"):
+        run("Pi", config, stop=stop, display=recording_display)
+
+    assert "banner: disabled in DB settings; skipping" in caplog.text
+    assert "banner: showing" not in caplog.text
+    assert recording_display.calls == ["open", "show", "sleep", "close_fast"]
+    assert len(recording_display.images) == 1
+
+
+def test_run_skips_banner_and_slideshow_when_interrupted_before_start(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture, recording_display
+) -> None:
+    config = _make_config(tmp_path)
+    stop = threading.Event()
+    stop.set()
+    with caplog.at_level(logging.INFO, logger="ukukhumbula"):
+        run("Pi", config, stop=stop, display=recording_display)
+    assert recording_display.calls == []
+    assert "banner: showing" not in caplog.text
+    assert "slideshow: showing" not in caplog.text
+
+
+def test_run_creates_first_run_db_and_uses_seeded_settings(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture, recording_display
+) -> None:
+    photos_dir = tmp_path / "photos"
+    photos_dir.mkdir()
+    Image.new("RGB", (40, 20), "red").save(photos_dir / "a.png")
+    db_path = tmp_path / "data" / "ukukhumbula.db"
+    config = Config(
+        display=DisplayConfig(width=32, height=16),
+        slideshow=SlideshowConfig(photos_dir=str(photos_dir), db_path=str(db_path)),
+    )
+    stop = ScriptedStop(lambda n: stop.set() if n >= 1 else None)
+
+    with caplog.at_level(logging.INFO, logger="ukukhumbula"):
+        run("Pi", config, stop=stop, display=recording_display)
+
+    assert db_path.is_file()
+    # Seeded show_banner is false for now, so only the slideshow runs.
+    assert "banner: disabled in DB settings; skipping" in caplog.text
+    assert recording_display.calls == ["open", "show", "sleep", "close_fast"]
+
+
+def test_run_shows_no_photos_message_after_banner(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture, recording_display
+) -> None:
+    photos_dir = tmp_path / "photos"
+    db_path = tmp_path / "data" / "ukukhumbula.db"
+    connection = open_library(db_path)
+    set_setting(connection, SETTING_BANNER_SECONDS, "0.01")
+    set_setting(connection, SETTING_SHOW_BANNER, "1")
+    connection.close()
+    config = Config(
+        display=DisplayConfig(width=32, height=16),
+        slideshow=SlideshowConfig(photos_dir=str(photos_dir), db_path=str(db_path)),
+    )
+    stop = ScriptedStop(lambda n: stop.set() if n >= 2 else None)
+
+    with caplog.at_level(logging.INFO, logger="ukukhumbula"):
+        run("Pi", config, stop=stop, display=recording_display)
+
+    assert photos_dir.is_dir() and list(photos_dir.iterdir()) == []
+    # Banner first (open/clear/show/close), then the no-photos message (open/show/sleep).
+    assert recording_display.calls == [
+        "open",
+        "clear",
+        "show",
+        "close",
+        "open",
+        "show",
+        "sleep",
+        "close_fast",
+    ]
+    assert len(recording_display.images) == 2
+    assert "no photos found - add photos" in caplog.text

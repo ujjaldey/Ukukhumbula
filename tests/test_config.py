@@ -10,6 +10,7 @@ from ukukhumbula.config import (
     Config,
     ConfigError,
     DisplayConfig,
+    SlideshowConfig,
     config_path,
     load_config,
 )
@@ -23,32 +24,42 @@ def _write_config(tmp_path: Path, text: str) -> Path:
     return path
 
 
-def test_shipped_config_selects_dev_panel() -> None:
-    # config.ini is user-editable (e.g. banner_seconds may be changed while testing),
-    # so only the panel selection defaults are asserted here.
+def test_shipped_config_selects_dev_panel_and_slideshow_defaults() -> None:
     cfg = load_config(PROJECT_ROOT / "config.ini")
     assert (cfg.display.driver, cfg.display.width, cfg.display.height) == (
         "epd5in65f",
         600,
         448,
     )
-    assert cfg.display.banner_seconds > 0
+    assert cfg.display.color_mode == "auto"
     assert cfg.display.module == "waveshare_epd.epd5in65f"
+    assert cfg.slideshow == SlideshowConfig(photos_dir="photos", db_path="data/ukukhumbula.db")
 
 
-def test_load_config_valid_for_another_panel(tmp_path: Path) -> None:
+def test_load_config_valid_for_another_panel_and_slideshow(tmp_path: Path) -> None:
     path = _write_config(
         tmp_path,
-        "[display]\ndriver = epd7in5_V2\nwidth = 800\nheight = 480\nbanner_seconds = 12.5\n",
+        "[display]\n"
+        "driver = epd7in5_V2\nwidth = 800\nheight = 480\n"
+        "color_mode = mono\n"
+        "[slideshow]\nphotos_dir = photos_custom\ndb_path = /tmp/ukk.db\n",
     )
     assert load_config(path) == Config(
-        display=DisplayConfig(driver="epd7in5_V2", width=800, height=480, banner_seconds=12.5)
+        display=DisplayConfig(
+            driver="epd7in5_V2",
+            width=800,
+            height=480,
+            color_mode="mono",
+        ),
+        slideshow=SlideshowConfig(photos_dir="photos_custom", db_path="/tmp/ukk.db"),
     )
 
 
-def test_load_config_defaults_banner_seconds(tmp_path: Path) -> None:
+def test_load_config_defaults_color_mode_and_optional_slideshow(tmp_path: Path) -> None:
     path = _write_config(tmp_path, "[display]\ndriver = epd7in5_V2\nwidth = 800\nheight = 480\n")
-    assert load_config(path).display.banner_seconds == 5.0
+    cfg = load_config(path)
+    assert cfg.display.color_mode == "auto"
+    assert cfg.slideshow == SlideshowConfig()
 
 
 def test_config_path_resolution(tmp_path: Path) -> None:
@@ -68,9 +79,9 @@ def test_config_path_resolution(tmp_path: Path) -> None:
         "[display]\ndriver = epd5in65f\nwidth = abc\nheight = 448\n",
         "[display]\ndriver = epd5in65f\nwidth = 0\nheight = 448\n",
         "[display]\ndriver = epd5in65f\nwidth = 600\n",
-        "[display]\ndriver = epd5in65f\nwidth = 600\nheight = 448\nbanner_seconds = 0\n",
-        "[display]\ndriver = epd5in65f\nwidth = 600\nheight = 448\nbanner_seconds = -2\n",
-        "[display]\ndriver = epd5in65f\nwidth = 600\nheight = 448\nbanner_seconds = abc\n",
+        "[display]\ndriver = epd5in65f\nwidth = 600\nheight = 448\ncolor_mode = cmyk\n",
+        "[display]\ndriver = epd5in65f\nwidth = 600\nheight = 448\n[slideshow]\nphotos_dir =\n",
+        "[display]\ndriver = epd5in65f\nwidth = 600\nheight = 448\n[slideshow]\ndb_path =   \n",
     ],
 )
 def test_load_config_rejects_invalid(tmp_path: Path, text: str) -> None:
