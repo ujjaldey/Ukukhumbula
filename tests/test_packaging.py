@@ -11,6 +11,25 @@ def _read(path: str) -> str:
     return (ROOT / path).read_text(encoding="utf-8")
 
 
+def test_readme_has_project_status_badges() -> None:
+    readme = _read("README.md")
+    for badge in (
+        "github/actions/workflow/status/ujjaldey/Ukukhumbula/ci.yml?branch=develop&label=build",
+        "github/actions/workflow/status/ujjaldey/Ukukhumbula/release.yml?label=release%20build",
+        "badge/tests-230%20passed-brightgreen",
+        "github/v/release/ujjaldey/Ukukhumbula",
+        "github/downloads/ujjaldey/Ukukhumbula/total",
+        "badge/Python-3.14",
+        "badge/Raspberry%20Pi-Any%20model",
+        "badge/Raspberry%20Pi%20OS-Debian%20based",
+        "badge/Waveshare-e--Paper",
+        "badge/SQLite-3",
+        "badge/code%20style-ruff",
+        "badge/License-Personal%20Use%20(Non--Commercial)",
+    ):
+        assert badge in readme
+
+
 def test_ci_runs_lint_and_tests_for_every_commit() -> None:
     ci = _read(".github/workflows/ci.yml")
     assert "push:" in ci and "pull_request:" in ci
@@ -41,6 +60,10 @@ def test_release_workflow_builds_wheel_and_rpi_zip_on_release_branch() -> None:
     assert "\\${GITHUB_REPOSITORY}" not in release
     assert "\\${{ github.repository }}" not in release
     assert "memorias3-rpi-package-${{ steps.semantic_version.outputs.version }}" in release
+    assert "Full instructions are in \\`README.md\\` inside the zip." in release
+    assert "also \\`USER_GUIDE.md\\` in the repository" not in release
+    assert "cd -" in release and "cd ~" not in release
+    assert "default: \\`epd7in3e\\`, 800×480" in release
 
 
 def test_package_script_builds_wheel_and_zip_layout() -> None:
@@ -52,6 +75,7 @@ def test_package_script_builds_wheel_and_zip_layout() -> None:
     assert 'cp "$ROOT/packaging/memorias3"' in script
     assert 'cp "$ROOT/config.ini"' in script
     assert 'cp "$ROOT/USER_GUIDE.md" "$STAGE/README.md"' in script
+    assert 'cp "$ROOT/LICENSE" "$STAGE/LICENSE"' in script
     assert 'RELEASE_VERSION="${RELEASE_VERSION:-${VERSION:-}}"' in script
     assert 'basename "$WHEEL"' in script
     wheel = _read("pyproject.toml")
@@ -61,8 +85,19 @@ def test_package_script_builds_wheel_and_zip_layout() -> None:
 
 def test_user_guide_is_packaged_and_has_service_commands() -> None:
     guide = _read("USER_GUIDE.md")
-    assert "bash install.sh" in guide
-    assert "unzip /tmp/memorias3-rpi.zip -d /tmp/memorias3-installer" in guide
+    license_text = _read("LICENSE")
+    assert "Personal Use License (Non-Commercial)" in license_text
+    assert "Commercial use of any kind" in license_text
+    assert "commercial use is prohibited" in guide.lower()
+    assert "cd /tmp/memorias3-installer\ncat README.md\nbash install.sh\ncd -" in guide
+    assert "unzip memorias3-0.0.6-rpi.zip -d /tmp/memorias3-installer" in guide
+    assert "/tmp/memorias3-rpi.zip" not in guide
+    assert "cd ~" not in guide
+    assert "Extracted installer folder is your current directory" not in guide
+    assert "cd -\nrm -rf /tmp/memorias3-installer memorias3-0.0.6-rpi.zip" in guide
+    assert (
+        "If `/tmp/memorias3-installer` still exists after installation, you can safely delete it"
+    ) in guide
     assert "releases/latest" in guide and "browser_download_url" in guide
     assert "repository is private" not in guide and "GH_TOKEN" not in guide
     assert "~/memorias3 -> /opt/memorias3" in guide
@@ -81,6 +116,7 @@ def test_pi_installer_prompts_display_installs_service_and_commands() -> None:
     assert "read -rp" in installer
     assert "epd5in65f" in installer and "epd7in5_V2" in installer
     assert 'DRIVER="epd7in3e"; WIDTH=800; HEIGHT=480' in installer
+    assert "1) 7.3inch e-Paper (E)" in installer and "[default]" in installer
     assert "python3-venv" in installer and "python3-gpiozero" in installer
     assert "pillow-heif" in installer and "rawpy" in installer
     assert "qrcode" in installer and "waveshare/e-Paper.git" in installer
@@ -93,10 +129,16 @@ def test_pi_installer_prompts_display_installs_service_and_commands() -> None:
     assert "AmbientCapabilities=CAP_NET_BIND_SERVICE" in installer
     assert "Keeping existing $INSTALL_DIR/config.ini" in installer
     assert 'rm -rf -- "$EXTRACT_DIR"' in installer
+    assert 'CURRENT_DIR="$(pwd -P' in installer
+    assert "Extracted installer folder is your current directory; keeping it" in installer
+    assert "cd - && rm -rf /tmp/memorias3-installer memorias3-$WHEEL_VERSION-rpi.zip" in installer
+    assert "cd ~" not in installer
+    assert "/tmp/memorias3-rpi.zip" not in installer
     assert 'run_as_user ln -sfn "$INSTALL_DIR" "$LINK_PATH"' in installer
     assert 'LINK_PATH="$RUN_HOME/memorias3"' in installer
     assert "version.txt" in installer and 'WHEELS_DIR="$INSTALL_DIR/wheels"' in installer
     assert 'cp -f "$SCRIPT_DIR/README.md" "$INSTALL_DIR/README.md"' in installer
+    assert 'cp -f "$SCRIPT_DIR/LICENSE" "$INSTALL_DIR/LICENSE"' in installer
     assert "force-reinstall" in installer
     assert "install_dep_if_missing" in installer
     assert 'rm -rf -- "$EXTRACT_DIR"' in installer

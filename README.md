@@ -1,8 +1,25 @@
 # UKUKHUMBULA (Memorias3)
 
-A personal Python e-ink photo frame for the **Raspberry Pi**: it shows a startup
-banner, rotates photos from a local SQLite-backed library on a Waveshare e-Paper
-display, and provides a built-in hostname web UI for controls, uploads and settings.
+<p align="center">
+  <a href="https://github.com/ujjaldey/Ukukhumbula/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/ujjaldey/Ukukhumbula/ci.yml?branch=develop&label=build" alt="Build passing"></a>
+  <a href="https://github.com/ujjaldey/Ukukhumbula/actions/workflows/ci.yml"><img src="https://img.shields.io/badge/tests-230%20passed-brightgreen" alt="Tests passing"></a>
+  <a href="https://github.com/ujjaldey/Ukukhumbula/actions/workflows/release.yml"><img src="https://img.shields.io/github/actions/workflow/status/ujjaldey/Ukukhumbula/release.yml?label=release%20build" alt="Release build"></a>
+  <a href="https://github.com/ujjaldey/Ukukhumbula/releases/latest"><img src="https://img.shields.io/github/v/release/ujjaldey/Ukukhumbula?display_name=tag&label=release" alt="Release tag"></a>
+  <a href="https://github.com/ujjaldey/Ukukhumbula/releases"><img src="https://img.shields.io/github/downloads/ujjaldey/Ukukhumbula/total?label=downloads" alt="Release downloads"></a>
+  <a href="https://www.python.org/downloads/"><img src="https://img.shields.io/badge/Python-3.14-3776AB?logo=python&logoColor=white" alt="Python 3.14"></a>
+  <a href="https://www.raspberrypi.com/"><img src="https://img.shields.io/badge/Raspberry%20Pi-Any%20model-C51A4A?logo=raspberrypi&logoColor=white" alt="Raspberry Pi (any model, including Zero)"></a>
+  <a href="https://www.raspberrypi.com/software/"><img src="https://img.shields.io/badge/Raspberry%20Pi%20OS-Debian%20based-C51A4A?logo=raspberrypi&logoColor=white" alt="Raspberry Pi OS (Debian-based)"></a>
+  <a href="https://www.waveshare.com/wiki/Main_Page"><img src="https://img.shields.io/badge/Waveshare-e--Paper-0A7EA4" alt="Waveshare e-Paper"></a>
+  <a href="https://www.sqlite.org/"><img src="https://img.shields.io/badge/SQLite-3-003B57?logo=sqlite&logoColor=white" alt="SQLite"></a>
+  <a href="https://docs.astral.sh/ruff/"><img src="https://img.shields.io/badge/code%20style-ruff-000000" alt="Code style: ruff"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-Personal%20Use%20(Non--Commercial)-orange" alt="License: Personal Use (Non-Commercial)"></a>
+</p>
+
+A personal Python e-ink photo frame for the **Raspberry Pi** (any model, including
+Pi Zero) running **Raspberry Pi OS** (Debian-based; generic Debian works too): it shows
+a startup banner, rotates photos from a local SQLite-backed library on a Waveshare
+e-Paper display, and provides a built-in hostname web UI for controls, uploads and
+settings.
 
 This repository README is for **developers/contributors**. End-user documentation
 ships separately inside every release package.
@@ -63,7 +80,9 @@ make service-install  # install/update the memorias3 systemd unit
   installs apt packages + pinned Waveshare driver/decoders + wheel, initializes the
   photo library, installs/enables `memorias3.service` with `CAP_NET_BIND_SERVICE` and
   sudoers restart permissions, writes `/opt/memorias3/version.txt`, stores the wheel in
-  `/opt/memorias3/wheels/`, removes `/tmp/memorias3-installer`, and creates
+  `/opt/memorias3/wheels/`, removes `/tmp/memorias3-installer` when it is not the
+  shell's current directory (and instructs `cd - && rm -rf /tmp/memorias3-installer
+  memorias3-<version>-rpi.zip` after install), and creates
   `~/memorias3 -> /opt/memorias3`. Reinstall preserves `config.ini`, `photos/`, `data/`
   and `logs/`; `memorias3 uninstall [--purge]` is available.
 - **CI (`.github/workflows/ci.yml`):** lint + pytest on every push/PR, Python 3.14.
@@ -85,4 +104,5 @@ USER_GUIDE.md        end-user guide (packaged as README.md inside the release zi
 
 ## License
 
-MIT — see [`LICENSE`](LICENSE).
+**Personal Use License (Non-Commercial)** — free to use and modify for personal,
+non-commercial purposes; commercial use is prohibited. See [`LICENSE`](LICENSE).

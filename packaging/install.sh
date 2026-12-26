@@ -60,22 +60,22 @@ if [[ -f "$INSTALL_DIR/config.ini" ]]; then
   echo "--> Display from config.ini: $DRIVER (${WIDTH}x${HEIGHT})"
 else
   echo "Select your Waveshare e-Paper display type:"
-  echo "  1) 5.65inch e-Paper Module (F)       epd5in65f    600x448  [default]"
-  echo "  2) 7.5inch e-Paper (V2)              epd7in5_V2   800x480"
-  echo "  3) 7.5inch e-Paper (B) V2            epd7in5b_V2  800x480"
-  echo "  4) 2.13inch e-Paper (V3)             epd2in13_V3  122x250"
-  echo "  5) 7.3inch e-Paper (E)               epd7in3e     800x480"
+  echo "  1) 7.3inch e-Paper (E)               epd7in3e     800x480  [default]"
+  echo "  2) 5.65inch e-Paper Module (F)       epd5in65f    600x448"
+  echo "  3) 7.5inch e-Paper (V2)              epd7in5_V2   800x480"
+  echo "  4) 7.5inch e-Paper (B) V2            epd7in5b_V2  800x480"
+  echo "  5) 2.13inch e-Paper (V3)             epd2in13_V3  122x250"
   echo "  6) Custom Waveshare driver"
   read -rp "Display type [1]: " DISPLAY_CHOICE || DISPLAY_CHOICE=""
   DISPLAY_CHOICE="${DISPLAY_CHOICE:-1}"
   case "$DISPLAY_CHOICE" in
-    1) DRIVER="epd5in65f"; WIDTH=600; HEIGHT=448 ;;
-    2) DRIVER="epd7in5_V2"; WIDTH=800; HEIGHT=480 ;;
-    3) DRIVER="epd7in5b_V2"; WIDTH=800; HEIGHT=480 ;;
-    4) DRIVER="epd2in13_V3"; WIDTH=122; HEIGHT=250 ;;
-    5) DRIVER="epd7in3e"; WIDTH=800; HEIGHT=480 ;;
+    1) DRIVER="epd7in3e"; WIDTH=800; HEIGHT=480 ;;
+    2) DRIVER="epd5in65f"; WIDTH=600; HEIGHT=448 ;;
+    3) DRIVER="epd7in5_V2"; WIDTH=800; HEIGHT=480 ;;
+    4) DRIVER="epd7in5b_V2"; WIDTH=800; HEIGHT=480 ;;
+    5) DRIVER="epd2in13_V3"; WIDTH=122; HEIGHT=250 ;;
     6)
-      read -rp "Waveshare driver module name (e.g. epd5in65f): " DRIVER
+      read -rp "Waveshare driver module name (e.g. epd7in3e): " DRIVER
       read -rp "Panel width in pixels: " WIDTH
       read -rp "Panel height in pixels: " HEIGHT
       ;;
@@ -123,6 +123,9 @@ if [[ -f "$SCRIPT_DIR/README.md" ]]; then
   run_as_user cp -f "$SCRIPT_DIR/README.md" "$INSTALL_DIR/README.md"
 elif [[ -f "$SCRIPT_DIR/USER_GUIDE.md" ]]; then
   run_as_user cp -f "$SCRIPT_DIR/USER_GUIDE.md" "$INSTALL_DIR/README.md"
+fi
+if [[ -f "$SCRIPT_DIR/LICENSE" ]]; then
+  run_as_user cp -f "$SCRIPT_DIR/LICENSE" "$INSTALL_DIR/LICENSE"
 fi
 
 install_dep_if_missing() {
@@ -234,10 +237,19 @@ echo
 # a convenient ~/memorias3 symlink to the installed application directory.
 EXTRACT_DIR="$SCRIPT_DIR"
 LINK_PATH="$RUN_HOME/memorias3"
+CURRENT_DIR="$(pwd -P 2>/dev/null || pwd)"
+EXTRACT_DIR_REAL="$(cd "$EXTRACT_DIR" 2>/dev/null && pwd -P || printf '%s' "$EXTRACT_DIR")"
 if [[ "$EXTRACT_DIR" != "/" && "$EXTRACT_DIR" != "$RUN_HOME" && "$EXTRACT_DIR" != "$INSTALL_DIR" \
       && -f "$EXTRACT_DIR/install.sh" && -d "$EXTRACT_DIR/wheel" ]]; then
-  rm -rf -- "$EXTRACT_DIR"
-  echo "--> Removed extracted installer folder: $EXTRACT_DIR"
+  if [[ "$CURRENT_DIR" == "$EXTRACT_DIR_REAL" || "$CURRENT_DIR" == "$EXTRACT_DIR_REAL/"* ]]; then
+    # Never delete the directory the user's shell is currently in (would break
+    # later commands with getcwd errors).
+    echo "--> Extracted installer folder is your current directory; keeping it: $EXTRACT_DIR"
+    echo "    Run 'cd -' and then: rm -rf -- $EXTRACT_DIR memorias3-$WHEEL_VERSION-rpi.zip"
+  else
+    rm -rf -- "$EXTRACT_DIR"
+    echo "--> Removed extracted installer folder: $EXTRACT_DIR"
+  fi
 fi
 if [[ ! -e "$LINK_PATH" || -L "$LINK_PATH" ]]; then
   run_as_user ln -sfn "$INSTALL_DIR" "$LINK_PATH"
@@ -255,4 +267,5 @@ echo "    Photos folder:  $LINK_PATH/photos"
 echo "    Config file:    $LINK_PATH/config.ini"
 echo "    User guide:     $LINK_PATH/README.md"
 echo "    Wheel file:     $LINK_PATH/wheels/$(basename "$WHEEL")"
+echo "    Cleanup:        cd - && rm -rf /tmp/memorias3-installer memorias3-$WHEEL_VERSION-rpi.zip"
 echo "    Data/logs are preserved on reinstall. Uninstall: memorias3 uninstall [--purge]"
