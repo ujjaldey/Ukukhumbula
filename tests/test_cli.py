@@ -296,9 +296,9 @@ def test_cli_banner_cleans_up_and_exits_zero_on_signal(tmp_path: Path, sig: int)
     expected_name = signal.Signals(sig).name
     assert f"received {expected_name}; cleaning up and exiting" in logged
     assert "banner: interrupted; cleaning up display" in logged
-    # Fast interrupt: sleep without the slow full clear refresh.
-    assert "simulated display: entered deep sleep (image preserved, no clear)" in logged
-    assert "simulated display: cleared screen and entered deep sleep" not in logged
+    # Full safe cleanup on interruption: wake, clear and deep sleep.
+    assert "simulated display: cleared screen and entered deep sleep" in logged
+    assert "simulated display: entered deep sleep (image preserved, no clear)" not in logged
 
 
 def test_cli_runs_banner_then_slideshow_and_cleans_up_on_sigint(tmp_path: Path) -> None:
@@ -330,7 +330,7 @@ def test_cli_runs_banner_then_slideshow_and_cleans_up_on_sigint(tmp_path: Path) 
     assert db_file.is_file()
 
 
-def test_cli_slideshow_sigint_fast_exit_without_clear(tmp_path: Path) -> None:
+def test_cli_slideshow_sigint_cleans_up_with_clear(tmp_path: Path) -> None:
     photos_dir = tmp_path / "photos"
     photos_dir.mkdir(exist_ok=True)
     Image.new("RGB", (600, 448), "blue").save(photos_dir / "sample.png")
@@ -353,4 +353,4 @@ def test_cli_slideshow_sigint_fast_exit_without_clear(tmp_path: Path) -> None:
     logged = log_file.read_text(encoding="utf-8")
     assert elapsed < 1.0
     assert "simulated display: entered deep sleep (image preserved)" in logged
-    assert "simulated display: cleared screen and entered deep sleep" not in logged
+    assert "simulated display: cleared screen and entered deep sleep" in logged

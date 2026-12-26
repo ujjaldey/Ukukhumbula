@@ -84,7 +84,7 @@ def test_first_run_creates_db_and_seeds_rows(
     connection = open_library(config.slideshow.db_path)
     assert [photo.filename for photo in list_photos(connection)] == ["a.png", "b.png"]
     assert stop.timeouts == [60.0]  # default interval_minutes = 1 in DB settings
-    assert recording_display.calls == ["open", "show", "sleep", "close_fast"]
+    assert recording_display.calls == ["open", "show", "sleep", "open", "close"]
 
 
 def test_slideshow_shows_least_displayed_photos_and_cleans_up(
@@ -100,7 +100,7 @@ def test_slideshow_shows_least_displayed_photos_and_cleans_up(
     assert shown == 3
     assert len(recording_display.images) == 3
     assert all(image.size == (32, 16) and image.mode == "RGB" for image in recording_display.images)
-    assert recording_display.calls == (["open", "show", "sleep"] * 3) + ["close_fast"]
+    assert recording_display.calls == (["open", "show", "sleep"] * 3) + ["open", "close"]
     connection = open_library(config.slideshow.db_path)
     assert [photo.display_count for photo in list_photos(connection)] == [1, 1, 1]
     assert "slideshow: started" in caplog.text
@@ -127,7 +127,7 @@ def test_slideshow_clears_screen_on_interrupt(tmp_path: Path, recording_display)
     shown = run_slideshow(recording_display, config, stop, now_fn=_midday)
 
     assert shown == 1
-    assert recording_display.calls == ["open", "show", "sleep", "close_fast"]
+    assert recording_display.calls == ["open", "show", "sleep", "open", "close"]
 
 
 def test_slideshow_shows_no_photos_message_when_library_is_empty(
@@ -141,7 +141,7 @@ def test_slideshow_shows_no_photos_message_when_library_is_empty(
         shown = run_slideshow(recording_display, config, stop, now_fn=_midday)
 
     assert shown == 0
-    assert recording_display.calls == ["open", "show", "sleep", "close_fast"]
+    assert recording_display.calls == ["open", "show", "sleep", "open", "close"]
     assert len(recording_display.images) == 1
     assert recording_display.images[0].size == (32, 16)
     assert recording_display.images[0].mode == "RGB"
@@ -159,8 +159,8 @@ def test_slideshow_sleeps_during_sleep_window(
         shown = run_slideshow(recording_display, config, stop, now_fn=lambda: sleep_time)
 
     assert shown == 0
-    # Sleep screen: open -> clear -> show small text -> deep sleep; then fast cleanup.
-    assert recording_display.calls == ["open", "clear", "show", "sleep", "close_fast"]
+    # Sleep screen: open -> clear -> show small text -> deep sleep; then full cleanup.
+    assert recording_display.calls == ["open", "clear", "show", "sleep", "open", "close"]
     assert len(recording_display.images) == 1
     assert recording_display.images[0].size == (32, 16)
     assert stop.timeouts == [5 * 3600.0]  # sleeps until 07:00; location never changes
@@ -213,7 +213,8 @@ def test_slideshow_resumes_after_sleep_window(
         "clear",
         "show",
         "sleep",
-        "close_fast",
+        "open",
+        "close",
     ]
     assert "sleep mode active (01:00-07:00 until 07:00); sleep screen at" in caplog.text
     assert "sleep mode ended; resetting and refreshing display" in caplog.text
@@ -232,7 +233,7 @@ def test_slideshow_ignores_sleep_window_when_disabled(tmp_path: Path, recording_
     shown = run_slideshow(recording_display, config, stop, now_fn=lambda: sleep_time)
 
     assert shown == 1
-    assert recording_display.calls == ["open", "show", "sleep", "close_fast"]
+    assert recording_display.calls == ["open", "show", "sleep", "open", "close"]
 
 
 def test_forced_sleep_screen_is_shown_once_and_does_not_move(
@@ -254,7 +255,7 @@ def test_forced_sleep_screen_is_shown_once_and_does_not_move(
     assert shown == 0
     assert stop.timeouts == [None]  # stays shown until stopped; no periodic updates
     assert len(recording_display.images) == 1
-    assert recording_display.calls == ["open", "clear", "show", "sleep", "close_fast"]
+    assert recording_display.calls == ["open", "clear", "show", "sleep", "open", "close"]
     assert "sleep mode active (forced sleep mode); sleep screen at" in caplog.text
     assert "sleep screen moved" not in caplog.text
 
@@ -464,10 +465,128 @@ def test_slideshow_sleep_now_and_wake_now_resume_immediately(
         "clear",
         "show",
         "sleep",
-        "close_fast",
+        "open",
+        "close",
     ]
     assert "sleep now requested; sleeping until" in caplog.text
     assert "wake up now requested; waking immediately" in caplog.text
+
+
+def test_slideshow_favorites_only_picks_favorite_photo(
+    tmp_path: Path, recording_display, caplog: pytest.LogCaptureFixture
+) -> None:
+    config = _make_config(tmp_path, names=("fav.png", "normal.png"))
+    connection = ensure_library(config.slideshow.db_path, config.slideshow.photos_dir)
+    connection.execute("UPDATE photos SET favorite = 1 WHERE filename = 'fav.png'")
+    connection.commit()
+    connection.close()
+    _set_interval(config, 10)
+    control = SlideshowControl()
+    control.request_favorites_only(60)
+    control.wait_interval(0.01, threading.Event())  # consume the immediate wake request
+    stop = threading.Event()
+    result: list[int] = []
+    thread = threading.Thread(
+        target=lambda: result.append(
+            run_slideshow(
+                recording_display,
+                config,
+                stop,
+                rng=random.Random(1),
+                now_fn=_midday,
+                control=control,
+            )
+        )
+    )
+    with caplog.at_level(logging.INFO, logger="ukukhumbula.slideshow"):
+        thread.start()
+        deadline = time.monotonic() + 3
+        while time.monotonic() < deadline and len(recording_display.images) < 1:
+            time.sleep(0.01)
+        stop.set()
+        control.notify_all()
+        thread.join(timeout=2)
+    assert not thread.is_alive()
+    assert "showing fav.png (id=" in caplog.text
+    assert "showing normal.png" not in caplog.text
+    assert control.favorites_only_active() is True
+
+
+def test_slideshow_next_keeps_favorites_only_until_timer_expires(
+    tmp_path: Path, recording_display, caplog: pytest.LogCaptureFixture
+) -> None:
+    config = _make_config(tmp_path, names=("fav1.png", "fav2.png", "normal.png"))
+    connection = ensure_library(config.slideshow.db_path, config.slideshow.photos_dir)
+    connection.execute("UPDATE photos SET favorite = 1 WHERE filename IN ('fav1.png', 'fav2.png')")
+    connection.commit()
+    connection.close()
+    _set_interval(config, 10)
+    control = SlideshowControl()
+    control.request_favorites_only(60)
+    control.wait_interval(0.01, threading.Event())  # consume immediate activation wake
+    stop = threading.Event()
+    thread = threading.Thread(
+        target=lambda: run_slideshow(
+            recording_display,
+            config,
+            stop,
+            rng=random.Random(1),
+            now_fn=_midday,
+            control=control,
+        )
+    )
+    with caplog.at_level(logging.INFO, logger="ukukhumbula.slideshow"):
+        thread.start()
+        deadline = time.monotonic() + 3
+        while time.monotonic() < deadline and len(recording_display.images) < 1:
+            time.sleep(0.01)
+        control.request_next()
+        deadline = time.monotonic() + 3
+        while time.monotonic() < deadline and len(recording_display.images) < 2:
+            time.sleep(0.01)
+        stop.set()
+        control.notify_all()
+        thread.join(timeout=2)
+    assert not thread.is_alive()
+    assert len(recording_display.images) >= 2
+    assert control.favorites_only_active() is True
+    shown_lines = [line for line in caplog.text.splitlines() if "showing " in line]
+    assert len(shown_lines) >= 2
+    assert "normal.png" not in "\n".join(shown_lines)
+    assert any("fav1.png" in line for line in shown_lines)
+    assert any("fav2.png" in line for line in shown_lines)
+
+
+def test_slideshow_favorites_only_without_favorites_resumes_normal(
+    tmp_path: Path, recording_display, caplog: pytest.LogCaptureFixture
+) -> None:
+    config = _make_config(tmp_path, names=("a.png",))
+    _set_interval(config, 10)
+    control = SlideshowControl()
+    control.request_favorites_only(60)
+    control.wait_interval(0.01, threading.Event())  # consume the immediate wake request
+    stop = threading.Event()
+    thread = threading.Thread(
+        target=lambda: run_slideshow(
+            recording_display,
+            config,
+            stop,
+            rng=random.Random(1),
+            now_fn=_midday,
+            control=control,
+        )
+    )
+    with caplog.at_level(logging.INFO, logger="ukukhumbula.slideshow"):
+        thread.start()
+        deadline = time.monotonic() + 3
+        while time.monotonic() < deadline and len(recording_display.images) < 1:
+            time.sleep(0.01)
+        stop.set()
+        control.notify_all()
+        thread.join(timeout=2)
+    assert not thread.is_alive()
+    assert "no visible favorite photos; ending favorites-only mode" in caplog.text
+    assert control.favorites_only_active() is False
 
 
 def test_slideshow_show_now_displays_requested_photo_immediately(
@@ -538,7 +657,7 @@ def test_single_photo_by_filename_and_id_shows_forever(
         finally:
             connection.close()
         assert shown is True
-        assert display.calls == ["open", "show", "sleep", "close_fast"]
+        assert display.calls == ["open", "show", "sleep", "open", "close"]
         assert len(display.images) == 1
         assert display.images[0].size == (32, 16)
         assert f"single-photo mode: showing b.png (id={items['b.png'].id}) forever" in caplog.text
@@ -609,6 +728,6 @@ def test_slideshow_handles_display_error_and_cleans_up(
 
     assert shown == 0
     assert "cannot show a.png" in caplog.text
-    assert recording_display.calls == ["open", "close", "close_fast"]
+    assert recording_display.calls == ["open", "close", "open", "close"]
     connection = open_library(config.slideshow.db_path)
     assert [photo.display_count for photo in list_photos(connection)] == [0]

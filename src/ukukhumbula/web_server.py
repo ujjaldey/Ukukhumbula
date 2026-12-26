@@ -452,6 +452,20 @@ class WebRequestHandler(BaseHTTPRequestHandler):
             if history_index < 0 or history_index >= len(self.app.history):
                 raise ValueError(f"history index out of range: {history_index}")
             control.request_history_index(history_index)
+        elif action == "favorites_only":
+            connection = open_library(self.app.config.slideshow.db_path)
+            try:
+                has_visible_favorite = any(
+                    item.visible and item.favorite for item in list_photos(connection)
+                )
+            finally:
+                connection.close()
+            if not has_visible_favorite:
+                raise ValueError(
+                    "no visible favorite photos; mark at least one photo as favorite first"
+                )
+            control.request_favorites_only()
+            log.info("web: favorites-only slideshow requested for 6 hours")
         elif action == "sleep_now":
             control.request_sleep_now()
         elif action == "wake_now":

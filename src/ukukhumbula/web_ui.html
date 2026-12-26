@@ -225,6 +225,7 @@
         <div class="d-flex flex-wrap gap-2 controls-row mt-2">
           <button class="btn btn-outline-danger" id="btn-sleep-now"><i class="fa-solid fa-moon me-2"></i>Sleep now</button>
           <button class="btn btn-outline-info" id="btn-wake-now" disabled><i class="fa-solid fa-sun me-2"></i>Wake up now</button>
+          <button class="btn btn-outline-warning" id="btn-favorites-only" title="Show only favorite photos for the next 6 hours"><i class="fa-regular fa-star me-2"></i>Favorites only (6h)</button>
         </div>
       </div>
     </div>
@@ -534,7 +535,7 @@
 
   const ACTION_BUTTON_IDS = [
     "btn-prev", "btn-pause", "btn-next", "btn-sleep-now", "btn-wake-now",
-    "btn-show-now", "btn-toggle-fav", "btn-toggle-visible"
+    "btn-favorites-only", "btn-show-now", "btn-toggle-fav", "btn-toggle-visible"
   ];
   let busyButton = null;
   let busyIcon = null;
@@ -555,6 +556,7 @@
       "btn-next": slideshow && !paused,
       "btn-sleep-now": slideshow,
       "btn-wake-now": sleeping,
+      "btn-favorites-only": slideshow,
       "btn-show-now": slideshow
     };
     for (const id of ACTION_BUTTON_IDS) {
@@ -721,6 +723,22 @@
     pauseBtn.dataset.paused = paused ? "1" : "0";
     pauseBtn.className = "btn fw-semibold " + (paused ? "btn-info" : "btn-warning");
     pauseBtn.innerHTML = paused ? '<i class="fa-solid fa-play me-2"></i>Resume' : '<i class="fa-solid fa-pause me-2"></i>Pause';
+    const favOnlyBtn = $("btn-favorites-only");
+    if (favOnlyBtn) {
+      if (slide.favorites_only) {
+        const secs = Math.max(0, Number(slide.favorites_only_remaining_seconds || 0));
+        const hours = Math.floor(secs / 3600);
+        const mins = Math.floor((secs % 3600) / 60);
+        const left = hours > 0 ? hours + "h " + mins + "m" : mins + "m";
+        favOnlyBtn.className = "btn btn-warning fw-semibold";
+        favOnlyBtn.innerHTML = '<i class="fa-solid fa-star me-2"></i>Favorites only · ' + left;
+        favOnlyBtn.title = "Only favorite photos are shown; " + left + " remaining (click to reset to 6 hours)";
+      } else {
+        favOnlyBtn.className = "btn btn-outline-warning";
+        favOnlyBtn.innerHTML = '<i class="fa-regular fa-star me-2"></i>Favorites only (6h)';
+        favOnlyBtn.title = "Show only favorite photos for the next 6 hours";
+      }
+    }
     renderHistory(status.history);
     updateControlButtonStates();
   }
@@ -868,6 +886,7 @@
       : action === "next" ? "btn-next"
       : action === "sleep_now" ? "btn-sleep-now"
       : action === "wake_now" ? "btn-wake-now"
+      : action === "favorites_only" ? "btn-favorites-only"
       : "btn-pause";
     const button = $(buttonId);
     const slide = state.status && state.status.slideshow ? state.status.slideshow : null;
@@ -912,6 +931,13 @@
           && (status.slideshow.mode === "no_photos" || status.slideshow.current_photo_id != null);
         renderStatus(state.status);
       }
+    } else if (action === "favorites_only") {
+      if (state.status && state.status.slideshow) {
+        state.status.slideshow.favorites_only = true;
+        state.status.slideshow.favorites_only_remaining_seconds = 6 * 60 * 60;
+        predicate = (status) => status.slideshow.favorites_only === true;
+        renderStatus(state.status);
+      }
     }
     try {
       const result = await api("/api/control", {
@@ -922,6 +948,7 @@
         renderStatus(state.status);
       } else {
         await waitForStatus(predicate, timeoutMs);
+        if (action === "favorites_only") toast("Showing only favorite photos for 6 hours");
       }
     } catch (err) {
       toast(err.message, true);
@@ -935,6 +962,7 @@
   $("btn-prev").addEventListener("click", () => control("previous"));
   $("btn-sleep-now").addEventListener("click", () => control("sleep_now"));
   $("btn-wake-now").addEventListener("click", () => control("wake_now"));
+  $("btn-favorites-only").addEventListener("click", () => control("favorites_only"));
   $("btn-header-refresh").addEventListener("click", refreshCurrentPage);
 
   async function waitForRestartAndReload() {

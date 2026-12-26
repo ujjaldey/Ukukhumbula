@@ -295,16 +295,18 @@ def pick_next_photo(
     *,
     rng: random.Random | None = None,
     exclude_ids: Collection[int] = (),
+    favorites_only: bool = False,
 ) -> PhotoItem | None:
     """Pick a random visible photo with priority for the least-displayed ones.
 
-    Only rows with visible = 1 are eligible. Among them, the minimum display_count
-    is found and a random photo is chosen from those with that count, so every photo
-    gets a fair turn (counts never drift more than one apart).
+    Only rows with visible = 1 are eligible (and favorite = 1 when `favorites_only`
+    is True). Among them, the minimum display_count is found and a random photo is
+    chosen from those with that count, so every eligible photo gets a fair turn.
     """
+    where = "visible = 1 AND favorite = 1" if favorites_only else "visible = 1"
     rows = connection.execute(
         "SELECT id, filename, visible, favorite, display_count, created_at, updated_at "
-        "FROM photos WHERE visible = 1 ORDER BY filename"
+        f"FROM photos WHERE {where} ORDER BY filename"
     ).fetchall()
     excluded = set(exclude_ids)
     items = [_row_to_photo(row) for row in rows if int(row["id"]) not in excluded]

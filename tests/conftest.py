@@ -47,8 +47,8 @@ class RecordingDisplay:
     def sleep(self) -> None:
         self._record("sleep")
 
-    def close(self, *, clear: bool = True) -> None:
-        self._record("close" if clear else "close_fast")
+    def close(self) -> None:
+        self._record("close")
 
 
 @pytest.fixture

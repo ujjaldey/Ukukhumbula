@@ -45,9 +45,6 @@ SUBTITLE_SECOND = (
     ("Ujjal Dey", BOLD_WEIGHT),
     (".", BODY_WEIGHT),
 )
-# Placeholder QR content — replace with the real link later.
-QR_SAMPLE_DATA = "https://example.com/ukukhumbula"
-
 # The 7 inks of the Waveshare 5.65" (F) panel, matching the driver palette (RGB).
 BLACK = (0, 0, 0)
 WHITE = (255, 255, 255)
@@ -194,8 +191,8 @@ def render_qr(data: str, max_size: int) -> Image.Image:
 def render_banner(
     size: tuple[int, int],
     *,
+    qr_data: str,
     title: str = BANNER_TITLE,
-    qr_data: str = QR_SAMPLE_DATA,
 ) -> Image.Image:
     """Render the centred single-column banner in the panel's palette colours.
 
@@ -268,7 +265,7 @@ def show_banner(
     seconds: float,
     stop: threading.Event,
     *,
-    qr_data: str = QR_SAMPLE_DATA,
+    qr_data: str,
 ) -> bool:
     """Open the display, show the banner for `seconds` seconds, then always clean up.
 
@@ -297,11 +294,5 @@ def show_banner(
             completed = True
             log.info("banner: done; cleaning up display")
     finally:
-        # TODO(dev-fast-interrupt): TEMPORARY DEVELOPMENT SHORTCUT.
-        # On SIGINT/SIGTERM this skips the slow full Clear() refresh and only puts the
-        # panel to deep sleep so Ctrl-C returns quickly (the image stays visible until
-        # the next run). Before development is finished, restore the proper cleanup:
-        # always clear + deep sleep on interruption (or gate the fast path behind an
-        # explicit dev-only option and default to clear).
-        display.close(clear=not stop.is_set())
+        display.close()
     return completed

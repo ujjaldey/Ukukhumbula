@@ -27,8 +27,8 @@ _Last updated: 2026-12-26_
   - **Banner** (only shown when DB setting `show_banner` is true; first-run seed is
     currently false for now though intended seed is true): centred single-column in
     order **"Memorias 3"** (largest, Alkatra weight 700, max 82% panel width ≈95 px at
-    600×448, top padding), placeholder QR at 50% height (`QR_SAMPLE_DATA`, real link
-    TBD), attribution lines at bottom: **"Project Ukukhumbula"** (Alkatra weight 500,
+    600×448, top padding), QR code at 50% height encoding the configured web UI URL
+    (`config.web.base_url()`, derived from `[web] hostname/port`; not hardcoded), attribution lines at bottom: **"Project Ukukhumbula"** (Alkatra weight 500,
     no italic, ~19 px) and **"Designed and Built by **Ujjal Dey**."** (Ujjal Dey
     weight 700, rest 500, ~14 px). No date/time. **Single bundled OFL font only**:
     `assets/fonts/Alkatra.ttf` (+ `Alkatra-OFL.txt`). Duration DB `banner_seconds`
@@ -51,13 +51,10 @@ _Last updated: 2026-12-26_
     `--photo ID_OR_FILENAME` (one photo forever, no slideshow/banner); mutually exclusive.
     `config.ini` holds only app-level config (`[display] driver/width/height/
     color_mode`; `[slideshow] photos_dir/db_path`).
-  - **Fast interrupt (dev, TEMPORARY — TODO(dev-fast-interrupt)):** SIGINT/SIGTERM
-    exits immediately via `close(clear=False)` (deep sleep without slow full clear; no
-    hardware calls when panel already asleep after a photo). This is a **dev shortcut**
-    marked with TODO comments in `banner.py`/`slideshow.py`/`display.py` and docs:
-    before dev completion restore clear + deep sleep on interruption (or gate fast path
-    behind explicit dev-only option). Banner full-duration finish still clears + sleeps;
-    error cleanup clears + sleeps. Next run clears/refreshes.
+  - **Clean interruption/cleanup:** on SIGINT/SIGTERM (Ctrl-C, systemd stop) the wait
+    is interrupted immediately and the app **wakes the panel, clears the screen to white
+    and deep-sleeps** before exiting cleanly (code 0). Every normal end, timeout and
+    error cleanup does the same wake + clear + deep-sleep; `close()` is idempotent.
   - **Fresh install = no photos + empty-state screen:** a fresh installation creates
     `photos/` empty and the DB `photos` table with zero rows (no sample photos are
     committed or auto-generated). `install-deps.sh` runs `python -m
@@ -182,14 +179,11 @@ Sync only happens in `make run`, `make debug`, `make debug-script`, `make deploy
    attribution lines (bottom); **"Memorias 3"** largest in Alkatra weight 700 (max 82%
    width, top padding); **"Project Ukukhumbula"** Alkatra weight 500 (no italic) and
    **"Designed and Built by **Ujjal Dey**."** with Ujjal Dey weight 700, rest 500, on a
-   smaller second line; **no date/time**; placeholder QR (`QR_SAMPLE_DATA`, real link
-   TBD); **single font only: Alkatra** (`assets/fonts/Alkatra.ttf` + OFL, no other font
-   families); 7-colour palette; on start/normal finish/error clear + deep sleep.
-   **TODO(dev-fast-interrupt):** SIGINT/SIGTERM currently uses a TEMPORARY dev fast
-   path (`close(clear=False)` deep sleep without slow full clear; no hardware calls if
-   already asleep), clean exit 0; before dev completion restore clear + deep sleep on
-   interruption (or gate behind dev-only option). Slideshow/DB/seed-photo rules are in
-   `requirements.md` R-EINK-11..14.
+   smaller second line; **no date/time**; QR encodes `config.web.base_url()` from
+   `[web] hostname/port` (not hardcoded); **single font only: Alkatra** (`assets/fonts/Alkatra.ttf` + OFL, no other font
+   families); 7-colour palette; on start, normal finish, SIGINT/SIGTERM interruption
+   and error always wake, clear the screen and deep sleep; clean exit 0. Slideshow/DB/
+   seed-photo rules are in `requirements.md` R-EINK-11..14.
 3. **Keep the living docs current:** after every meaningful change, update
    `requirements.md` (requirements, decisions, status, open questions) and this file
    (state, code map, progress log). **Always update the instructions in `README.md`**
@@ -278,9 +272,9 @@ All development code must follow these rules (tracked as `R-CODE-1..5` in
   1. Header **"Memorias 3"** at the top — largest text, Alkatra variable font weight 700,
      capped to 82% of panel width (~95 px on 600×448), with padding below the top
      stripe (centred at ~25% of panel height).
-  2. Sample **QR code**, centred and placed low on the panel (top at 50% of panel height;
-     via `qrcode`; `QR_SAMPLE_DATA = "https://example.com/ukukhumbula"` — placeholder
-     until the user gives the real link).
+  2. **QR code**, centred and placed low on the panel (top at 50% of panel height; via
+     `qrcode`; dynamically encodes `config.web.base_url()` built from `[web]
+     hostname/port`, not hardcoded).
   3. Attribution lines near the bottom (just above the bottom stripe), all in Alkatra:
      **"Project Ukukhumbula"** — weight 500, **no italic** (~19 px at 600×448);
      **"Designed and Built by **Ujjal Dey**."** — "Ujjal Dey" weight 700, rest weight
@@ -299,7 +293,7 @@ All development code must follow these rules (tracked as `R-CODE-1..5` in
   `--simulate` uses `SimulatedDisplay` (same lifecycle, no SPI/GPIO; used by
   `make run-local`).
 - **Constraints:** keep the copy/styling/order/fonts fixed unless the user asks; never
-  leave the panel uncleared/unpowered-down on any exit path; QR link is TBD.
+  leave the panel uncleared/unpowered-down on any exit path; QR encodes `config.web.base_url()` from `[web] hostname/port` (not hardcoded).
 - **Preview:** render locally to check visuals before flashing; current preview saved at
   `logs/banner-preview.png` (git-ignored).
 
@@ -488,7 +482,8 @@ All development code must follow these rules (tracked as `R-CODE-1..5` in
 - **2026-12-26 — banner screen (committed & pushed 2026-12-26 on user request):**
   Added `banner.py` (final centred single-column banner: **"Memorias 3"** at top in
   Alkatra variable font wght 700 (~95 px at 600×448, max 82% width, padding below top
-  stripe, centre at 25% height); centred placeholder QR via `qrcode==8.2` placed low
+  stripe, centre at 25% height); centred QR via `qrcode==8.2` placed low encoding
+  dynamic `config.web.base_url()` (not hardcoded)
   (top at 50% height); attribution lines near bottom — "Project Ukukhumbula" Alkatra
   weight 500 (~19 px, **no italic**) and "Designed and Built by **Ujjal Dey**." with
   Ujjal Dey weight 700, smaller (~14 px, 74% of line 1); **no date/time**; **single
@@ -514,9 +509,8 @@ All development code must follow these rules (tracked as `R-CODE-1..5` in
   `photos/` (exact 7 panel colours, flat fills; fixes faded/dithered look), interval default
   now **1 minute** (updated local `data/ukukhumbula.db` and Pi DB), `show_banner` seeded
   **false for now** (intended true; `banner_seconds` default 10). Fast interrupt during dev:
-  `display.close(clear=False)` deep-sleeps without slow full clear; slideshow interrupt no-op
-  when panel already asleep → immediate exit; tests cover fast exit (<1s simulation) and
-  cleanup paths. 87 tests pass, lint clean. Docs updated. Final Pi slideshow run still pending.
+  earlier fast-interrupt shortcut (skipped clear on signal) was later removed; current
+  behavior always wakes, clears and deep-sleeps on signal as well as normal/error exit. 87 tests pass, lint clean. Docs updated. Final Pi slideshow run still pending.
 - **2026-12-26 — sample seeding replaced by empty fresh install + no-photos screen
   (uncommitted):** Removed display-aware sample generator (`seed_photos.py`, `seed.py`,
   `test_seed_photos.py`) after user requested fresh installs have no photos. Added
@@ -588,9 +582,8 @@ All development code must follow these rules (tracked as `R-CODE-1..5` in
   (local + Pi DB updated). Added `photo_library.update_photo_metadata`, previous
   history display, README/DEVELOPMENT/requirements updates. **202 tests pass**, lint clean.
 - **Next:** verify slideshow/color modes/no-photos screen/upload tool on Pi; confirm service mode
-  and remaining questions. **TODO (future):** user can select favourite-images-only
-  slideshow for the next N minutes, then revert to normal fair selection (see
-  `requirements.md` 6.2).
+  and remaining questions. Favorites-only selection is implemented as the
+  **Favorites only (6h)** control (in-memory timer; reverts after 6h; not persisted).
 - **2026-12-26 — split docs into user + developer READMEs (uncommitted):** Rewrote
   `README.md` as end-user setup/run instructions for installing directly on the
   Raspberry Pi (`bash scripts/rpi/install-deps.sh`, `bash scripts/rpi/run.sh`,
@@ -672,6 +665,10 @@ All development code must follow these rules (tracked as `R-CODE-1..5` in
   and creates GitHub Releases with assets + install instructions on push; PRs
   build/upload artifacts only. USER_GUIDE/README/release notes document downloading
   the public release assets (no auth needed). **218 tests pass**, lint clean.
+- **2026-12-26 — interruption cleanup finalised:** Removed the temporary dev fast
+  interrupt shortcut (`close(clear=False)` / `fast=` paths and `clear` parameter);
+  SIGINT/SIGTERM, normal exits and errors all wake the panel, clear the screen and
+  deep-sleep before exit. **219 tests pass**, lint clean.
 - **2026-12-26 — no-photo timeout + header Restart App (uncommitted):** No-photo message
   window increased from 30s to 300s (5 minutes) before clearing/exiting. Added header
   **Restart App** button with confirmation dialog → `POST /api/restart` → backend runs
@@ -706,3 +703,10 @@ All development code must follow these rules (tracked as `R-CODE-1..5` in
   `/opt/memorias3/README.md`. Public-repo download instructions (latest API /
   version-specific curl / gh, no private/token steps) and release notes template
   updated. **221 tests pass**, lint clean.
+- **2026-12-26 — Favorites only (6h) control (uncommitted):** Header/slideshow controls add
+  **Favorites only (6h)** button; `/api/control` action `favorites_only` requires a
+  visible favorite photo, sets an in-memory 6-hour timer in `SlideshowControl`, wakes
+  the loop to show only visible favorite photos, displays remaining time on the button,
+  resets timer on click, and reverts to normal slideshow on expiry (or early fallback
+  if no favorites remain; not persisted across restarts). `pick_next_photo` gained
+  `favorites_only`. **224 tests pass**, lint clean.

@@ -119,6 +119,9 @@ def test_web_server_starts_on_ephemeral_port_and_serves_ui(web) -> None:
     assert "status.history_index === target.historyIndex" in html
     assert "modal-display-count" in html
     assert 'state.activeSection === "photos") refreshPhotoLive()' in html
+    assert 'id="btn-favorites-only"' in html
+    assert "Favorites only (6h)" in html
+    assert '"favorites_only": slideshow' in html or '"btn-favorites-only": slideshow' in html
     assert 'id="btn-restart-app"' in html
     assert 'id="restart-modal"' in html
     assert 'id="btn-confirm-restart"' in html
@@ -322,6 +325,24 @@ def test_web_restart_reports_missing_command(web, monkeypatch) -> None:
     monkeypatch.setattr(ws.shutil, "which", lambda name: None)
     status, payload = _json(server, "POST", "/api/restart")
     assert status == 503 and "memorias3 command not found" in payload["error"]
+
+
+def test_web_favorites_only_action_requires_visible_favorite(web) -> None:
+    config, control, server = web
+    from ukukhumbula.uploader import PhotoUploader
+
+    status, error = _json(server, "POST", "/api/control", {"action": "favorites_only"})
+    assert status == 400 and "no visible favorite photos" in error["error"]
+
+    PhotoUploader.from_config(config).upload_image(Image.new("RGB", (60, 40), "red"), "fav")
+    _json(server, "PATCH", "/api/photos/1", {"favorite": True})
+    status, payload = _json(server, "POST", "/api/control", {"action": "favorites_only"})
+    assert status == 200 and payload["action"] == "favorites_only"
+    assert control.favorites_only_active() is True
+    status, status_payload = _json(server, "GET", "/api/status")
+    assert status == 200
+    assert status_payload["slideshow"]["favorites_only"] is True
+    assert status_payload["slideshow"]["favorites_only_remaining_seconds"] > 5 * 3600
 
 
 def test_web_status_reports_sleep_active_when_in_sleep_mode(web) -> None:

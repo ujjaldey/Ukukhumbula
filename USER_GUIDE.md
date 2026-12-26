@@ -111,8 +111,11 @@ journalctl -u memorias3 -f
   **`http://<hostname>.local:8080/`** (for example `http://raspberrypi.local:8080/`).
   The QR code on the startup banner opens this same URL.
 - **Status:** current photo, slideshow controls (Previous, Pause/Resume, Next,
-  Sleep now, Wake up now) and photo history (click any history thumbnail to show
-  that photo again).
+  Sleep now, Wake up now, **Favorites only (6h)**) and photo history (click any
+  history thumbnail to show that photo again). **Favorites only (6h)** shows only
+  visible favorite photos for 6 hours (countdown on the button; click again resets to
+  6 hours), then reverts to the normal slideshow. It is in-memory only (not persisted
+  across app restarts).
 - **Upload Photos:** drag/drop or choose photos, adjust brightness/contrast/
   sharpness/saturation, choose overwrite behavior, and upload. Supported formats
   include JPG, PNG, WEBP, HEIC/HEIF and RAW/DNG. Vertical photos are skipped with a

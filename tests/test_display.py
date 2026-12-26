@@ -264,28 +264,6 @@ def test_simulated_display_lifecycle(caplog: pytest.LogCaptureFixture) -> None:
     assert "simulated display: cleared screen and entered deep sleep" in caplog.text
 
 
-def test_waveshare_display_fast_close_sleeps_without_clear(monkeypatch) -> None:
-    calls, _ = _install_fake_driver(monkeypatch)
-    display = WaveshareDisplay(DisplayConfig(driver="fake_panel", width=600, height=448))
-    display.open()
-    display.close(clear=False)
-    display.close(clear=False)  # already asleep -> no-op, no clear, fast
-    assert calls == ["init", "sleep"]
-
-
-def test_simulated_display_fast_close_logs_sleep_without_clear(
-    caplog: pytest.LogCaptureFixture,
-) -> None:
-    display = create_display(DisplayConfig(), simulate=True)
-    with caplog.at_level(logging.INFO, logger="ukukhumbula.display"):
-        display.open()
-        display.close(clear=False)
-        display.close(clear=False)  # already closed -> no duplicate log
-    assert "simulated display: entered deep sleep (image preserved, no clear)" in caplog.text
-    assert "cleared screen and entered deep sleep" not in caplog.text
-    assert caplog.text.count("entered deep sleep (image preserved, no clear)") == 1
-
-
 def test_simulated_display_requires_open_and_right_size() -> None:
     config = DisplayConfig(driver="epd5in65f", width=600, height=448)
     display = create_display(config, simulate=True)

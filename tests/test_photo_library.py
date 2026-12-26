@@ -300,6 +300,27 @@ def test_pick_next_photo_fair_distribution(tmp_path: Path) -> None:
     assert counts == [10, 10, 10, 10]
 
 
+def test_pick_next_photo_favorites_only(tmp_path: Path) -> None:
+    connection = open_library(tmp_path / "lib.db")
+    with connection:
+        connection.executemany(
+            "INSERT INTO photos (filename, visible, favorite, display_count) VALUES (?, ?, ?, ?)",
+            [
+                ("a.png", 1, 0, 0),
+                ("b.png", 1, 1, 0),
+                ("c.png", 1, 1, 1),
+                ("hidden.png", 0, 1, 0),
+            ],
+        )
+    rng = random.Random(1)
+    picks = [pick_next_photo(connection, rng=rng, favorites_only=True) for _ in range(5)]
+    assert [item.filename for item in picks] == ["b.png"] * 5
+    with connection:
+        connection.execute("UPDATE photos SET favorite = 0")
+    assert pick_next_photo(connection, rng=rng, favorites_only=True) is None
+    assert pick_next_photo(connection, rng=rng) is not None
+
+
 def test_pick_next_photo_none_when_no_visible(tmp_path: Path) -> None:
     connection = open_library(tmp_path / "lib.db")
     with connection:

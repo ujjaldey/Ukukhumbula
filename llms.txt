@@ -26,16 +26,15 @@ aarch64, Python 3.13.5, SPI enabled; connection details only in local git-ignore
   EXIF orientation + crop-fit to panel size, show, deep sleep keeping image, wait DB
   `interval_minutes` (default **1** minute, read each cycle), increment `display_count`.
   Load/display errors are logged and skipped for the cycle.
-- Fast interrupt: SIGINT/SIGTERM exits immediately via `display.close(clear=False)` (deep
-  sleep without slow full clear; no hardware calls if already asleep after a photo); banner
-  full-duration finish clears+sleeps; error cleanup clears+sleeps; next run refreshes.
-  Clean exit code 0; invalid config returns 2; display errors return 1.
+- Interruptions/cleanup: SIGINT/SIGTERM, normal finish and errors all wake the panel,
+  clear the screen and deep-sleep before exit; clean exit code 0; invalid config
+  returns 2; display errors return 1.
   `--simulate` (`make run-local`) uses `SimulatedDisplay` (same lifecycle, no hardware).
 - Banner — single centred column, single font Alkatra, in order:
   1. "Memorias 3" at top — largest, Alkatra weight 700, max 82% panel width (~95 px at
      600x448), padding below top stripe (centre at 25% height).
-  2. Sample QR code centred low (top at 50% height; `qrcode` lib; `QR_SAMPLE_DATA =
-     "https://example.com/ukukhumbula"` placeholder).
+  2. QR code centred low (top at 50% height; `qrcode` lib; dynamically encodes
+     `config.web.base_url()` from `[web] hostname/port`, no hardcoded URL).
   3. Attribution lines near bottom: "Project Ukukhumbula" weight 500 (no italic, ~19 px)
      and "Designed and Built by **Ujjal Dey**." with Ujjal Dey weight 700, rest 500 (~14 px).
   4. No date/time. 7-colour stripes top/bottom.
@@ -139,10 +138,7 @@ aarch64, Python 3.13.5, SPI enabled; connection details only in local git-ignore
   `init_library`; no sample photos committed/generated. When none visible, after banner
   show "No photos found" / "Add photos to get started" for 30s, then clear the screen and exit cleanly.
   Dev/test sample photos may remain in ignored local `photos/` (not committed).
-- Cleanup: clear + deep sleep on start/normal finish/error. **TODO(dev-fast-interrupt):**
-  SIGINT/SIGTERM currently fast-exits via `close(clear=False)` (deep sleep without slow
-  clear, no calls if already asleep) — temporary dev shortcut; restore clear + deep
-  sleep on interruption (or gate behind dev-only option) before dev completion.
+- Cleanup: wake + clear + deep sleep on start, normal finish, SIGINT/SIGTERM and errors.
 - Python 3.9+ compatible; qrcode<8.3; update install script + README/AGENTS/requirements/llms
   for dependency/config/behaviour changes.
 - Low CPU/memory 24x7: no busy loops, bounded state, close resources, lazy imports/log %s;
@@ -155,7 +151,7 @@ aarch64, Python 3.13.5, SPI enabled; connection details only in local git-ignore
   template = Raspberry-PI-Remote-Development (reference only; never push to template).
 - NEVER commit unless the user explicitly asks; ask first. Push to origin only after a finished
   feature/milestone or when user asks explicitly.
-- Last pushed commit: 95e364b. Slideshow/photo-library/seed-photo/DB/color-mode/fast-interrupt
+- Earlier history: slideshow/photo-library/seed-photo/DB/color-mode
   work is currently uncommitted in the working tree (seed photos were explicitly requested to
   be committed; ask before committing anything else).
 
@@ -163,7 +159,7 @@ aarch64, Python 3.13.5, SPI enabled; connection details only in local git-ignore
 - Final Pi hardware verification of slideshow + colour modes + palette seed photos.
 - Systemd service mode (`Type=simple` + restart policy) pending user confirmation.
 - Favourites weighting/UI, web control/monitoring still open in requirements.md section 6.2.
-  **TODO (future):** user can select to display favourite images only for the next N
+  Favorites only (6h) control (in-memory timer; reverts after expiry; not persisted);
   minutes, then revert to normal selection.
 
 - Single instance: `InstanceLock(<db_path>.lock)`; second app start logs owner pid/path and exits code 3 without touching display/photos. Uploader is not blocked.

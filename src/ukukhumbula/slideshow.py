@@ -38,27 +38,8 @@ NowProvider = Callable[[], datetime]
 NO_PHOTOS_MESSAGE_SECONDS = 300.0  # 5 minutes to allow uploading photos
 
 
-def _cleanup_display(display: Display, *, fast: bool = False) -> None:
-    """Reset the screen: clear + deep sleep, or fast deep-sleep without clear.
-
-    On interrupt (`fast=True`) the panel is already asleep after showing a photo, so
-    `close(clear=False)` is a no-op and the app exits immediately; if it is awake it
-    just deep-sleeps without the slow full-screen clear refresh. Otherwise wake the
-    panel and clear + deep-sleep.
-
-    TODO(dev-fast-interrupt): the `fast=True` path is a TEMPORARY DEVELOPMENT SHORTCUT.
-    When development is finished, restore the correct interruption cleanup: wake the
-    panel, clear the screen and deep-sleep (no `fast` path), unless an explicit
-    dev-only option asks for the quick exit.
-    """
-    if fast:
-        # TODO(dev-fast-interrupt): temporary dev fast-interrupt path (no wake/clear);
-        # replace with the full cleanup below once development is complete.
-        try:
-            display.close(clear=False)
-        except Exception as exc:
-            log.warning("slideshow: display cleanup failed: %s", exc)
-        return
+def _cleanup_display(display: Display) -> None:
+    """Always wake the panel, clear the screen to white and deep-sleep it."""
     try:
         display.open()
     except Exception as exc:
@@ -307,7 +288,7 @@ def _show_single_photo(
         return True
     finally:
         if display_touched:
-            _cleanup_display(display, fast=stop.is_set())
+            _cleanup_display(display)
 
 
 def run_single_photo(
@@ -455,7 +436,19 @@ def run_slideshow(
                 continue
             interval_minutes = get_interval_minutes(active)
             interval_seconds = interval_minutes * 60.0
-            item = pick_next_photo(active, rng=rng, exclude_ids=failed_ids)
+            favorites_only = control is not None and control.favorites_only_active()
+            item = pick_next_photo(
+                active, rng=rng, exclude_ids=failed_ids, favorites_only=favorites_only
+            )
+            if item is None and favorites_only:
+                log.info(
+                    "slideshow: no visible favorite photos; ending favorites-only mode "
+                    "and resuming normal slideshow"
+                )
+                if control is not None:
+                    control.clear_favorites_only()
+                favorites_only = False
+                item = pick_next_photo(active, rng=rng, exclude_ids=failed_ids)
             if item is None:
                 if control is not None:
                     control.set_mode("no_photos")
@@ -550,6 +543,9 @@ def run_slideshow(
                         display_touched = True
                         _show_history_at_index(display, active_history, target_index, control)
                     continue
+                if result is WaitResult.FAVORITES_ONLY:
+                    log.info("slideshow: favorites-only mode activated for 6 hours")
+                    break
                 if result is WaitResult.SLEEP_NOW:
                     sleep_until = get_sleep_schedule(active).next_end(clock())
                     awake_until = None
@@ -570,10 +566,7 @@ def run_slideshow(
         if owns_connection:
             active.close()
         if display_touched:
-            # TODO(dev-fast-interrupt): fast=stop.is_set() skips wake+clear on
-            # SIGINT/SIGTERM during development; restore full clear+sleep cleanup for
-            # interruptions before the project leaves development.
-            # Normal exit after the no-photos message timeout (stop not set) does the
-            # full cleanup: wake, clear the screen, deep sleep, then terminate.
-            _cleanup_display(display, fast=stop.is_set())
+            # Always wake, clear the screen and deep-sleep on every exit path,
+            # including SIGINT/SIGTERM interruptions and normal termination.
+            _cleanup_display(display)
     return shown

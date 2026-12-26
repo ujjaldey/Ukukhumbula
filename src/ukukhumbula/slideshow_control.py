@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+import math
 import threading
 import time
 from enum import Enum
+
+FAVORITES_ONLY_SECONDS = 6 * 60 * 60
 
 
 class WaitResult(str, Enum):
@@ -15,6 +18,7 @@ class WaitResult(str, Enum):
     PREVIOUS = "previous"
     SHOW_PHOTO = "show_photo"
     SHOW_HISTORY = "show_history"
+    FAVORITES_ONLY = "favorites_only"
     SLEEP_NOW = "sleep_now"
     WAKE_NOW = "wake_now"
     TIMEOUT = "timeout"
@@ -30,6 +34,8 @@ class SlideshowControl:
         self._previous_steps = 0
         self._show_photo_id: int | None = None
         self._history_index: int | None = None
+        self._favorites_until: float | None = None
+        self._favorites_requested = False
         self._sleep_now = False
         self._wake_now = False
         self._mode = "idle"
@@ -96,6 +102,33 @@ class SlideshowControl:
             self._history_index = None
             return index
 
+    def request_favorites_only(self, duration_seconds: float = FAVORITES_ONLY_SECONDS) -> None:
+        """Show only favorite photos for `duration_seconds` (default 6 hours)."""
+        duration = float(duration_seconds)
+        if duration <= 0:
+            raise ValueError("favorites-only duration must be > 0")
+        with self._condition:
+            self._favorites_until = time.monotonic() + duration
+            self._favorites_requested = True
+            self._condition.notify_all()
+
+    def clear_favorites_only(self) -> None:
+        """End favorites-only slideshow mode immediately."""
+        with self._condition:
+            self._favorites_until = None
+            self._favorites_requested = False
+
+    def favorites_only_active(self) -> bool:
+        """True while the in-memory favorites-only timer is active."""
+        with self._condition:
+            if self._favorites_until is None:
+                return False
+            if time.monotonic() >= self._favorites_until:
+                self._favorites_until = None
+                self._favorites_requested = False
+                return False
+            return True
+
     def request_sleep_now(self) -> None:
         """Force sleep mode now; slideshow wakes at the configured sleep end time."""
         with self._condition:
@@ -158,11 +191,23 @@ class SlideshowControl:
 
     def status(self) -> dict[str, object]:
         with self._condition:
+            now = time.monotonic()
+            favorites_active = self._favorites_until is not None and now < self._favorites_until
+            if self._favorites_until is not None and not favorites_active:
+                self._favorites_until = None
+                self._favorites_requested = False
+            remaining = (
+                max(0, int(math.ceil(self._favorites_until - now)))
+                if favorites_active and self._favorites_until is not None
+                else 0
+            )
             return {
                 "paused": self._paused,
                 "mode": self._mode,
                 "current_photo_id": self._current_id,
                 "current_filename": self._current_filename,
+                "favorites_only": favorites_active,
+                "favorites_only_remaining_seconds": remaining,
             }
 
     def wait_interval(self, seconds: float | None, stop_event: threading.Event) -> WaitResult:
@@ -186,6 +231,9 @@ class SlideshowControl:
                     return WaitResult.SHOW_PHOTO
                 if self._history_index is not None:
                     return WaitResult.SHOW_HISTORY
+                if self._favorites_requested:
+                    self._favorites_requested = False
+                    return WaitResult.FAVORITES_ONLY
                 if self._sleep_now:
                     self._sleep_now = False
                     return WaitResult.SLEEP_NOW
@@ -201,6 +249,7 @@ class SlideshowControl:
                         and self._previous_steps == 0
                         and self._show_photo_id is None
                         and self._history_index is None
+                        and not self._favorites_requested
                         and not self._sleep_now
                         and not self._wake_now
                     ):

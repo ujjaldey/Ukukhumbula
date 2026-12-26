@@ -64,11 +64,9 @@ git-ignored `deploy.conf`.) The same lines are also written to the running log f
 On start the panel is reset/initialized and cleared; after the banner duration (if
 enabled) the banner cleans up and the slideshow starts (picked photo shown; the panel
 is then put to deep sleep keeping the image until the next interval). On
-**SIGINT/SIGTERM** the wait is interrupted immediately and the panel is put into
-deep sleep without the slow full clear (`close(clear=False)`, so an already-sleeping
-panel needs no hardware calls and the app exits immediately); on any error the screen
-is cleared and put into deep sleep and the app exits cleanly (exit code 0 on
-interruption). See
+**SIGINT/SIGTERM** the wait is interrupted immediately, then the panel is woken,
+cleared and put into deep sleep; on any error the screen is also cleared and put into
+deep sleep before exiting cleanly (exit code 0 on interruption). See
 [Banner screen](#banner-screen) and
 [Slideshow & photo library](#slideshow--photo-library). `make run-local` runs the same
 flow with a simulated display (no hardware access).
@@ -331,8 +329,8 @@ banner. The layout is a **single centred column** in this order:
    auto-fitted to at most 82% of the panel width (about 95 px on 600×448), positioned
    with comfortable padding below the top stripe (centred at ~25% of panel height)
 2. **QR code** — centred and placed low on the panel (top at ~50% of panel height;
-   placeholder `QR_SAMPLE_DATA = "https://example.com/ukukhumbula"` in
-   `src/ukukhumbula/banner.py`; replace with the real link later)
+   dynamically encodes `config.web.base_url()` from `[web] hostname/port`, computed in
+   `src/ukukhumbula/config.py` and passed by `app.py`; not hardcoded)
 3. **Attribution lines near the bottom** (just above the bottom stripe), all in Alkatra:
    - line 1: **“Project Ukukhumbula”** — Alkatra weight 500 (~19 px on 600×448)
    - line 2: **“Designed and Built by **Ujjal Dey**.”** — “Ujjal Dey” in Alkatra
@@ -351,17 +349,12 @@ banner. The layout is a **single centred column** in this order:
   - On start: initialize/reset the panel and clear the screen, then show the banner.
   - After `banner_seconds`: clear the screen to white and put the panel to deep sleep;
     then the photo slideshow starts (if `stop` was not requested).
-  - On **SIGINT/SIGTERM** (Ctrl-C, systemd stop): currently interrupts the wait
-    immediately and puts the panel to deep sleep **without** the slow full-screen
-    clear (fast path `close(clear=False)`; image stays visible until the next run),
-    logs the interruption, exits cleanly with code 0.
-    **TODO(dev-fast-interrupt):** temporary development shortcut — restore clear +
-    deep sleep on interruption before development is finished (or gate the fast path
-    behind an explicit dev-only option).
-  - On any error: clean up in `finally` (clear + sleep where the panel was opened).
-  - `display.close(clear=True)` (default) clears + deep-sleeps; `close(clear=False)`
-    only deep-sleeps (no-op if already asleep). `close()` is idempotent; failures
-    during cleanup are logged as warnings.
+  - On **SIGINT/SIGTERM** (Ctrl-C, systemd stop): interrupts the wait immediately,
+    wakes the panel, clears the screen and puts the panel to deep sleep, logs the
+    interruption and exits cleanly with code 0.
+  - On any error: clean up in `finally` (wake + clear + sleep where the panel was opened).
+  - `display.close()` clears + deep-sleeps (no-op if already asleep) and is idempotent;
+    failures during cleanup are logged as warnings.
 - **Simulation:** `--simulate` (or `make run-local`) runs the exact same lifecycle with
   a simulated display that logs actions instead of touching SPI/GPIO.
 - **QR dependency:** `qrcode>=8.0,<8.3` (Python 3.9+; the Pi installer pins
@@ -374,11 +367,8 @@ SQLite database (`data/ukukhumbula.db`, both paths set in `config.ini [slideshow
 Photos are picked one at a time, resized/fitted to the configured panel resolution
 (`ImageOps.fit`, EXIF orientation applied) and shown; the panel is then put to deep
 sleep keeping the image visible until the next interval. `SIGINT`/`SIGTERM` ends the
-loop immediately: the panel is already asleep after a photo, so the fast cleanup
-(`close(clear=False)`) does no hardware calls and skips the slow full clear; if it is
-awake it just deep-sleeps. The image stays on the e-paper until the next run wakes and
-refreshes it. **TODO(dev-fast-interrupt):** this is a temporary dev shortcut; restore
-full wake + clear + deep sleep on interruption before final delivery.
+loop immediately; cleanup always wakes the panel, clears the screen and deep-sleeps
+before exiting cleanly.
 
 - **Folders / files:** `photos/` holds your photos (`jpg`, `jpeg`, `png`, `webp`, `bmp`,
   `gif`, `tif`, `tiff`; hidden files and subdirectories are ignored). A fresh install
@@ -437,8 +427,9 @@ full wake + clear + deep sleep on interruption before final delivery.
   mobile-first responsive CSS, menus Status / Upload Photos / List Photos / Settings;
   Status shows current photo name + uncropped thumbnail whose frame uses the panel
   aspect ratio (`--panel-ratio`, refined from image natural size on load), mode badge `Banner`/`Sleeping`
-  etc., controls Previous(primary) / Pause(warning)/Resume(info) / Next(success) and
-  Sleep now (danger) / Wake up now (info); clicking a history thumbnail sends
+  etc., controls Previous(primary) / Pause(warning)/Resume(info) / Next(success),
+  Sleep now (danger) / Wake up now (info) / Favorites only (6h) (outline-warning,
+  active warning with countdown); clicking a history thumbnail sends
   `show_history` with the oldest-based `index` (UI computes `len-1-listIndex`) and
   `_show_history_at_index` moves the PhotoHistory cursor there and displays it; status
   exposes `history_index` for settling polls — button enabled/disabled from status
@@ -704,12 +695,8 @@ LICENSE               MIT
   get started."** for 5 minutes/300 seconds after the banner (if enabled), then clears the screen,
   deep-sleeps and exits. Dev/test sample photos may stay in the ignored local `photos/` folder
   but are never committed; DB (`data/`) and logs are never committed either.
-- **Cleanup:** clear + sleep on start/normal finish/error; `SIGINT`/`SIGTERM`
-  currently exits fast during development — deep sleep **without** the slow full
-  clear, clean exit code 0 (the next run clears/refreshes the screen).
-  **TODO(dev-fast-interrupt):** this fast path is a temporary dev shortcut — restore
-  full clear + deep sleep on interruption (or gate it behind a dev-only option)
-  before development is finished.
+- **Cleanup:** wake + clear + deep sleep on start, normal finish, SIGINT/SIGTERM and
+  errors; clean exit code 0 on interruption.
 - **Git:** never commit anything unless the user explicitly asks; ask first. Push to
   `origin` only after a feature/milestone or on explicit request; never commit
   `deploy.conf`, `.deps/`, `.venv/`, logs, caches or generated files.
@@ -740,8 +727,11 @@ screen are verified on the Pi, and the slideshow + SQLite photo library is imple
 (202 local tests, docs updated; final Pi run pending). Remaining open questions (e.g.
 running as a systemd service) are in [`requirements.md`](requirements.md).
 
-**TODO (future enhancement):** user can select to display **favourite images only for
-the next N minutes**, then automatically return to normal selection.
+**Favorites only (6h):** Status has a **Favorites only (6h)** button
+(`/api/control` action `favorites_only`) restricting selection to visible favorite
+photos for an in-memory 6-hour timer (Next stays favorites-only), showing remaining
+time on the button and reverting to normal selection after expiry; not persisted across
+restarts.
 
 ## License
 
