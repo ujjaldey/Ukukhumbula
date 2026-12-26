@@ -197,6 +197,10 @@ def test_web_server_starts_on_ephemeral_port_and_serves_ui(web) -> None:
     assert html.index('id="set-show-banner"') < html.index('id="set-banner"')
     assert html.index('id="set-sleep-enabled"') < html.index('id="set-sleep-start"')
     assert 'id="btn-wake-now" disabled' in html
+    assert '"Changing photo";' in html and "Changing photo…" not in html
+    assert 'const loading = !!slide && slide.phase === "loading";' in html
+    assert "const blocked = busy || loading;" in html
+    assert "btn.disabled = blocked ||" in html
     assert '"btn-prev": slideshow && hasHistory && !paused' in html
     assert '"btn-pause": slideshow' in html
     assert '"btn-next": slideshow && !paused' in html

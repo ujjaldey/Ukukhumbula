@@ -41,7 +41,7 @@ def test_banner_defaults_use_required_copy() -> None:
     )
 
 
-SAMPLE_QR_URL = "http://photo-frame.local:8080/"
+SAMPLE_QR_URL = "http://photo-frame.local/"
 
 
 def test_render_banner_uses_panel_size_and_palette() -> None:
@@ -93,7 +93,7 @@ def test_render_banner_includes_centered_qr_below_header() -> None:
 
 
 def test_render_banner_uses_custom_qr_data() -> None:
-    url = "http://photo-frame.local:8080/"
+    url = "http://photo-frame.local/"
     image = render_banner((600, 448), qr_data=url)
     qr = render_qr(url, min(int(600 * 0.22), int(448 * 0.30)))
     left = (600 - qr.width) // 2
