@@ -31,7 +31,7 @@ class Display(Protocol):
 
     def sleep(self) -> None: ...
 
-    def close(self, *, clear: bool = True) -> None: ...
+    def close(self) -> None: ...
 
 
 def _mono_image(image: Image.Image) -> Image.Image:
@@ -135,14 +135,11 @@ class SimulatedDisplay:
         self.is_open = False
         log.info("simulated display: entered deep sleep (image preserved)")
 
-    def close(self, *, clear: bool = True) -> None:
+    def close(self) -> None:
         if not self.is_open:
             return
         self.is_open = False
-        if clear:
-            log.info("simulated display: cleared screen and entered deep sleep")
-        else:
-            log.info("simulated display: entered deep sleep (image preserved, no clear)")
+        log.info("simulated display: cleared screen and entered deep sleep")
 
     def _require_open(self) -> None:
         if not self.is_open:
@@ -288,27 +285,18 @@ class WaveshareDisplay:
         self._open = False
         self._safe_sleep()
 
-    def close(self, *, clear: bool = True) -> None:
-        """Finish with the panel: optionally clear to white, then put it to deep sleep.
+    def close(self) -> None:
+        """Clear the screen to white and put the panel into deep sleep.
 
-        `clear=False` is the fast path used on interrupts during development: skip the
-        slow full-screen clear refresh and only send the panel to deep sleep (no-op if
-        it is already asleep, e.g. after a slideshow photo), leaving the image visible.
-
-        TODO(dev-fast-interrupt): this no-clear path is a TEMPORARY DEVELOPMENT
-        SHORTCUT so Ctrl-C is fast. Once development is complete, restore the correct
-        behaviour (always clear before deep sleep on interruption) or make the fast
-        path an explicit dev-only option; keep `clear=False` only if needed for an
-        intentional dev flag.
+        Safe to call when the panel is already asleep (no-op); idempotent.
         """
         if not self._open:
             return
         self._open = False
-        if clear:
-            try:
-                self._epd.Clear()
-            except Exception as exc:
-                log.warning("failed to clear display during cleanup: %s", exc)
+        try:
+            self._epd.Clear()
+        except Exception as exc:
+            log.warning("failed to clear display during cleanup: %s", exc)
         self._safe_sleep()
 
     def _require_open(self) -> None:

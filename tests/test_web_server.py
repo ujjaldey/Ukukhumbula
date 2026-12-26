@@ -99,6 +99,18 @@ def test_web_server_starts_on_ephemeral_port_and_serves_ui(web) -> None:
         ': "btn btn-success fw-semibold";'
     ) in html
     assert "List Photos" in html and "See Photos" not in html
+    assert 'id="photos-filter"' in html
+    assert 'class="btn-group photo-filter"' in html
+    assert 'class="btn-check" name="photo-filter" id="filter-all" value="all"' in html
+    assert 'class="btn-group photo-filter"' in html
+    assert 'class="btn-check" name="photo-filter" id="filter-hidden" value="hidden"' in html
+    assert 'class="btn-check" name="photo-filter" id="filter-favorite" value="favorite"' in html
+    start = html.index('id="photos-filter"')
+    end = html.index("</div>", start)
+    assert "btn-outline-secondary" in html[start:end]
+    assert "btn-outline-primary" not in html[start:end]
+    assert "All Photos" not in html and "Hidden Photos" not in html
+    assert "filter: state.photos.filter" in html
     assert '<link rel="icon" type="image/svg+xml" href="/favicon.svg">' in html
     assert "<title>Memorias3</title>" in html
     assert "Ukukhumbula — Photo Frame" not in html
@@ -107,6 +119,24 @@ def test_web_server_starts_on_ephemeral_port_and_serves_ui(web) -> None:
     assert "status.history_index === target.historyIndex" in html
     assert "modal-display-count" in html
     assert 'state.activeSection === "photos") refreshPhotoLive()' in html
+    assert 'id="btn-favorites-only"' in html
+    assert 'id="set-favorites-hours" name="favorites_only_hours"' in html
+    assert 'id="set-order" name="slideshow_order"' in html
+    assert "Slideshow order" in html and "Fair random (least shown)" in html
+    assert "Favorites-only duration" in html
+    assert "Slideshow &amp; history" not in html
+    assert "Favorites only (6h)" not in html
+    assert "Show only favorite photos for the next 6 hours" not in html
+    assert "Favorites only</button>" in html
+    assert "favoritesOnlyHoursSetting" in html
+    assert '"favorites_only": slideshow' in html or '"btn-favorites-only": slideshow' in html
+    assert 'id="btn-restart-app"' in html
+    assert 'id="restart-modal"' in html
+    assert 'id="btn-confirm-restart"' in html
+    assert html.index('id="btn-confirm-restart"') < html.index('data-bs-dismiss="modal">Cancel')
+    assert "Restart Memorias3?" in html
+    assert "window.confirm(" not in html
+    assert '"/api/restart"' in html
     assert 'id="brand-home"' in html
     assert "hashchange" in html
     assert "--panel-ratio" in html and "aspect-ratio" in html
@@ -192,6 +222,8 @@ def test_web_status_settings_and_photos_endpoints(web) -> None:
         "sleep_start": "01:00",
         "sleep_end": "07:00",
         "photo_history_limit": 10,
+        "favorites_only_hours": 6.0,
+        "slideshow_order": "fair",
     }
     assert payload["history"] == []
     status, photos = _json(server, "GET", "/api/photos")
@@ -215,6 +247,8 @@ def test_web_settings_update_validates_and_persists(web) -> None:
             "sleep_start": "23:30",
             "sleep_end": "06:15",
             "photo_history_limit": 25,
+            "favorites_only_hours": 1.5,
+            "slideshow_order": "sequential",
         },
     )
     assert status == 200
@@ -223,6 +257,8 @@ def test_web_settings_update_validates_and_persists(web) -> None:
     assert payload["settings"]["sleep_enabled"] is False
     assert payload["settings"]["sleep_start"] == "23:30"
     assert payload["settings"]["photo_history_limit"] == 25
+    assert payload["settings"]["favorites_only_hours"] == 1.5
+    assert payload["settings"]["slideshow_order"] == "sequential"
     connection = open_library(config.slideshow.db_path)
     try:
         row = connection.execute(
@@ -239,6 +275,9 @@ def test_web_settings_update_validates_and_persists(web) -> None:
         {"sleep_end": "7:00"},
         {"photo_history_limit": -1},
         {"photo_history_limit": 1.5},
+        {"favorites_only_hours": 0},
+        {"favorites_only_hours": -1},
+        {"slideshow_order": "alphabetical"},
         {"sleep_enabled": "maybe"},
         {"unknown_key": 1},
     ):
@@ -271,6 +310,58 @@ def test_web_control_actions_update_controller(web) -> None:
     assert control.take_wake_now() is True
     status, error = _json(server, "POST", "/api/control", {"action": "boom"})
     assert status == 400 and "unknown control action" in error["error"]
+
+
+def test_web_restart_uses_memorias3_restart_command(web, monkeypatch) -> None:
+    config, control, server = web
+    import threading
+
+    import ukukhumbula.web_server as ws
+
+    monkeypatch.setattr(ws.shutil, "which", lambda name: "/usr/local/bin/memorias3")
+    monkeypatch.setattr(ws.time, "sleep", lambda _: None)
+    called = threading.Event()
+    calls = []
+
+    def fake_run(command, **kwargs):
+        calls.append(list(command))
+        called.set()
+        return type("Result", (), {"returncode": 0, "stdout": "", "stderr": ""})()
+
+    monkeypatch.setattr(ws.subprocess, "run", fake_run)
+    status, payload = _json(server, "POST", "/api/restart")
+    assert status == 202 and payload["restarting"] is True
+    assert called.wait(2)
+    assert calls == [["memorias3", "restart"]]
+
+
+def test_web_restart_reports_missing_command(web, monkeypatch) -> None:
+    config, control, server = web
+    import ukukhumbula.web_server as ws
+
+    monkeypatch.setattr(ws.shutil, "which", lambda name: None)
+    status, payload = _json(server, "POST", "/api/restart")
+    assert status == 503 and "memorias3 command not found" in payload["error"]
+
+
+def test_web_favorites_only_action_requires_visible_favorite(web) -> None:
+    config, control, server = web
+    from ukukhumbula.uploader import PhotoUploader
+
+    status, error = _json(server, "POST", "/api/control", {"action": "favorites_only"})
+    assert status == 400 and "no visible favorite photos" in error["error"]
+
+    PhotoUploader.from_config(config).upload_image(Image.new("RGB", (60, 40), "red"), "fav")
+    _json(server, "PATCH", "/api/photos/1", {"favorite": True})
+    _json(server, "POST", "/api/settings", {"favorites_only_hours": 1.5})
+    status, payload = _json(server, "POST", "/api/control", {"action": "favorites_only"})
+    assert status == 200 and payload["action"] == "favorites_only"
+    assert control.favorites_only_active() is True
+    status, status_payload = _json(server, "GET", "/api/status")
+    assert status == 200
+    assert status_payload["slideshow"]["favorites_only"] is True
+    remaining = status_payload["slideshow"]["favorites_only_remaining_seconds"]
+    assert 1.4 * 3600 < remaining <= 1.5 * 3600
 
 
 def test_web_status_reports_sleep_active_when_in_sleep_mode(web) -> None:
@@ -403,6 +494,22 @@ def test_web_photos_pagination_search_and_thumbnails(web) -> None:
 
     status, payload = _json(server, "GET", "/api/photos/999/thumbnail")
     assert status == 404
+
+    # Filters: all / hidden / favorite (combined with search/page).
+    _json(server, "PATCH", "/api/photos/1", {"visible": False, "favorite": True})
+    _json(server, "PATCH", "/api/photos/2", {"favorite": True})
+    status, payload = _json(server, "GET", "/api/photos?filter=all")
+    assert status == 200 and payload["total"] == 5 and payload["filter"] == "all"
+    status, payload = _json(server, "GET", "/api/photos?filter=hidden")
+    assert status == 200 and payload["total"] == 1 and payload["filter"] == "hidden"
+    assert [p["filename"] for p in payload["photos"]] == ["beach_1.png"]
+    status, payload = _json(server, "GET", "/api/photos?filter=favorite")
+    assert status == 200 and payload["total"] == 2 and payload["filter"] == "favorite"
+    assert [p["filename"] for p in payload["photos"]] == ["beach_1.png", "beach_2.png"]
+    status, payload = _json(server, "GET", "/api/photos?filter=hidden&search=beach")
+    assert payload["total"] == 1
+    status, payload = _json(server, "GET", "/api/photos?filter=unknown")
+    assert payload["filter"] == "all" and payload["total"] == 5
 
 
 def test_web_photo_metadata_patch_and_preview(web) -> None:

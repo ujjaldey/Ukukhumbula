@@ -58,6 +58,10 @@ def test_package_script_builds_wheel_and_zip_layout() -> None:
 def test_user_guide_is_packaged_and_has_service_commands() -> None:
     guide = _read("USER_GUIDE.md")
     assert "bash install.sh" in guide
+    assert "unzip /tmp/memorias3-rpi.zip -d /tmp/memorias3-installer" in guide
+    assert "releases/latest" in guide and "browser_download_url" in guide
+    assert "repository is private" not in guide and "GH_TOKEN" not in guide
+    assert "~/memorias3 -> /opt/memorias3" in guide
     assert "memorias3 start" in guide
     assert "memorias3 stop" in guide
     assert "memorias3 restart" in guide
@@ -77,20 +81,36 @@ def test_pi_installer_prompts_display_installs_service_and_commands() -> None:
     assert "pillow-heif" in installer and "rawpy" in installer
     assert "qrcode" in installer and "waveshare/e-Paper.git" in installer
     assert "pip install" in installer and "ukukhumbula-*.whl" in installer
+    assert "--quiet" not in installer
+    assert "GIT_TERMINAL_PROMPT=0" in installer
     assert "ukukhumbula.init_library" in installer
     assert "/etc/systemd/system/$SERVICE_NAME" in installer
     assert "systemctl enable" in installer and "systemctl restart" in installer
+    assert "AmbientCapabilities=CAP_NET_BIND_SERVICE" in installer
+    assert "Keeping existing $INSTALL_DIR/config.ini" in installer
+    assert 'rm -rf -- "$EXTRACT_DIR"' in installer
+    assert 'run_as_user ln -sfn "$INSTALL_DIR" "$LINK_PATH"' in installer
+    assert 'LINK_PATH="$RUN_HOME/memorias3"' in installer
+    assert "version.txt" in installer and 'WHEELS_DIR="$INSTALL_DIR/wheels"' in installer
+    assert 'cp -f "$SCRIPT_DIR/README.md" "$INSTALL_DIR/README.md"' in installer
+    assert "force-reinstall" in installer
+    assert "install_dep_if_missing" in installer
+    assert 'rm -rf -- "$EXTRACT_DIR"' in installer
     assert "install -m 0755" in installer and "/usr/local/bin/memorias3" in installer
 
     command = _read("packaging/memorias3")
-    for action in ("start)", "stop)", "restart)", "status)"):
+    for action in ("start)", "stop)", "restart)", "status)", "uninstall)"):
         assert action in command
     assert "memorias3.service" in command
+    assert "--purge" in command
+    assert "Preserved" in command and "config.ini, photos/, data/ and logs/" in command
+    assert "rm -f /etc/sudoers.d/memorias3" in command
 
 
 def test_dev_service_uses_memorias3_name() -> None:
     unit = _read("deploy/memorias3.service")
     assert "Memorias3" in unit and "Type=simple" in unit and "WantedBy=multi-user.target" in unit
+    assert "AmbientCapabilities=CAP_NET_BIND_SERVICE" in unit
     assert not (ROOT / "deploy/ukukhumbula.service").exists()
     install_service = _read("scripts/rpi/install-service.sh")
     assert "deploy/memorias3.service" in install_service

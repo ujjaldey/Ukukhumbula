@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Manage the Memorias3 Raspberry Pi service.
-#   memorias3 start|stop|restart|status|logs|enable|disable
+#   memorias3 start|stop|restart|status|logs|enable|disable|uninstall
 set -euo pipefail
 SERVICE="memorias3.service"
 usage() {
@@ -13,17 +13,63 @@ Usage: memorias3 <command>
   logs      Follow service logs (Ctrl-C to exit)
   enable    Enable auto-start on boot
   disable   Disable auto-start on boot (and stop)
+  uninstall Stop/disable and remove the app, service and CLI.
+            Preserves /opt/memorias3/config.ini, photos/, data/ and logs/ for reinstall.
+  uninstall --purge
+            Also delete photos/, data/, logs/, config and the ~/memorias3 symlink.
+  (Add --yes / -y to uninstall to skip the confirmation prompt.)
 USAGE
 }
 cmd="${1:-status}"
+shift || true
 case "$cmd" in
   start) sudo systemctl start "$SERVICE" ;;
   stop) sudo systemctl stop "$SERVICE" ;;
   restart) sudo systemctl restart "$SERVICE" ;;
   status) systemctl status "$SERVICE" --no-pager ;;
   logs) journalctl -u "$SERVICE" -f -n 50 ;;
-  enable) sudo systemctl enable --now "$SERVICE" ;;
-  disable) sudo systemctl disable --now "$SERVICE" ;;
+  enable) sudo systemctl enable "$SERVICE" && sudo systemctl start "$SERVICE" ;;
+  disable) sudo systemctl disable "$SERVICE" && sudo systemctl stop "$SERVICE" ;;
+  uninstall)
+    purge=0
+    assume_yes=0
+    for arg in "$@"; do
+      case "$arg" in
+        --purge) purge=1 ;;
+        -y|--yes) assume_yes=1 ;;
+        *) echo "Unknown uninstall option: $arg" >&2; exit 2 ;;
+      esac
+    done
+    INSTALL_DIR="${MEMORIAS3_DIR:-/opt/memorias3}"
+    if [[ "$assume_yes" -eq 0 ]]; then
+      if [[ "$purge" -eq 1 ]]; then
+        read -rp "Uninstall Memorias3 and DELETE config/photos/data/logs? [y/N] " answer || answer=""
+      else
+        read -rp "Uninstall Memorias3? Config/photos/data/logs are kept for reinstall. [y/N] " answer || answer=""
+      fi
+      [[ "$answer" =~ ^[Yy]$ ]] || { echo "Uninstall cancelled."; exit 0; }
+    fi
+    sudo systemctl disable --now "$SERVICE" >/dev/null 2>&1 || true
+    sudo rm -f "/etc/systemd/system/$SERVICE"
+    sudo rm -rf "/etc/systemd/system/$SERVICE.d"
+    sudo rm -f /etc/sudoers.d/memorias3
+    sudo systemctl daemon-reload
+    sudo rm -rf "$INSTALL_DIR/.venv" "$INSTALL_DIR/.deps" "$INSTALL_DIR/wheels"
+    sudo rm -f "$INSTALL_DIR/version.txt"
+    if [[ "$purge" -eq 1 ]]; then
+      sudo rm -rf "$INSTALL_DIR"
+      rm -f "${HOME:-}/memorias3" 2>/dev/null || true
+      if [[ -n "${SUDO_USER:-}" ]]; then
+        sudo rm -f "/home/${SUDO_USER}/memorias3" 2>/dev/null || true
+      fi
+    fi
+    sudo rm -f /usr/local/bin/memorias3
+    if [[ "$purge" -eq 1 ]]; then
+      echo "Memorias3 uninstalled and data removed."
+    else
+      echo "Memorias3 uninstalled. Preserved $INSTALL_DIR/config.ini, photos/, data/ and logs/ for reinstall."
+    fi
+    ;;
   -h|--help|help) usage ;;
   *) echo "Unknown command: $cmd" >&2; usage >&2; exit 2 ;;
 esac

@@ -9,9 +9,8 @@ and settings.
 - Raspberry Pi with Raspberry Pi OS / Debian, SPI enabled, and internet access during
   installation.
 - Waveshare e-Paper display connected to the Raspberry Pi.
-- The `memorias3-<version>-rpi.zip` package from the GitHub Actions release build
-  (see **Downloading the package** below — the repository is private, so a plain
-  `wget` without authentication returns 404).
+- The latest `memorias3-<version>-rpi.zip` package from GitHub Releases (see
+  **Downloading the latest package** below).
 
 Enable SPI and add your user to the SPI/GPIO groups first:
 
@@ -20,49 +19,49 @@ sudo raspi-config   # Interface Options -> SPI -> Yes, then reboot
 sudo usermod -aG spi,gpio "$USER"   # then log out/in or reboot
 ```
 
-## Downloading the package (private repository)
+## Downloading the latest package
 
-The repository is private, so downloading a Release asset needs GitHub authentication.
+Download the latest release from GitHub:
+<https://github.com/ujjaldey/Ukukhumbula/releases/latest>
 
-**Option A — from your computer with GitHub CLI (then copy to the Pi):**
-
-```bash
-gh release download 0.0.1 -R ujjaldey/Ukukhumbula -p "memorias3-0.0.1-rpi.zip"
-scp memorias3-0.0.1-rpi.zip <pi-user>@<pi-host>:~/
-```
-
-**Option B — directly on the Pi with GitHub CLI:**
+Or directly on the Pi (public repository, no auth needed):
 
 ```bash
-gh auth login          # choose GitHub.com + HTTPS + login with a browser/device code
-gh release download 0.0.1 -R ujjaldey/Ukukhumbula -p "memorias3-0.0.1-rpi.zip"
+LATEST_URL=$(curl -fsSL https://api.github.com/repos/ujjaldey/Ukukhumbula/releases/latest \
+  | python3 -c "import json,sys; print(next(a['browser_download_url'] for a in json.load(sys.stdin)['assets'] if a['name'].endswith('-rpi.zip')))")
+curl -fL -o /tmp/memorias3-rpi.zip "$LATEST_URL"
 ```
 
-**Option C — directly on the Pi with a GitHub token** (fine-grained/classic token
-with read access to the repository; set `GH_TOKEN`):
+For a specific version, download its asset directly:
 
 ```bash
-export GH_TOKEN="<your-token>"
-ASSET_ID=$(curl -fsSL -H "Authorization: Bearer $GH_TOKEN" \
-  https://api.github.com/repos/ujjaldey/Ukukhumbula/releases/tags/0.0.1 \
-  | python3 -c "import json,sys; print(next(a['id'] for a in json.load(sys.stdin)['assets'] if a['name']=='memorias3-0.0.1-rpi.zip'))")
-curl -fL -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/octet-stream" \
-  -o memorias3-0.0.1-rpi.zip \
-  "https://api.github.com/repos/ujjaldey/Ukukhumbula/releases/assets/$ASSET_ID"
+curl -fL -o /tmp/memorias3-0.0.2-rpi.zip \
+  https://github.com/ujjaldey/Ukukhumbula/releases/download/0.0.2/memorias3-0.0.2-rpi.zip
 ```
 
-Downloading from the release page in a logged-in browser works as well; then copy
-the zip to the Pi with `scp`.
+GitHub CLI also works (no hardcoded version):
+
+```bash
+gh release download -R ujjaldey/Ukukhumbula -p "memorias3-*-rpi.zip" \
+  -O /tmp/memorias3-rpi.zip --clobber
+```
+
+If you download on another computer, copy the zip to the Pi with `scp`.
 
 ## Install
 
-Extract the package and run the installer:
+Extract the downloaded package to a temporary directory under `/tmp` (so
+`~/memorias3` is free for the convenience symlink) and run the installer:
 
 ```bash
-unzip memorias3-<version>-rpi.zip -d memorias3
-cd memorias3
+unzip /tmp/memorias3-rpi.zip -d /tmp/memorias3-installer   # or ~/memorias3-rpi.zip
+cd /tmp/memorias3-installer
+cat README.md
 bash install.sh
 ```
+
+After a successful install, `install.sh` removes `/tmp/memorias3-installer` and
+creates `~/memorias3 -> /opt/memorias3`.
 
 The installer asks you to select your **Waveshare display type** (default
 `epd5in65f` 600×448; common panels including `epd7in3e` 800×480 are listed, or choose
@@ -76,7 +75,13 @@ Custom to enter a driver name and resolution). It then:
    SQLite database.
 4. Installs the **`memorias3`** systemd service, enables auto-start on boot, and starts
    it.
-5. Installs the `memorias3` command for managing the service.
+5. Installs the `memorias3` command for managing the service, removes the extracted
+   installer folder (`/tmp/memorias3-installer`), and creates a convenience symlink
+   **`~/memorias3 -> /opt/memorias3`**.
+6. Writes the installed version to **`/opt/memorias3/version.txt`**, keeps the wheel
+   at **`/opt/memorias3/wheels/ukukhumbula-<version>-py3-none-any.whl`** (also reachable
+   via `~/memorias3/wheels/`), and keeps this user guide at
+   **`/opt/memorias3/README.md`** (also `~/memorias3/README.md`).
 
 ## Service commands
 
@@ -106,31 +111,49 @@ journalctl -u memorias3 -f
   **`http://<hostname>.local:8080/`** (for example `http://raspberrypi.local:8080/`).
   The QR code on the startup banner opens this same URL.
 - **Status:** current photo, slideshow controls (Previous, Pause/Resume, Next,
-  Sleep now, Wake up now) and photo history (click any history thumbnail to show
-  that photo again).
+  Sleep now, Wake up now, **Favorites only** — its label shows the configured
+  favorites-only duration in hours, default 6h**) and photo history (click any history
+  thumbnail to show that photo again). **Favorites only** shows only visible favorite
+  photos for the configured duration (countdown on the button; click again resets the
+  timer), then reverts to the normal slideshow. It is in-memory only (not persisted
+  across app restarts).
 - **Upload Photos:** drag/drop or choose photos, adjust brightness/contrast/
   sharpness/saturation, choose overwrite behavior, and upload. Supported formats
   include JPG, PNG, WEBP, HEIC/HEIF and RAW/DNG. Vertical photos are skipped with a
   message.
 - **List Photos:** search/paginate photos, open a photo for details, mark favorites,
   hide/unhide photos, or click **Show now**.
-- **Settings:** configure the startup banner, sleep schedule, slide interval and
-  photo history limit.
+- **Settings:** configure the startup banner, sleep schedule, slide interval,
+  **Slideshow order** (Bootstrap dropdown: Fair random / Random / Sequential filename
+  A–Z / Newest first), **Favorites-only duration** (in hours; decimals supported, e.g.
+  `0.5` = 30 minutes), and photo history limit.
 
 ## Files and configuration
 
 | Path | Purpose |
 | --- | --- |
+| `~/memorias3` | Convenience symlink to `/opt/memorias3` |
+| `/opt/memorias3/README.md` | Installed user guide (copy of this document) |
+| `/opt/memorias3/version.txt` | Installed version (`x.y.z`) |
+| `/opt/memorias3/wheels/` | Installed wheel file (`ukukhumbula-<version>-py3-none-any.whl`) |
 | `/opt/memorias3/config.ini` | App config: display driver/size/color mode, photo folder, database path, web host/port/hostname, heartbeat LED |
 | `/opt/memorias3/photos/` | Uploaded/display-ready photos |
 | `/opt/memorias3/data/ukukhumbula.db` | Photo metadata and user settings |
 | `/opt/memorias3/logs/` | Rotating application logs |
 
-To change display, web or heartbeat settings, edit `/opt/memorias3/config.ini`, then:
+`/opt/memorias3/config.ini` is the user-editable configuration file. You can change
+any parameter there — display driver/size/color mode, web `host`/`port`/`hostname`
+(even low ports such as `port = 80`; the service is granted `CAP_NET_BIND_SERVICE`),
+heartbeat pin, and paths — then apply with:
 
 ```bash
 memorias3 restart
 ```
+
+Note: edits to a source checkout's `config.ini` do not change the installed service;
+the installed service always reads `/opt/memorias3/config.ini`. Re-running `install.sh`
+retains your existing `/opt/memorias3/config.ini` completely unchanged (it skips the
+display prompt and does not rewrite any values).
 
 ## Troubleshooting
 
@@ -141,11 +164,21 @@ memorias3 restart
   IP address; check `hostname` in `/opt/memorias3/config.ini`.
 - **See errors:** `memorias3 logs` or `/opt/memorias3/logs/ukukhumbula.log`.
 
+## Reinstall and persistence
+
+Re-running the installer (a newer release zip) **preserves your existing
+`/opt/memorias3/config.ini` completely unchanged** (no display prompt, no overwrite),
+along with `photos/`, `data/` (SQLite photo library/settings) and `logs/`. It updates
+the installed app, `.venv`, `.deps`, wheel, `version.txt`, and restarts the service.
+
 ## Uninstall
 
 ```bash
-sudo systemctl disable --now memorias3
-sudo rm -f /etc/systemd/system/memorias3.service /usr/local/bin/memorias3
-sudo rm -rf /opt/memorias3
-sudo systemctl daemon-reload
+memorias3 uninstall          # removes app/service/CLI/sudoers entry; keeps config, photos, data, logs
+memorias3 uninstall --purge  # removes everything including photos/data/logs + ~/memorias3
 ```
+
+`memorias3 uninstall` asks for confirmation (add `--yes` to skip). The normal
+uninstall keeps `/opt/memorias3/config.ini`, `photos/`, `data/` and `logs/` so a later
+reinstall restores your frame with the same photos/settings. `--purge` deletes the
+whole `/opt/memorias3` directory and the `~/memorias3` symlink.

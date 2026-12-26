@@ -94,7 +94,7 @@ def test_run_shows_db_banner_then_slideshow_and_cleans_up(
         and ", display_count=1, interval=1 min)" in caplog.text
     )
     # Banner: open -> clear -> show -> close, then slideshow: open -> show -> sleep;
-    # fast cleanup on stop: close_fast (already asleep, no clear).
+    # full cleanup on stop: wake -> clear -> deep sleep.
     assert recording_display.calls == [
         "open",
         "clear",
@@ -103,7 +103,8 @@ def test_run_shows_db_banner_then_slideshow_and_cleans_up(
         "open",
         "show",
         "sleep",
-        "close_fast",
+        "open",
+        "close",
     ]
     assert len(recording_display.images) == 2
     assert recording_display.images[0].size == (32, 16)
@@ -121,7 +122,7 @@ def test_run_skips_banner_when_disabled_in_db(
 
     assert "banner: disabled in DB settings; skipping" in caplog.text
     assert "banner: showing" not in caplog.text
-    assert recording_display.calls == ["open", "show", "sleep", "close_fast"]
+    assert recording_display.calls == ["open", "show", "sleep", "open", "close"]
     assert len(recording_display.images) == 1
 
 
@@ -195,7 +196,8 @@ def test_run_shows_no_photos_message_after_banner(
         "open",
         "show",
         "sleep",
-        "close_fast",
+        "open",
+        "close",
     ]
     assert len(recording_display.images) == 2
     assert "no photos found - add photos" in caplog.text
@@ -229,7 +231,7 @@ def test_run_skips_banner_during_sleep_window_and_slideshow_waits(
             now_fn=lambda: sleep_time,
         )
 
-    assert recording_display.calls == ["open", "clear", "show", "sleep", "close_fast"]
+    assert recording_display.calls == ["open", "clear", "show", "sleep", "open", "close"]
     assert len(recording_display.images) == 1
     assert "banner: skipped during sleep mode (01:00-07:00); sleeping until 07:00" in caplog.text
     assert "sleep mode active (01:00-07:00 until 07:00); sleep screen at" in caplog.text
@@ -278,7 +280,7 @@ def test_run_forced_sleep_mode_skips_banner_and_shows_sleep_screen(
             force_sleep=True,
         )
 
-    assert recording_display.calls == ["open", "clear", "show", "sleep", "close_fast"]
+    assert recording_display.calls == ["open", "clear", "show", "sleep", "open", "close"]
     assert len(recording_display.images) == 1
     assert "banner: skipped (sleep mode requested)" in caplog.text
     assert "banner: showing" not in caplog.text
@@ -301,7 +303,7 @@ def test_run_single_photo_skips_banner_and_slideshow(
             photo_selector="a.png",
         )
 
-    assert recording_display.calls == ["open", "show", "sleep", "close_fast"]
+    assert recording_display.calls == ["open", "show", "sleep", "open", "close"]
     assert len(recording_display.images) == 1
     assert "banner: skipped (single-photo mode: a.png)" in caplog.text
     assert "single-photo mode: showing a.png (id=1) forever; no slideshow" in caplog.text

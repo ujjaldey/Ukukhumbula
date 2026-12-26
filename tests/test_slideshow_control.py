@@ -17,6 +17,8 @@ def test_control_status_pause_resume_toggle() -> None:
         "mode": "idle",
         "current_photo_id": None,
         "current_filename": None,
+        "favorites_only": False,
+        "favorites_only_remaining_seconds": 0,
     }
     control.pause()
     assert control.paused is True
@@ -147,6 +149,26 @@ def test_wait_interval_show_now_request_works_while_paused() -> None:
     assert results == [WaitResult.SHOW_PHOTO]
     assert control.consume_show_photo_request() == 42
     assert control.consume_show_photo_request() is None
+
+
+def test_favorites_only_timer_request_and_expiry() -> None:
+    control = SlideshowControl()
+    assert control.favorites_only_active() is False
+    assert control.status()["favorites_only"] is False
+    control.request_favorites_only(0.05)
+    assert control.favorites_only_active() is True
+    status = control.status()
+    assert status["favorites_only"] is True
+    assert 0 < int(status["favorites_only_remaining_seconds"]) <= 50
+    assert control.wait_interval(0.01, threading.Event()) is WaitResult.FAVORITES_ONLY
+    time.sleep(0.06)
+    assert control.favorites_only_active() is False
+    assert control.status()["favorites_only"] is False
+    control.request_favorites_only(3600)
+    assert control.favorites_only_active() is True
+    assert 3000 < int(control.status()["favorites_only_remaining_seconds"]) <= 3600
+    control.clear_favorites_only()
+    assert control.favorites_only_active() is False
 
 
 def test_wait_sleep_wakes_immediately_and_times_out() -> None:

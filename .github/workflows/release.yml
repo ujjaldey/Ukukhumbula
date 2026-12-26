@@ -66,13 +66,16 @@ jobs:
              sudo raspi-config   # Interface Options -> SPI -> Yes
              sudo usermod -aG spi,gpio "$USER"
              \`\`\`
-          2. Download \`memorias3-${VERSION}-rpi.zip\` (repository is private — use
-             \`gh release download ${RELEASE_TAG} -R ${GITHUB_REPOSITORY} -p "memorias3-${VERSION}-rpi.zip"\`
-             or a GitHub token; plain wget returns 404). Copy it to the Pi if downloaded elsewhere.
-          3. Unzip and read the included user guide, then run the installer:
+          2. Download \`memorias3-${VERSION}-rpi.zip\`:
              \`\`\`bash
-             unzip memorias3-${VERSION}-rpi.zip -d memorias3
-             cd memorias3
+             curl -fL -O https://github.com/\${GITHUB_REPOSITORY}/releases/download/${RELEASE_TAG}/memorias3-${VERSION}-rpi.zip
+             \`\`\`
+             Or download it from this release page in a browser. Copy it to the Pi if downloaded elsewhere.
+          3. On the Pi, unzip to \`/tmp\` (keeping \`~/memorias3\` free for the installer symlink)
+             and run the installer:
+             \`\`\`bash
+             unzip memorias3-${VERSION}-rpi.zip -d /tmp/memorias3-installer
+             cd /tmp/memorias3-installer
              cat README.md
              bash install.sh
              \`\`\`

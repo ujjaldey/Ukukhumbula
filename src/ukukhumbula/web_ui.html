@@ -14,6 +14,9 @@
   .header-refresh { border-color: #334155; color: #cbd5e1; background: #161a22; }
   .header-refresh:hover, .header-refresh:focus { background: #1e293b; border-color: #475569; color: #f8fafc; }
   .header-refresh:disabled { opacity: .65; }
+  .header-restart { border-color: #7f1d1d; color: #fecaca; background: #1f1416; }
+  .header-restart:hover, .header-restart:focus { background: #3f1d1d; border-color: #b91c1c; color: #fff1f2; }
+  .header-restart:disabled { opacity: .65; }
   .brand-icon { color: var(--ukk-accent); }
   .app-section { display: none; }
   .app-section.active { display: block; }
@@ -21,6 +24,7 @@
   .nav-pills .nav-link:hover { background: #1e2633; color: #f1f5f9; }
   .nav-pills .nav-link.active { background: #4b5a6b; color: #f8fafc; box-shadow: inset 0 0 0 1px #64748b; }
   .card { background: #161a22; border-color: #262c38; border-radius: .8rem; box-shadow: 0 4px 18px rgba(0, 0, 0, 0.14); }
+  .modal-content { background: #161a22; border-color: #262c38; border-radius: .8rem; }
   .card-body { padding: 1.15rem 1.25rem; }
   .btn { border-radius: .55rem; }
   .form-control, .form-select { background: #0d1118; border-color: #2b3442; border-radius: .5rem; }
@@ -125,6 +129,8 @@
   footer { color: #64748b; font-size: .78rem; }
   .toolbar { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
   .toolbar .search-box { flex: 1 1 240px; min-width: 200px; max-width: 360px; }
+  .toolbar .photo-filter { flex: 0 0 auto; }
+  .toolbar .photo-filter .btn { min-width: 72px; min-height: calc(1.5em + 0.75rem + 2px); display: inline-flex; align-items: center; justify-content: center; }
   .controls-row .btn { flex: 1 1 150px; }
   .badge { max-width: 100%; }
   @media (max-width: 991.98px) {
@@ -146,6 +152,8 @@
     .stat-card { padding: .65rem .75rem; }
     .stat-value { font-size: .9rem; }
     .toolbar .search-box { flex: 1 1 100%; max-width: 100%; min-width: 0; }
+    .toolbar .photo-filter { flex: 1 1 100%; display: flex; }
+    .toolbar .photo-filter .btn { flex: 1 1 0; min-width: 0; }
     .dropzone { padding: 1rem .75rem; }
     .controls-row .btn { flex: 1 1 100%; }
     .pagination .page-link { min-width: 38px; padding: .35rem .5rem; }
@@ -174,6 +182,7 @@
       <div class="nav-status d-flex flex-wrap align-items-center gap-2">
         <span class="badge rounded-pill text-bg-secondary" id="mode-badge">…</span>
         <span class="badge rounded-pill text-bg-secondary" id="conn-badge"><i class="fa-solid fa-circle-notch fa-spin me-1"></i>Connecting</span>
+        <button class="btn btn-sm header-restart" id="btn-restart-app" type="button" title="Restart the Memorias3 application" aria-label="Restart the Memorias3 application"><i class="fa-solid fa-power-off me-1"></i>Restart App</button>
         <button class="btn btn-sm header-refresh ms-lg-1" id="btn-header-refresh" type="button" title="Refresh current page" aria-label="Refresh current page"><i class="fa-solid fa-rotate me-1"></i>Refresh</button>
       </div>
     </div>
@@ -216,6 +225,7 @@
         <div class="d-flex flex-wrap gap-2 controls-row mt-2">
           <button class="btn btn-outline-danger" id="btn-sleep-now"><i class="fa-solid fa-moon me-2"></i>Sleep now</button>
           <button class="btn btn-outline-info" id="btn-wake-now" disabled><i class="fa-solid fa-sun me-2"></i>Wake up now</button>
+          <button class="btn btn-outline-warning" id="btn-favorites-only" title="Show only favorite photos"><i class="fa-regular fa-star me-2"></i>Favorites only</button>
         </div>
       </div>
     </div>
@@ -277,6 +287,14 @@
               <span class="input-group-text"><i class="fa-solid fa-magnifying-glass"></i></span>
               <input type="search" class="form-control" id="photos-search" placeholder="Search filename or ID…">
               <button class="btn btn-outline-secondary" id="btn-photos-clear" title="Clear search"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+            <div class="btn-group photo-filter" id="photos-filter" role="group" aria-label="Filter photos">
+              <input type="radio" class="btn-check" name="photo-filter" id="filter-all" value="all" autocomplete="off" checked>
+              <label class="btn btn-outline-secondary" for="filter-all"><i class="fa-solid fa-images me-1"></i>All</label>
+              <input type="radio" class="btn-check" name="photo-filter" id="filter-hidden" value="hidden" autocomplete="off">
+              <label class="btn btn-outline-secondary" for="filter-hidden"><i class="fa-solid fa-eye-slash me-1"></i>Hidden</label>
+              <input type="radio" class="btn-check" name="photo-filter" id="filter-favorite" value="favorite" autocomplete="off">
+              <label class="btn btn-outline-secondary" for="filter-favorite"><i class="fa-solid fa-star me-1"></i>Favorites</label>
             </div>
           </div>
         </div>
@@ -341,13 +359,29 @@
 
       <div class="card mb-3">
         <div class="card-body">
-          <h2 class="h6 text-uppercase text-secondary mb-3"><i class="fa-solid fa-sliders me-2"></i>Slideshow &amp; history</h2>
+          <h2 class="h6 text-uppercase text-secondary mb-3"><i class="fa-solid fa-sliders me-2"></i>Slideshow</h2>
           <div class="row g-3">
             <div class="col-12 col-md-4">
               <label class="form-label small text-secondary" for="set-interval">Slide interval</label>
               <div class="input-group">
                 <input class="form-control" id="set-interval" name="interval_minutes" type="number" min="0.01" step="any" required>
                 <span class="input-group-text">minutes</span>
+              </div>
+            </div>
+            <div class="col-12 col-md-4">
+              <label class="form-label small text-secondary" for="set-order">Slideshow order</label>
+              <select class="form-select" id="set-order" name="slideshow_order" required>
+                <option value="fair">Fair random (least shown)</option>
+                <option value="random">Random</option>
+                <option value="sequential">Sequential (filename A–Z)</option>
+                <option value="newest">Newest first</option>
+              </select>
+            </div>
+            <div class="col-12 col-md-4">
+              <label class="form-label small text-secondary" for="set-favorites-hours">Favorites-only duration</label>
+              <div class="input-group">
+                <input class="form-control" id="set-favorites-hours" name="favorites_only_hours" type="number" min="0.01" step="any" required>
+                <span class="input-group-text">hours</span>
               </div>
             </div>
             <div class="col-12 col-md-4">
@@ -395,6 +429,25 @@
   </div>
 </div>
 
+<!-- RESTART CONFIRM MODAL -->
+<div class="modal fade" id="restart-modal" tabindex="-1" aria-labelledby="restart-modal-title" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered modal-sm">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title" id="restart-modal-title"><i class="fa-solid fa-power-off me-2 text-danger"></i>Restart Memorias3?</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body">
+        <p class="mb-0 small text-secondary">The display and web UI will be briefly unavailable while the application restarts.</p>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-danger fw-semibold" id="btn-confirm-restart"><i class="fa-solid fa-power-off me-2"></i>Restart App</button>
+        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+      </div>
+    </div>
+  </div>
+</div>
+
 <div class="toast-container position-fixed bottom-0 end-0 p-3">
   <div class="toast align-items-center text-bg-dark border-secondary" id="app-toast" role="status" aria-live="polite">
     <div class="d-flex">
@@ -416,7 +469,8 @@
     actionBusy: false,
     busyAction: null,
     refreshingPage: false,
-    photos: { page: 1, pageSize: 12, search: "", totalPages: 1, total: 0 },
+    restarting: false,
+    photos: { page: 1, pageSize: 12, search: "", filter: "all", totalPages: 1, total: 0 },
     activeSection: "status"
   };
 
@@ -497,13 +551,14 @@
 
   const ACTION_BUTTON_IDS = [
     "btn-prev", "btn-pause", "btn-next", "btn-sleep-now", "btn-wake-now",
-    "btn-show-now", "btn-toggle-fav", "btn-toggle-visible"
+    "btn-favorites-only", "btn-show-now", "btn-toggle-fav", "btn-toggle-visible"
   ];
   let busyButton = null;
   let busyIcon = null;
   let busyIconClass = null;
 
   function updateControlButtonStates() {
+    const busy = state.actionBusy || state.restarting;
     const slide = state.status && state.status.slideshow ? state.status.slideshow : null;
     const sleep = state.status && state.status.sleep ? state.status.sleep : null;
     const mode = slide ? (slide.mode || "idle") : "idle";
@@ -517,15 +572,20 @@
       "btn-next": slideshow && !paused,
       "btn-sleep-now": slideshow,
       "btn-wake-now": sleeping,
+      "btn-favorites-only": slideshow,
       "btn-show-now": slideshow
     };
     for (const id of ACTION_BUTTON_IDS) {
       const btn = $(id);
       if (!btn) continue;
-      btn.disabled = state.actionBusy || (Object.prototype.hasOwnProperty.call(enabled, id) && !enabled[id]);
+      btn.disabled = busy || (Object.prototype.hasOwnProperty.call(enabled, id) && !enabled[id]);
     }
     const headerRefresh = $("btn-header-refresh");
-    if (headerRefresh) headerRefresh.disabled = state.actionBusy || state.refreshingPage;
+    if (headerRefresh) headerRefresh.disabled = busy || state.refreshingPage;
+    const restartBtn = $("btn-restart-app");
+    if (restartBtn) restartBtn.disabled = busy || state.refreshingPage;
+    const confirmRestartBtn = $("btn-confirm-restart");
+    if (confirmRestartBtn) confirmRestartBtn.disabled = busy;
   }
 
   function startAction(action, button) {
@@ -611,6 +671,15 @@
     return { entry: target, historyIndex: items.length - 1 - targetIndex };
   }
 
+  function favoritesOnlyHoursSetting(status) {
+    const raw = status && status.settings ? Number(status.settings.favorites_only_hours) : NaN;
+    return Number.isFinite(raw) && raw > 0 ? raw : null;
+  }
+
+  function formatFavoritesHours(hours) {
+    return String(parseFloat(hours.toFixed(4)));
+  }
+
   function renderStatus(status) {
     state.status = status;
     const slide = status.slideshow || {};
@@ -679,6 +748,28 @@
     pauseBtn.dataset.paused = paused ? "1" : "0";
     pauseBtn.className = "btn fw-semibold " + (paused ? "btn-info" : "btn-warning");
     pauseBtn.innerHTML = paused ? '<i class="fa-solid fa-play me-2"></i>Resume' : '<i class="fa-solid fa-pause me-2"></i>Pause';
+    const favOnlyBtn = $("btn-favorites-only");
+    if (favOnlyBtn) {
+      const favHours = favoritesOnlyHoursSetting(status);
+      const favHoursLabel = favHours === null ? null : formatFavoritesHours(favHours);
+      if (slide.favorites_only) {
+        const secs = Math.max(0, Number(slide.favorites_only_remaining_seconds || 0));
+        const hours = Math.floor(secs / 3600);
+        const mins = Math.floor((secs % 3600) / 60);
+        const left = hours > 0 ? hours + "h " + mins + "m" : mins + "m";
+        favOnlyBtn.className = "btn btn-warning fw-semibold";
+        favOnlyBtn.innerHTML = '<i class="fa-solid fa-star me-2"></i>Favorites only · ' + left;
+        favOnlyBtn.title = "Only favorite photos are shown; " + left + " remaining" +
+          (favHoursLabel ? " (click to reset to " + favHoursLabel + " hours)" : " (click to reset timer)");
+      } else {
+        favOnlyBtn.className = "btn btn-outline-warning";
+        favOnlyBtn.innerHTML = '<i class="fa-regular fa-star me-2"></i>Favorites only' +
+          (favHoursLabel ? ' (' + favHoursLabel + 'h)' : '');
+        favOnlyBtn.title = favHoursLabel
+          ? "Show only favorite photos for the next " + favHoursLabel + " hours"
+          : "Show only favorite photos";
+      }
+    }
     renderHistory(status.history);
     updateControlButtonStates();
   }
@@ -693,7 +784,7 @@
   }
 
   async function refreshCurrentPage() {
-    if (state.actionBusy || state.refreshingPage) return;
+    if (state.actionBusy || state.refreshingPage || state.restarting) return;
     const button = $("btn-header-refresh");
     const icon = button.querySelector("i");
     const section = state.activeSection;
@@ -763,6 +854,8 @@
     state.lastSleepStart = settings.sleep_start;
     state.lastSleepEnd = settings.sleep_end;
     form.elements.interval_minutes.value = settings.interval_minutes;
+    form.elements.slideshow_order.value = settings.slideshow_order;
+    form.elements.favorites_only_hours.value = settings.favorites_only_hours;
     form.elements.photo_history_limit.value = settings.photo_history_limit;
     form.elements.show_banner.checked = !!settings.show_banner;
     form.elements.sleep_enabled.checked = !!settings.sleep_enabled;
@@ -821,11 +914,12 @@
   }
 
   async function control(action) {
-    if (state.actionBusy) return;
+    if (state.actionBusy || state.restarting) return;
     const buttonId = action === "previous" ? "btn-prev"
       : action === "next" ? "btn-next"
       : action === "sleep_now" ? "btn-sleep-now"
       : action === "wake_now" ? "btn-wake-now"
+      : action === "favorites_only" ? "btn-favorites-only"
       : "btn-pause";
     const button = $(buttonId);
     const slide = state.status && state.status.slideshow ? state.status.slideshow : null;
@@ -870,6 +964,16 @@
           && (status.slideshow.mode === "no_photos" || status.slideshow.current_photo_id != null);
         renderStatus(state.status);
       }
+    } else if (action === "favorites_only") {
+      if (state.status && state.status.slideshow) {
+        const favHours = favoritesOnlyHoursSetting(state.status);
+        state.status.slideshow.favorites_only = true;
+        if (favHours !== null) {
+          state.status.slideshow.favorites_only_remaining_seconds = Math.round(favHours * 3600);
+        }
+        predicate = (status) => status.slideshow.favorites_only === true;
+        renderStatus(state.status);
+      }
     }
     try {
       const result = await api("/api/control", {
@@ -880,6 +984,12 @@
         renderStatus(state.status);
       } else {
         await waitForStatus(predicate, timeoutMs);
+        if (action === "favorites_only") {
+          const favHours = favoritesOnlyHoursSetting(state.status);
+          toast(favHours === null
+            ? "Showing only favorite photos"
+            : "Showing only favorite photos for " + formatFavoritesHours(favHours) + " hours");
+        }
       }
     } catch (err) {
       toast(err.message, true);
@@ -893,7 +1003,52 @@
   $("btn-prev").addEventListener("click", () => control("previous"));
   $("btn-sleep-now").addEventListener("click", () => control("sleep_now"));
   $("btn-wake-now").addEventListener("click", () => control("wake_now"));
+  $("btn-favorites-only").addEventListener("click", () => control("favorites_only"));
   $("btn-header-refresh").addEventListener("click", refreshCurrentPage);
+
+  async function waitForRestartAndReload() {
+    for (let attempt = 0; attempt < 60; attempt++) {
+      await new Promise((resolve) => setTimeout(resolve, 1000));
+      try {
+        const response = await fetch("/api/status", { cache: "no-store" });
+        if (response.ok) {
+          window.location.reload();
+          return;
+        }
+      } catch (_) { /* service still restarting */ }
+    }
+    toast("Restart is taking longer than expected; reload manually.", true);
+    state.restarting = false;
+    const button = $("btn-restart-app");
+    const icon = button.querySelector("i");
+    icon.className = "fa-solid fa-power-off me-1";
+    updateControlButtonStates();
+  }
+
+  const restartModal = new bootstrap.Modal($("restart-modal"));
+  $("btn-restart-app").addEventListener("click", () => {
+    if (state.actionBusy || state.restarting) return;
+    restartModal.show();
+  });
+  $("btn-confirm-restart").addEventListener("click", async () => {
+    if (state.actionBusy || state.restarting) return;
+    restartModal.hide();
+    const button = $("btn-restart-app");
+    const icon = button.querySelector("i");
+    state.restarting = true;
+    icon.className = "fa-solid fa-circle-notch fa-spin me-1";
+    updateControlButtonStates();
+    try {
+      await api("/api/restart", { method: "POST" });
+      toast("Restarting Memorias3…");
+      await waitForRestartAndReload();
+    } catch (err) {
+      toast(err.message, true);
+      state.restarting = false;
+      icon.className = "fa-solid fa-power-off me-1";
+      updateControlButtonStates();
+    }
+  });
 
   // Upload
   const dropzone = $("dropzone");
@@ -1198,7 +1353,8 @@
     const params = new URLSearchParams({
       page: String(state.photos.page),
       page_size: String(state.photos.pageSize),
-      search: state.photos.search
+      search: state.photos.search,
+      filter: state.photos.filter
     });
     try {
       const data = await api("/api/photos?" + params.toString());
@@ -1218,7 +1374,8 @@
     const params = new URLSearchParams({
       page: String(state.photos.page),
       page_size: String(state.photos.pageSize),
-      search: state.photos.search
+      search: state.photos.search,
+      filter: state.photos.filter
     });
     try {
       const data = await api("/api/photos?" + params.toString());
@@ -1259,6 +1416,14 @@
       loadPhotos();
     }, 250);
   });
+  for (const input of document.querySelectorAll('#photos-filter input[name="photo-filter"]')) {
+    input.addEventListener("change", () => {
+      if (!input.checked || state.photos.filter === input.value) return;
+      state.photos.filter = input.value;
+      state.photos.page = 1;
+      loadPhotos();
+    });
+  }
   $("btn-photos-clear").addEventListener("click", () => {
     $("photos-search").value = ""; state.photos.search = ""; state.photos.page = 1; loadPhotos();
   });
@@ -1280,6 +1445,8 @@
     const sleepEnabled = form.elements.sleep_enabled.checked;
     const payload = {
       interval_minutes: parseFloat(form.elements.interval_minutes.value),
+      slideshow_order: form.elements.slideshow_order.value,
+      favorites_only_hours: parseFloat(form.elements.favorites_only_hours.value),
       photo_history_limit: parseInt(form.elements.photo_history_limit.value, 10),
       show_banner: showBanner,
       sleep_enabled: sleepEnabled

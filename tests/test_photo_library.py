@@ -20,11 +20,13 @@ from ukukhumbula.photo_library import (
     SETTING_SLEEP_START,
     ensure_library,
     get_banner_seconds,
+    get_favorites_only_hours,
     get_interval_minutes,
     get_setting,
     get_show_banner,
     get_sleep_enabled,
     get_sleep_schedule,
+    get_slideshow_order,
     increment_display_count,
     list_photos,
     open_library,
@@ -98,6 +100,10 @@ def test_fresh_library_has_no_photos_and_creates_empty_photos_dir(tmp_path: Path
     assert schedule.enabled is True
     assert schedule.label == "01:00-07:00"
     assert get_setting(connection, "photo_history_limit") == "10"
+    assert get_setting(connection, "favorites_only_hours") == "6.0"
+    assert get_favorites_only_hours(connection) == 6.0
+    assert get_setting(connection, "slideshow_order") == "fair"
+    assert get_slideshow_order(connection) == "fair"
 
 
 def test_sleep_settings_validation_and_custom_values(tmp_path: Path) -> None:
@@ -298,6 +304,58 @@ def test_pick_next_photo_fair_distribution(tmp_path: Path) -> None:
         increment_display_count(connection, item.id)
     counts = [item.display_count for item in list_photos(connection)]
     assert counts == [10, 10, 10, 10]
+
+
+def test_pick_next_photo_favorites_only(tmp_path: Path) -> None:
+    connection = open_library(tmp_path / "lib.db")
+    with connection:
+        connection.executemany(
+            "INSERT INTO photos (filename, visible, favorite, display_count) VALUES (?, ?, ?, ?)",
+            [
+                ("a.png", 1, 0, 0),
+                ("b.png", 1, 1, 0),
+                ("c.png", 1, 1, 1),
+                ("hidden.png", 0, 1, 0),
+            ],
+        )
+    rng = random.Random(1)
+    picks = [pick_next_photo(connection, rng=rng, favorites_only=True) for _ in range(5)]
+    assert [item.filename for item in picks] == ["b.png"] * 5
+    with connection:
+        connection.execute("UPDATE photos SET favorite = 0")
+    assert pick_next_photo(connection, rng=rng, favorites_only=True) is None
+    assert pick_next_photo(connection, rng=rng) is not None
+
+
+def test_slideshow_order_sequential_and_newest(tmp_path: Path) -> None:
+    connection = open_library(tmp_path / "lib.db")
+    with connection:
+        connection.executemany(
+            "INSERT INTO photos (filename) VALUES (?)",
+            [("b.png",), ("c.png",), ("a.png",)],
+        )
+    ids = {item.filename: item.id for item in list_photos(connection)}
+    seq = []
+    after = None
+    for _ in range(4):
+        item = pick_next_photo(connection, order="sequential", after_photo_id=after)
+        assert item is not None
+        seq.append(item.filename)
+        after = item.id
+    assert seq == ["a.png", "b.png", "c.png", "a.png"]
+
+    newest = []
+    after = None
+    for _ in range(4):
+        item = pick_next_photo(connection, order="newest", after_photo_id=after)
+        assert item is not None
+        newest.append(item.filename)
+        after = item.id
+    assert newest == ["a.png", "c.png", "b.png", "a.png"]
+    assert ids["b.png"] < ids["c.png"] < ids["a.png"]
+
+    set_setting(connection, "slideshow_order", "bogus")
+    assert get_slideshow_order(connection) == "fair"
 
 
 def test_pick_next_photo_none_when_no_visible(tmp_path: Path) -> None:

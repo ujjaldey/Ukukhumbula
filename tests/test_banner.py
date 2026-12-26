@@ -20,7 +20,6 @@ from ukukhumbula.banner import (
     FONT_FILE,
     ORANGE,
     PALETTE,
-    QR_SAMPLE_DATA,
     SUBTITLE_FIRST,
     SUBTITLE_SECOND,
     WHITE,
@@ -42,8 +41,11 @@ def test_banner_defaults_use_required_copy() -> None:
     )
 
 
+SAMPLE_QR_URL = "http://photo-frame.local:8080/"
+
+
 def test_render_banner_uses_panel_size_and_palette() -> None:
-    image = render_banner((600, 448))
+    image = render_banner((600, 448), qr_data=SAMPLE_QR_URL)
 
     assert image.mode == "RGB"
     assert image.size == (600, 448)
@@ -73,7 +75,7 @@ def test_only_alkatra_font_is_bundled() -> None:
 
 
 def test_render_qr_is_crisp_black_and_white_square() -> None:
-    qr = render_qr(QR_SAMPLE_DATA, 150)
+    qr = render_qr(SAMPLE_QR_URL, 150)
     assert qr.mode == "RGB"
     assert qr.width == qr.height
     assert 60 <= qr.width <= 150
@@ -82,8 +84,8 @@ def test_render_qr_is_crisp_black_and_white_square() -> None:
 
 
 def test_render_banner_includes_centered_qr_below_header() -> None:
-    image = render_banner((600, 448))
-    qr = render_qr(QR_SAMPLE_DATA, min(int(600 * 0.22), int(448 * 0.30)))
+    image = render_banner((600, 448), qr_data=SAMPLE_QR_URL)
+    qr = render_qr(SAMPLE_QR_URL, min(int(600 * 0.22), int(448 * 0.30)))
     left = (600 - qr.width) // 2
     top = int(448 * 0.50)
     cropped = image.crop((left, top, left + qr.width, top + qr.height))
@@ -103,7 +105,7 @@ def test_render_banner_uses_custom_qr_data() -> None:
 @pytest.mark.parametrize("size", [(0, 448), (600, 0), (-1, 10)])
 def test_render_banner_rejects_bad_size(size: tuple[int, int]) -> None:
     with pytest.raises(ValueError):
-        render_banner(size)
+        render_banner(size, qr_data=SAMPLE_QR_URL)
 
 
 def test_render_no_photos_message_screen() -> None:
@@ -131,7 +133,9 @@ def test_show_banner_full_duration_cleans_up(
     recording_display, caplog: pytest.LogCaptureFixture
 ) -> None:
     with caplog.at_level(logging.INFO, logger="ukukhumbula.banner"):
-        completed = show_banner(recording_display, DisplayConfig(), 0.02, threading.Event())
+        completed = show_banner(
+            recording_display, DisplayConfig(), 0.02, threading.Event(), qr_data=SAMPLE_QR_URL
+        )
 
     assert completed is True
     assert recording_display.calls == ["open", "clear", "show", "close"]
@@ -148,23 +152,25 @@ def test_show_banner_interrupted_cleans_up(recording_display) -> None:
     started = time.monotonic()
     timer.start()
     try:
-        completed = show_banner(recording_display, DisplayConfig(), 30, stop)
+        completed = show_banner(recording_display, DisplayConfig(), 30, stop, qr_data=SAMPLE_QR_URL)
     finally:
         timer.cancel()
     assert completed is False
     assert time.monotonic() - started < 5
-    assert recording_display.calls == ["open", "clear", "show", "close_fast"]
+    assert recording_display.calls == ["open", "clear", "show", "close"]
 
 
 def test_show_banner_stop_before_start_does_not_touch_display(recording_display) -> None:
     stop = threading.Event()
     stop.set()
-    assert show_banner(recording_display, DisplayConfig(), 10, stop) is False
+    assert show_banner(recording_display, DisplayConfig(), 10, stop, qr_data=SAMPLE_QR_URL) is False
     assert recording_display.calls == []
 
 
 def test_show_banner_cleans_up_on_error(recording_display) -> None:
     recording_display.fail_on = "show"
     with pytest.raises(RuntimeError, match="simulated failure in show"):
-        show_banner(recording_display, DisplayConfig(), 0.01, threading.Event())
+        show_banner(
+            recording_display, DisplayConfig(), 0.01, threading.Event(), qr_data=SAMPLE_QR_URL
+        )
     assert recording_display.calls == ["open", "clear", "close"]

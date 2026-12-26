@@ -12,7 +12,11 @@ import json
 import logging
 import math
 import re
+import shutil
+import subprocess
 import threading
+import time
+from collections.abc import Sequence
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -24,14 +28,17 @@ from PIL import Image, ImageOps
 from .config import Config
 from .photo_history import PhotoHistory
 from .photo_library import (
+    SLIDESHOW_ORDERS,
     PhotoSelectionError,
     ensure_library,
     get_banner_seconds,
+    get_favorites_only_hours,
     get_interval_minutes,
     get_photo,
     get_photo_history_limit,
     get_show_banner,
     get_sleep_schedule,
+    get_slideshow_order,
     list_photos,
     open_library,
     resolve_photo,
@@ -65,6 +72,8 @@ _SETTING_KEYS = (
     "sleep_start",
     "sleep_end",
     "photo_history_limit",
+    "favorites_only_hours",
+    "slideshow_order",
 )
 
 
@@ -90,6 +99,8 @@ class SettingsService:
                 "sleep_start": schedule.start.strftime("%H:%M"),
                 "sleep_end": schedule.end.strftime("%H:%M"),
                 "photo_history_limit": get_photo_history_limit(connection),
+                "favorites_only_hours": get_favorites_only_hours(connection),
+                "slideshow_order": get_slideshow_order(connection),
             }
         finally:
             connection.close()
@@ -142,7 +153,7 @@ class SettingsService:
             raise ValueError(f"unknown setting(s): {', '.join(unknown)}")
         parsed: dict[str, str] = {}
         for key, value in payload.items():
-            if key in ("interval_minutes", "banner_seconds"):
+            if key in ("interval_minutes", "banner_seconds", "favorites_only_hours"):
                 parsed[key] = str(self._parse_positive_float(key, value))
             elif key in ("show_banner", "sleep_enabled"):
                 parsed[key] = "1" if self._parse_bool(key, value) else "0"
@@ -152,6 +163,12 @@ class SettingsService:
                 parsed[key] = value.strip()
             elif key == "photo_history_limit":
                 parsed[key] = str(self._parse_history_limit(value))
+            elif key == "slideshow_order":
+                if not isinstance(value, str) or value.strip().lower() not in SLIDESHOW_ORDERS:
+                    raise ValueError(
+                        "slideshow_order must be one of " + ", ".join(SLIDESHOW_ORDERS)
+                    )
+                parsed[key] = value.strip().lower()
         connection = open_library(self.config.slideshow.db_path)
         try:
             for key, raw_value in parsed.items():
@@ -169,10 +186,13 @@ class WebServer:
         config: Config,
         control: SlideshowControl,
         history: PhotoHistory | None = None,
+        *,
+        restart_command: Sequence[str] = ("memorias3", "restart"),
     ) -> None:
         self.config = config
         self.control = control
         self.history = history if history is not None else PhotoHistory(0)
+        self.restart_command = tuple(restart_command)
         self.settings = SettingsService(config)
         self._httpd: ThreadingHTTPServer | None = None
         self._thread: threading.Thread | None = None
@@ -209,6 +229,37 @@ class WebServer:
         )
         self._thread.start()
         log.info("web: UI listening on %s (bind %s:%d)", self.url, bind[0], self.port)
+
+    def restart_available(self) -> bool:
+        """True when the configured `memorias3 restart` command is on PATH."""
+        return shutil.which(self.restart_command[0]) is not None
+
+    def schedule_restart(self) -> None:
+        """Run the service restart command shortly after the HTTP response is sent."""
+        command = list(self.restart_command)
+
+        def _run_restart() -> None:
+            time.sleep(0.5)
+            try:
+                result = subprocess.run(
+                    command,
+                    capture_output=True,
+                    text=True,
+                    timeout=60,
+                    check=False,
+                )
+                if result.returncode != 0:
+                    detail = (result.stderr or result.stdout or "").strip()
+                    log.warning(
+                        "web: %s exited with status %d%s",
+                        " ".join(command),
+                        result.returncode,
+                        f": {detail}" if detail else "",
+                    )
+            except Exception as exc:
+                log.error("web: failed to run %s: %s", " ".join(command), exc)
+
+        threading.Thread(target=_run_restart, name="memorias3-restart", daemon=True).start()
 
     def stop(self) -> None:
         httpd = self._httpd
@@ -308,10 +359,26 @@ class WebRequestHandler(BaseHTTPRequestHandler):
             self._send_json(HTTPStatus.OK, {"settings": updated})
         elif route == "/api/control":
             self._handle_control()
+        elif route == "/api/restart":
+            self._handle_restart()
         elif route == "/api/upload":
             self._handle_upload()
         else:
             self._send_json(HTTPStatus.NOT_FOUND, {"error": f"not found: {route}"})
+
+    def _handle_restart(self) -> None:
+        if not self.app.restart_available():
+            self._send_json(
+                HTTPStatus.SERVICE_UNAVAILABLE,
+                {"error": "memorias3 command not found; run 'memorias3 restart' manually"},
+            )
+            return
+        log.info(
+            "web: application restart requested; running %s",
+            " ".join(self.app.restart_command),
+        )
+        self._send_json(HTTPStatus.ACCEPTED, {"ok": True, "restarting": True})
+        self.app.schedule_restart()
 
     def _handle_get_photo(self, photo_id: int) -> None:
         connection = open_library(self.app.config.slideshow.db_path)
@@ -398,6 +465,21 @@ class WebRequestHandler(BaseHTTPRequestHandler):
             if history_index < 0 or history_index >= len(self.app.history):
                 raise ValueError(f"history index out of range: {history_index}")
             control.request_history_index(history_index)
+        elif action == "favorites_only":
+            connection = open_library(self.app.config.slideshow.db_path)
+            try:
+                has_visible_favorite = any(
+                    item.visible and item.favorite for item in list_photos(connection)
+                )
+                hours = get_favorites_only_hours(connection)
+            finally:
+                connection.close()
+            if not has_visible_favorite:
+                raise ValueError(
+                    "no visible favorite photos; mark at least one photo as favorite first"
+                )
+            control.request_favorites_only(hours * 3600.0)
+            log.info("web: favorites-only slideshow requested for %g hours", hours)
         elif action == "sleep_now":
             control.request_sleep_now()
         elif action == "wake_now":
@@ -595,6 +677,11 @@ class WebRequestHandler(BaseHTTPRequestHandler):
         parsed = urlsplit(self.path)
         query = parse_qs(parsed.query)
         search = (query.get("search") or [""])[0].strip()
+        photo_filter = (query.get("filter") or ["all"])[0].strip().lower()
+        if photo_filter in ("favorite", "favorites", "fav", "favs"):
+            photo_filter = "favorite"
+        elif photo_filter not in ("all", "hidden"):
+            photo_filter = "all"
         try:
             page = max(1, int((query.get("page") or ["1"])[0]))
         except ValueError:
@@ -605,6 +692,10 @@ class WebRequestHandler(BaseHTTPRequestHandler):
             page_size = 12
         page_size = max(1, min(100, page_size))
         photos = self._all_photos_payload()
+        if photo_filter == "hidden":
+            photos = [photo for photo in photos if not photo["visible"]]
+        elif photo_filter == "favorite":
+            photos = [photo for photo in photos if photo["favorite"]]
         if search:
             needle = search.casefold()
             photos = [
@@ -623,6 +714,7 @@ class WebRequestHandler(BaseHTTPRequestHandler):
             "total": total,
             "total_pages": total_pages,
             "query": search,
+            "filter": photo_filter,
         }
 
     def _send_photo_image(self, photo_id: int, max_size: tuple[int, int]) -> None:
