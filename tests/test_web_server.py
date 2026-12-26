@@ -196,22 +196,41 @@ def test_web_server_starts_on_ephemeral_port_and_serves_ui(web) -> None:
     assert '" visible · "' in html and '" favs · "' in html and '" total"' in html
     assert html.count('class="col-12 col-md-6 col-lg-4"') == 6
     for card in (
+        "stat-current",
         "stat-slideshow",
         "stat-photos",
         "stat-uptime",
         "stat-display",
         "stat-sleep",
-        "stat-history",
     ):
         assert f'id="{card}"' in html
+    assert "stat-history" not in html
     assert (
-        html.index('id="stat-slideshow"')
+        html.index('id="stat-current"')
+        < html.index('id="stat-slideshow"')
         < html.index('id="stat-photos"')
+        < html.index('id="stat-display"')
+        < html.index('id="stat-sleep"')
         < html.index('id="stat-uptime"')
     )
     assert "function formatUptime" in html
+    assert "Math.floor(secs / 31536000)" in html
+    assert 'years + "y " + days + "d " + hours + "h " + mins + "m"' in html
     assert "formatUptime(status.uptime_seconds)" in html
-    assert " in memory" in html and "Photo history" in html
+    assert "min-height: 108px" in html
+    assert "overflow: hidden; text-overflow: ellipsis; white-space: nowrap;" in html
+    assert "function trimImageName" in html
+    assert "trimImageName(slide.current_filename)" in html
+    assert "trimImageName(entry.filename)" in html
+    assert '"#" + photo.id + " · " + trimImageName(photo.filename)' in html
+    assert 'metaRow(dl, "Filename", trimImageName(photo.filename))' in html
+    assert "trimImageName(file.name)" in html
+    assert 'const suffix = "..." + ext;' in html
+    assert 'const suffix = "..." + ext;' in html
+    assert 'class="current-photo-meta min-w-0"' in html
+    assert ".stat-card .current-thumb-wrap { width: 92px; max-width: 92px; }" in html
+    assert "padding: .45rem; height: 100%; min-height: 108px;" in html
+    assert ".stat-card { padding: .4rem; }" in html
     assert 'auto: "Auto"' in html and 'bwr: "BWR"' in html
     assert 'sleep.start + " – " + sleep.end' in html
     assert "settings-toggle" in html
@@ -241,6 +260,12 @@ def test_web_server_starts_on_ephemeral_port_and_serves_ui(web) -> None:
     assert "modal-pills" in html
     assert "Banner" in html and "Sleeping" in html
     assert "photo-modal" in html
+    assert 'id="stat-current-card" role="button" tabindex="0"' in html
+    assert "async function openCurrentPhotoModal()" in html
+    assert 'api("/api/photos/" + photoId)' in html
+    assert "renderPhotoModal(data.photo, { currentOnly: true })" in html
+    assert '"btn-show-now": slideshow && !state.modalCurrentOnly' in html
+    assert "modalCurrentOnly: false" in html
     assert "bootstrap" in html.lower()
     assert "font-awesome" in html.lower()
     assert 'name="viewport"' in html

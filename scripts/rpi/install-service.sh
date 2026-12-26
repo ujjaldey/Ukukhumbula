@@ -14,6 +14,8 @@ if [[ ! -x "$ROOT/scripts/rpi/run.sh" ]]; then
 fi
 chmod +x "$ROOT/scripts/rpi/run.sh" "$ROOT/scripts/rpi/bootstrap.sh" 2>/dev/null || true
 
+# Remove legacy drop-in that restricted capabilities (blocked sudo/restart).
+sudo rm -f "/etc/systemd/system/memorias3.service.d/port80.conf"
 rendered="$(sed -e "s|__USER__|$RUN_USER|g" -e "s|__DIR__|$ROOT|g" "$TEMPLATE")"
 printf '%s\n' "$rendered" | sudo tee "$UNIT" >/dev/null
 

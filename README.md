@@ -81,8 +81,9 @@ make service-install  # install/update the memorias3 systemd unit
   display type on a fresh install, installs apt packages + pinned Waveshare
   driver/decoders + wheel, initializes the
   photo library, installs/enables `memorias3.service` with `CAP_NET_BIND_SERVICE`
-  (without a capability bounding set so `sudo`/Restart App works) and sudoers restart
-  permissions, writes `/opt/memorias3/version.txt`, stores the wheel in
+  (without a capability bounding set so `sudo`/Restart App works; removes any legacy
+  `memorias3.service.d/port80.conf` drop-in) and sudoers restart permissions, writes
+  `/opt/memorias3/version.txt`, stores the wheel in
   `/opt/memorias3/wheels/`, removes `/tmp/memorias3-installer` when it is not the
   shell's current directory (and instructs `cd - && rm -rf /tmp/memorias3-installer
   memorias3-<version>-rpi.zip` after install), and creates
