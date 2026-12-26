@@ -24,11 +24,19 @@ def test_release_workflow_builds_wheel_and_rpi_zip_on_release_branch() -> None:
     release = _read(".github/workflows/release.yml")
     assert 'branches: ["release/**"]' in release
     assert "push:" in release and "pull_request:" in release
+    assert "permissions:" in release and "contents: write" in release
+    assert "fetch-depth: 0" in release
+    assert "paulhatch/semantic-version@v6.0.2" in release
+    assert "version_from_branch: true" in release
+    assert 'tag_prefix: ""' in release
+    assert "RELEASE_VERSION: ${{ steps.semantic_version.outputs.version }}" in release
     assert "uv build --wheel" not in release  # delegated to scripts/package_release.sh
     assert "scripts/package_release.sh" in release
     assert "dist/ukukhumbula-*.whl" in release
     assert "dist/memorias3-*-rpi.zip" in release
     assert "actions/upload-artifact@v4" in release
+    assert "gh release create" in release
+    assert "memorias3-rpi-package-${{ steps.semantic_version.outputs.version }}" in release
 
 
 def test_package_script_builds_wheel_and_zip_layout() -> None:
@@ -39,9 +47,25 @@ def test_package_script_builds_wheel_and_zip_layout() -> None:
     assert 'cp "$ROOT/packaging/install.sh"' in script
     assert 'cp "$ROOT/packaging/memorias3"' in script
     assert 'cp "$ROOT/config.ini"' in script
+    assert 'cp "$ROOT/USER_GUIDE.md" "$STAGE/README.md"' in script
+    assert 'RELEASE_VERSION="${RELEASE_VERSION:-${VERSION:-}}"' in script
+    assert 'basename "$WHEEL"' in script
     wheel = _read("pyproject.toml")
     assert "[tool.hatch.build.targets.wheel.force-include]" in wheel
     assert '"assets/fonts" = "ukukhumbula/assets/fonts"' in wheel
+
+
+def test_user_guide_is_packaged_and_has_service_commands() -> None:
+    guide = _read("USER_GUIDE.md")
+    assert "bash install.sh" in guide
+    assert "memorias3 start" in guide
+    assert "memorias3 stop" in guide
+    assert "memorias3 restart" in guide
+    assert "memorias3 status" in guide
+    assert "memorias3 logs" in guide
+    assert "/opt/memorias3/config.ini" in guide
+    assert "Readme" not in guide
+    assert (ROOT / "README.md").read_text(encoding="utf-8") != guide
 
 
 def test_pi_installer_prompts_display_installs_service_and_commands() -> None:

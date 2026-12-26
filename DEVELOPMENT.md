@@ -753,12 +753,19 @@ the next N minutes**, then automatically return to normal selection.
 - `.github/workflows/ci.yml` runs lint + pytest on every push (all branches) and PR,
   Python 3.14 only.
 - `.github/workflows/release.yml` triggers on push/PR targeting `release/**`: runs
-  lint/tests, builds the wheel and the Raspberry Pi zip via `scripts/package_release.sh`,
-  uploads both as workflow artifacts (`memorias3-wheel`, `memorias3-rpi-package`).
-- Local: `make package` (or `bash scripts/package_release.sh`) creates
-  `dist/ukukhumbula-<version>-py3-none-any.whl` and `dist/memorias3-<version>-rpi.zip`.
+  lint/tests and semantic versioning (`paulhatch/semantic-version@v6.0.2`,
+  `version_from_branch: true`, `tag_prefix: ""`, `fetch-depth: 0`). Branch
+  `release/v0.0` yields sequential patch versions (`0.0.20`, `0.0.21`, ...); the version
+  is passed as `RELEASE_VERSION` to `scripts/package_release.sh` (which builds a
+  version-overridden wheel + `memorias3-<version>-rpi.zip`). Both are uploaded as
+  artifacts; on push a GitHub Release is created with tag `<version>` and attaches the
+  wheel + zip assets.
+- Local: `make package` (or `RELEASE_VERSION=0.0.20 bash scripts/package_release.sh`)
+  creates `dist/ukukhumbula-<version>-py3-none-any.whl` and
+  `dist/memorias3-<version>-rpi.zip`.
 - The zip contains `install.sh` (prompts for display type, installs apt deps + pinned
   Waveshare driver/decoders + wheel, initializes library, installs/enables
-  `memorias3.service`), `memorias3` CLI, `config.ini`, wheel, and `README.txt`.
+  `memorias3.service`), `memorias3` CLI, `config.ini`, wheel, and `README.md` copied
+  from the repo's `USER_GUIDE.md` (user-facing guide, separate from repo README.md).
 - Service commands on the Pi: `memorias3 start|stop|restart|status|logs|enable|disable`
   (installed to `/usr/local/bin/memorias3`).

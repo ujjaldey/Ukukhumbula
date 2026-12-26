@@ -6,7 +6,10 @@ the photos you upload to `photos/` as a slideshow, and includes a built-in **web
 (by hostname) for controls, uploads and settings. If there are no photos yet, it
 displays a **“No photos found — Add photos to get started”** screen.
 
-- **End-user setup (this file):** install and run UKUKHUMBULA directly on your
+- **End-user guide (packaged with the release zip):** [`USER_GUIDE.md`](USER_GUIDE.md)
+  — installation from the release package, display selection and `memorias3`
+  service commands (`start`, `stop`, `restart`, `status`, `logs`).
+- **Setup from source (this file):** install and run UKUKHUMBULA directly on your
   Raspberry Pi.
 - **Development guide:** [`DEVELOPMENT.md`](DEVELOPMENT.md) — coding on a laptop and
   deploying/testing on the Pi over SSH, tests, debugging and internals.
@@ -26,10 +29,13 @@ displays a **“No photos found — Add photos to get started”** screen.
 
 ## Install from the release package (zip)
 
-Push/merge to a **`release/**`** branch (or open a PR targeting it) to trigger the
-GitHub Actions workflow. It runs lint + tests, builds the Python wheel, and creates a
-downloadable Raspberry Pi package artifact: **`memorias3-<version>-rpi.zip`** (plus the
-`ukukhumbula-<version>-py3-none-any.whl` artifact).
+Push/merge to a **`release/**`** branch (e.g. `release/v0.0`) or open a PR targeting it
+to trigger the GitHub Actions workflow. Semantic versioning derives major/minor from
+the branch name (`release/v0.0` -> `0.0.x`) and increments the patch per release tag
+using `paulhatch/semantic-version` — so successive release runs produce `0.0.20`,
+`0.0.21`, `0.0.22`, etc. It runs lint + tests, builds `ukukhumbula-<version>-py3-none-any.whl`
+and `memorias3-<version>-rpi.zip`, uploads both as workflow artifacts, and on push
+creates a GitHub Release tagged with the version containing the wheel and zip assets.
 
 On the Raspberry Pi:
 

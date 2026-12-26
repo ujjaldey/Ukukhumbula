@@ -6,6 +6,9 @@ on:
   pull_request:
     branches: ["release/**"]
 
+permissions:
+  contents: write
+
 jobs:
   build:
     name: Build wheel and Raspberry Pi package
@@ -14,11 +17,20 @@ jobs:
       UV_PYTHON: "3.14"
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: astral-sh/setup-uv@v5
         with:
           enable-cache: true
       - name: Install Python 3.14
         run: uv python install 3.14
+      - name: Perform semantic versioning
+        id: semantic_version
+        uses: paulhatch/semantic-version@v6.0.2
+        with:
+          version_from_branch: true
+          tag_prefix: ""
+          debug: true
       - name: Install dependencies
         run: uv sync --extra dev
       - name: Lint
@@ -26,14 +38,33 @@ jobs:
       - name: Test
         run: uv run pytest -q
       - name: Build wheel and Raspberry Pi zip package
+        env:
+          RELEASE_VERSION: ${{ steps.semantic_version.outputs.version }}
         run: bash scripts/package_release.sh
       - name: Upload wheel artifact
         uses: actions/upload-artifact@v4
         with:
-          name: memorias3-wheel
+          name: memorias3-wheel-${{ steps.semantic_version.outputs.version }}
           path: dist/ukukhumbula-*.whl
       - name: Upload Raspberry Pi package artifact
         uses: actions/upload-artifact@v4
         with:
-          name: memorias3-rpi-package
+          name: memorias3-rpi-package-${{ steps.semantic_version.outputs.version }}
           path: dist/memorias3-*-rpi.zip
+      - name: Create GitHub release
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ steps.semantic_version.outputs.version }}
+          RELEASE_TAG: ${{ steps.semantic_version.outputs.version_tag }}
+        run: |
+          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            echo "Release $RELEASE_TAG already exists; skipping creation."
+          else
+            gh release create "$RELEASE_TAG" \
+              "dist/ukukhumbula-${VERSION}-py3-none-any.whl" \
+              "dist/memorias3-${VERSION}-rpi.zip" \
+              --target "$GITHUB_SHA" \
+              --title "Memorias3 ${VERSION}" \
+              --generate-notes
+          fi
