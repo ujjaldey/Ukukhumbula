@@ -213,7 +213,6 @@ Restart=on-failure
 RestartSec=10
 # Allow binding ports below 1024 (e.g. port = 80 in config.ini) as the service user.
 AmbientCapabilities=CAP_NET_BIND_SERVICE
-CapabilityBoundingSet=CAP_NET_BIND_SERVICE
 
 [Install]
 WantedBy=multi-user.target

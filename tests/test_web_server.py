@@ -194,6 +194,24 @@ def test_web_server_starts_on_ephemeral_port_and_serves_ui(web) -> None:
     assert 'id="set-banner" name="banner_seconds"' in html
     assert '<span class="input-group-text">seconds</span>' in html
     assert '" visible · "' in html and '" favs · "' in html and '" total"' in html
+    assert html.count('class="col-12 col-md-6 col-lg-4"') == 6
+    for card in (
+        "stat-slideshow",
+        "stat-photos",
+        "stat-uptime",
+        "stat-display",
+        "stat-sleep",
+        "stat-history",
+    ):
+        assert f'id="{card}"' in html
+    assert (
+        html.index('id="stat-slideshow"')
+        < html.index('id="stat-photos"')
+        < html.index('id="stat-uptime"')
+    )
+    assert "function formatUptime" in html
+    assert "formatUptime(status.uptime_seconds)" in html
+    assert " in memory" in html and "Photo history" in html
     assert 'auto: "Auto"' in html and 'bwr: "BWR"' in html
     assert 'sleep.start + " – " + sleep.end' in html
     assert "settings-toggle" in html
@@ -245,6 +263,8 @@ def test_web_status_settings_and_photos_endpoints(web) -> None:
     assert payload["visible_count"] == 0
     assert payload["favorite_count"] == 0
     assert payload["web"]["url"] == server.url
+    assert isinstance(payload["uptime_seconds"], int) and payload["uptime_seconds"] >= 0
+    assert payload["uptime_seconds"] == server.uptime_seconds
 
     status, settings = _json(server, "GET", "/api/settings")
     assert status == 200

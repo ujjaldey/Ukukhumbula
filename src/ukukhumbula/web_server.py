@@ -198,6 +198,12 @@ class WebServer:
         self.settings = SettingsService(config)
         self._httpd: ThreadingHTTPServer | None = None
         self._thread: threading.Thread | None = None
+        self._started_at = time.monotonic()
+
+    @property
+    def uptime_seconds(self) -> int:
+        """Seconds since the application web server started."""
+        return max(0, int(time.monotonic() - self._started_at))
 
     @property
     def port(self) -> int:
@@ -625,6 +631,7 @@ class WebRequestHandler(BaseHTTPRequestHandler):
                 "color_mode": self.app.config.display.color_mode,
             },
             "web": {"url": self.app.url},
+            "uptime_seconds": self.app.uptime_seconds,
             "slideshow": self.app.control.status(),
             "sleep": {
                 "enabled": schedule.enabled,
