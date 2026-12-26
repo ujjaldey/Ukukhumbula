@@ -58,6 +58,33 @@ jobs:
           VERSION: ${{ steps.semantic_version.outputs.version }}
           RELEASE_TAG: ${{ steps.semantic_version.outputs.version_tag }}
         run: |
+          cat > release-notes.md <<NOTES
+          ## Install on a fresh Raspberry Pi
+
+          1. Enable SPI and add your user to the SPI/GPIO groups (then reboot):
+             \`\`\`bash
+             sudo raspi-config   # Interface Options -> SPI -> Yes
+             sudo usermod -aG spi,gpio "$USER"
+             \`\`\`
+          2. Download \`memorias3-${VERSION}-rpi.zip\` (repository is private — use
+             \`gh release download ${RELEASE_TAG} -R ${GITHUB_REPOSITORY} -p "memorias3-${VERSION}-rpi.zip"\`
+             or a GitHub token; plain wget returns 404). Copy it to the Pi if downloaded elsewhere.
+          3. Unzip and read the included user guide, then run the installer:
+             \`\`\`bash
+             unzip memorias3-${VERSION}-rpi.zip -d memorias3
+             cd memorias3
+             cat README.md
+             bash install.sh
+             \`\`\`
+          4. When prompted, choose your Waveshare display type (default: \`epd5in65f\`, 600×448).
+             The installer installs dependencies, enables the \`memorias3\` service on boot, and starts it.
+          5. Open the web UI at \`http://<hostname>.local:8080/\` (the banner QR opens the same URL).
+             Manage the service with \`memorias3 start|stop|restart|status|logs\`.
+
+          Full instructions are in \`README.md\` inside the zip (also \`USER_GUIDE.md\` in the repository).
+
+          **Full Changelog**: https://github.com/\${{ github.repository }}/commits/${RELEASE_TAG}
+          NOTES
           if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
             echo "Release $RELEASE_TAG already exists; skipping creation."
           else
@@ -66,5 +93,5 @@ jobs:
               "dist/memorias3-${VERSION}-rpi.zip" \
               --target "$GITHUB_SHA" \
               --title "Memorias3 ${VERSION}" \
-              --generate-notes
+              --notes-file release-notes.md
           fi

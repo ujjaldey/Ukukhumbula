@@ -758,8 +758,8 @@ the next N minutes**, then automatically return to normal selection.
   `release/v0.0` yields sequential patch versions (`0.0.20`, `0.0.21`, ...); the version
   is passed as `RELEASE_VERSION` to `scripts/package_release.sh` (which builds a
   version-overridden wheel + `memorias3-<version>-rpi.zip`). Both are uploaded as
-  artifacts; on push a GitHub Release is created with tag `<version>` and attaches the
-  wheel + zip assets.
+  artifacts; on push a GitHub Release is created with tag `<version>`, attaches the
+  wheel + zip assets, and includes quick install instructions in the release notes.
 - Local: `make package` (or `RELEASE_VERSION=0.0.20 bash scripts/package_release.sh`)
   creates `dist/ukukhumbula-<version>-py3-none-any.whl` and
   `dist/memorias3-<version>-rpi.zip`.

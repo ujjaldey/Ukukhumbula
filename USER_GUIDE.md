@@ -10,7 +10,8 @@ and settings.
   installation.
 - Waveshare e-Paper display connected to the Raspberry Pi.
 - The `memorias3-<version>-rpi.zip` package from the GitHub Actions release build
-  (download it from the workflow run's artifacts).
+  (see **Downloading the package** below — the repository is private, so a plain
+  `wget` without authentication returns 404).
 
 Enable SPI and add your user to the SPI/GPIO groups first:
 
@@ -18,6 +19,40 @@ Enable SPI and add your user to the SPI/GPIO groups first:
 sudo raspi-config   # Interface Options -> SPI -> Yes, then reboot
 sudo usermod -aG spi,gpio "$USER"   # then log out/in or reboot
 ```
+
+## Downloading the package (private repository)
+
+The repository is private, so downloading a Release asset needs GitHub authentication.
+
+**Option A — from your computer with GitHub CLI (then copy to the Pi):**
+
+```bash
+gh release download 0.0.1 -R ujjaldey/Ukukhumbula -p "memorias3-0.0.1-rpi.zip"
+scp memorias3-0.0.1-rpi.zip <pi-user>@<pi-host>:~/
+```
+
+**Option B — directly on the Pi with GitHub CLI:**
+
+```bash
+gh auth login          # choose GitHub.com + HTTPS + login with a browser/device code
+gh release download 0.0.1 -R ujjaldey/Ukukhumbula -p "memorias3-0.0.1-rpi.zip"
+```
+
+**Option C — directly on the Pi with a GitHub token** (fine-grained/classic token
+with read access to the repository; set `GH_TOKEN`):
+
+```bash
+export GH_TOKEN="<your-token>"
+ASSET_ID=$(curl -fsSL -H "Authorization: Bearer $GH_TOKEN" \
+  https://api.github.com/repos/ujjaldey/Ukukhumbula/releases/tags/0.0.1 \
+  | python3 -c "import json,sys; print(next(a['id'] for a in json.load(sys.stdin)['assets'] if a['name']=='memorias3-0.0.1-rpi.zip'))")
+curl -fL -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/octet-stream" \
+  -o memorias3-0.0.1-rpi.zip \
+  "https://api.github.com/repos/ujjaldey/Ukukhumbula/releases/assets/$ASSET_ID"
+```
+
+Downloading from the release page in a logged-in browser works as well; then copy
+the zip to the Pi with `scp`.
 
 ## Install
 
@@ -30,8 +65,8 @@ bash install.sh
 ```
 
 The installer asks you to select your **Waveshare display type** (default
-`epd5in65f` 600×448; common panels are listed, or choose Custom to enter a driver
-name and resolution). It then:
+`epd5in65f` 600×448; common panels including `epd7in3e` 800×480 are listed, or choose
+Custom to enter a driver name and resolution). It then:
 
 1. Installs required system packages (Python venv, Pillow, numpy, spidev, gpiozero,
    git).
