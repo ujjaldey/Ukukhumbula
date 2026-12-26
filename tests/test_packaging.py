@@ -127,6 +127,11 @@ def test_pi_installer_prompts_display_installs_service_and_commands() -> None:
     assert "/etc/systemd/system/$SERVICE_NAME" in installer
     assert "systemctl enable" in installer and "systemctl restart" in installer
     assert "AmbientCapabilities=CAP_NET_BIND_SERVICE" in installer
+    assert 'systemctl is-active "$SERVICE_NAME" >/dev/null 2>&1' in installer
+    assert 'sudo systemctl stop "$SERVICE_NAME"' in installer
+    assert installer.index("Stopping running $SERVICE_NAME before installation") < installer.index(
+        "Verifying selected display driver"
+    )
     assert "Keeping existing $INSTALL_DIR/config.ini" in installer
     assert 'rm -rf -- "$EXTRACT_DIR"' in installer
     assert 'CURRENT_DIR="$(pwd -P' in installer

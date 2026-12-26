@@ -44,6 +44,11 @@ echo "==> Memorias3 installer (version $WHEEL_VERSION)"
 echo "    Install directory: $INSTALL_DIR"
 echo "    Service user:      $RUN_USER"
 echo
+if command -v systemctl >/dev/null 2>&1 && systemctl is-active "$SERVICE_NAME" >/dev/null 2>&1; then
+  echo "==> Stopping running $SERVICE_NAME before installation (releases GPIO/SPI)"
+  sudo systemctl stop "$SERVICE_NAME"
+fi
+
 config_value() {
   local section="$1" key="$2" file="$3"
   sed -n "/^\[${section}\]/,/^\[/s/^${key}[[:space:]]*=[[:space:]]*//p" "$file" | head -n1 | tr -d '[:space:]'

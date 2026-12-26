@@ -771,3 +771,7 @@ All development code must follow these rules (tracked as `R-CODE-1..5` in
   now uses explicit responsive columns 3 (mobile) / 4 (>=576px) / 6 (>=992px); page size
   default and API max clamp both 60 (`DEFAULT_PHOTOS_PAGE_SIZE`/`MAX_PHOTOS_PAGE_SIZE`)
   with existing pagination controls. Docs/tests updated. **230 tests pass**, lint clean.
+- **2026-12-26 — installer stops running service first (uncommitted):** `install.sh`
+  stops active `memorias3.service` before installation so GPIO/SPI pins are released
+  before importing the Waveshare driver for verification (prevents `lgpio.error: 'GPIO
+  busy'` during reinstall). Docs/tests updated.
