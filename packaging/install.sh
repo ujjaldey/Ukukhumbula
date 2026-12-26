@@ -89,11 +89,17 @@ DEPS_DIR="$INSTALL_DIR/.deps"
 mkdir -p "$DEPS_DIR"
 
 echo "==> Installing Memorias3 wheel"
-run_as_user "$VENV_PY" -m pip install --quiet --no-cache-dir --no-deps --upgrade "$WHEEL"
+run_as_user env PIP_DISABLE_PIP_VERSION_CHECK=1 "$VENV_PY" -m pip install \
+  --no-cache-dir --no-deps --upgrade "$WHEEL"
 
-echo "==> Installing Waveshare e-Paper driver and image decoders into $DEPS_DIR"
-run_as_user "$VENV_PY" -m pip install --quiet --no-cache-dir --no-deps --target "$DEPS_DIR" "$WAVESHARE_EPD_SRC"
-run_as_user "$VENV_PY" -m pip install --quiet --no-cache-dir --no-deps --target "$DEPS_DIR" \
+echo "==> Installing Waveshare e-Paper driver into $DEPS_DIR"
+echo "    (downloads the pinned Waveshare repository; this can take several minutes)"
+run_as_user env PIP_DISABLE_PIP_VERSION_CHECK=1 GIT_TERMINAL_PROMPT=0 "$VENV_PY" -m pip install \
+  --no-cache-dir --no-deps --target "$DEPS_DIR" "$WAVESHARE_EPD_SRC"
+
+echo "==> Installing qrcode, pillow-heif and rawpy into $DEPS_DIR"
+run_as_user env PIP_DISABLE_PIP_VERSION_CHECK=1 "$VENV_PY" -m pip install \
+  --no-cache-dir --no-deps --target "$DEPS_DIR" \
   "qrcode==${QRCODE_VERSION}" "pillow-heif==${PILLOW_HEIF_VERSION}" "rawpy==${RAWPY_VERSION}"
 
 echo "==> Writing configuration"

@@ -77,6 +77,8 @@ def test_pi_installer_prompts_display_installs_service_and_commands() -> None:
     assert "pillow-heif" in installer and "rawpy" in installer
     assert "qrcode" in installer and "waveshare/e-Paper.git" in installer
     assert "pip install" in installer and "ukukhumbula-*.whl" in installer
+    assert "--quiet" not in installer
+    assert "GIT_TERMINAL_PROMPT=0" in installer
     assert "ukukhumbula.init_library" in installer
     assert "/etc/systemd/system/$SERVICE_NAME" in installer
     assert "systemctl enable" in installer and "systemctl restart" in installer

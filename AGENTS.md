@@ -664,7 +664,8 @@ All development code must follow these rules (tracked as `R-CODE-1..5` in
   assets. Renamed systemd unit/service to `memorias3` across deploy/scripts/docs.
   Added separate user-facing `USER_GUIDE.md` (packaged into zip as `README.md`) with
   install and `memorias3 start|stop|restart|status|logs` commands. Installer display
-  menu includes `epd7in3e` (7.3" E, 800×480). Release workflow
+  menu includes `epd7in3e` (7.3" E, 800×480). Installer pip steps show progress
+  (no --quiet; GIT_TERMINAL_PROMPT=0) for slow Waveshare repo downloads. Release workflow
   uses `paulhatch/semantic-version@v6.0.2` (`version_from_branch: true`, empty tag
   prefix, fetch-depth 0) with `release/v0.0` producing sequential patch versions
   (0.0.20, 0.0.21, ...), passes `RELEASE_VERSION` to packaging for versioned wheel/zip,
