@@ -56,13 +56,18 @@ the zip to the Pi with `scp`.
 
 ## Install
 
-Extract the package and run the installer:
+Extract the package to a temporary directory under `/tmp` (so `~/memorias3` is
+free for the convenience symlink) and run the installer:
 
 ```bash
-unzip memorias3-<version>-rpi.zip -d memorias3
-cd memorias3
+unzip memorias3-<version>-rpi.zip -d /tmp/memorias3-installer
+cd /tmp/memorias3-installer
+cat README.md
 bash install.sh
 ```
+
+After a successful install, `install.sh` removes `/tmp/memorias3-installer` and
+creates `~/memorias3 -> /opt/memorias3`.
 
 The installer asks you to select your **Waveshare display type** (default
 `epd5in65f` 600×448; common panels including `epd7in3e` 800×480 are listed, or choose
@@ -76,7 +81,9 @@ Custom to enter a driver name and resolution). It then:
    SQLite database.
 4. Installs the **`memorias3`** systemd service, enables auto-start on boot, and starts
    it.
-5. Installs the `memorias3` command for managing the service.
+5. Installs the `memorias3` command for managing the service, removes the extracted
+   installer folder (`/tmp/memorias3-installer`), and creates a convenience symlink
+   **`~/memorias3 -> /opt/memorias3`**.
 
 ## Service commands
 
@@ -121,16 +128,25 @@ journalctl -u memorias3 -f
 
 | Path | Purpose |
 | --- | --- |
+| `~/memorias3` | Convenience symlink to `/opt/memorias3` |
 | `/opt/memorias3/config.ini` | App config: display driver/size/color mode, photo folder, database path, web host/port/hostname, heartbeat LED |
 | `/opt/memorias3/photos/` | Uploaded/display-ready photos |
 | `/opt/memorias3/data/ukukhumbula.db` | Photo metadata and user settings |
 | `/opt/memorias3/logs/` | Rotating application logs |
 
-To change display, web or heartbeat settings, edit `/opt/memorias3/config.ini`, then:
+`/opt/memorias3/config.ini` is the user-editable configuration file. You can change
+any parameter there — display driver/size/color mode, web `host`/`port`/`hostname`
+(even low ports such as `port = 80`; the service is granted `CAP_NET_BIND_SERVICE`),
+heartbeat pin, and paths — then apply with:
 
 ```bash
 memorias3 restart
 ```
+
+Note: edits to a source checkout's `config.ini` do not change the installed service;
+the installed service always reads `/opt/memorias3/config.ini`. Re-running `install.sh`
+preserves your existing `/opt/memorias3/config.ini` (only updating the selected display
+fields).
 
 ## Troubleshooting
 

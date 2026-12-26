@@ -71,8 +71,8 @@ jobs:
              or a GitHub token; plain wget returns 404). Copy it to the Pi if downloaded elsewhere.
           3. Unzip and read the included user guide, then run the installer:
              \`\`\`bash
-             unzip memorias3-${VERSION}-rpi.zip -d memorias3
-             cd memorias3
+             unzip memorias3-${VERSION}-rpi.zip -d /tmp/memorias3-installer
+             cd /tmp/memorias3-installer
              cat README.md
              bash install.sh
              \`\`\`

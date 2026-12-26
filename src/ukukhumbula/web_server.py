@@ -12,7 +12,11 @@ import json
 import logging
 import math
 import re
+import shutil
+import subprocess
 import threading
+import time
+from collections.abc import Sequence
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -169,10 +173,13 @@ class WebServer:
         config: Config,
         control: SlideshowControl,
         history: PhotoHistory | None = None,
+        *,
+        restart_command: Sequence[str] = ("memorias3", "restart"),
     ) -> None:
         self.config = config
         self.control = control
         self.history = history if history is not None else PhotoHistory(0)
+        self.restart_command = tuple(restart_command)
         self.settings = SettingsService(config)
         self._httpd: ThreadingHTTPServer | None = None
         self._thread: threading.Thread | None = None
@@ -209,6 +216,37 @@ class WebServer:
         )
         self._thread.start()
         log.info("web: UI listening on %s (bind %s:%d)", self.url, bind[0], self.port)
+
+    def restart_available(self) -> bool:
+        """True when the configured `memorias3 restart` command is on PATH."""
+        return shutil.which(self.restart_command[0]) is not None
+
+    def schedule_restart(self) -> None:
+        """Run the service restart command shortly after the HTTP response is sent."""
+        command = list(self.restart_command)
+
+        def _run_restart() -> None:
+            time.sleep(0.5)
+            try:
+                result = subprocess.run(
+                    command,
+                    capture_output=True,
+                    text=True,
+                    timeout=60,
+                    check=False,
+                )
+                if result.returncode != 0:
+                    detail = (result.stderr or result.stdout or "").strip()
+                    log.warning(
+                        "web: %s exited with status %d%s",
+                        " ".join(command),
+                        result.returncode,
+                        f": {detail}" if detail else "",
+                    )
+            except Exception as exc:
+                log.error("web: failed to run %s: %s", " ".join(command), exc)
+
+        threading.Thread(target=_run_restart, name="memorias3-restart", daemon=True).start()
 
     def stop(self) -> None:
         httpd = self._httpd
@@ -308,10 +346,26 @@ class WebRequestHandler(BaseHTTPRequestHandler):
             self._send_json(HTTPStatus.OK, {"settings": updated})
         elif route == "/api/control":
             self._handle_control()
+        elif route == "/api/restart":
+            self._handle_restart()
         elif route == "/api/upload":
             self._handle_upload()
         else:
             self._send_json(HTTPStatus.NOT_FOUND, {"error": f"not found: {route}"})
+
+    def _handle_restart(self) -> None:
+        if not self.app.restart_available():
+            self._send_json(
+                HTTPStatus.SERVICE_UNAVAILABLE,
+                {"error": "memorias3 command not found; run 'memorias3 restart' manually"},
+            )
+            return
+        log.info(
+            "web: application restart requested; running %s",
+            " ".join(self.app.restart_command),
+        )
+        self._send_json(HTTPStatus.ACCEPTED, {"ok": True, "restarting": True})
+        self.app.schedule_restart()
 
     def _handle_get_photo(self, photo_id: int) -> None:
         connection = open_library(self.app.config.slideshow.db_path)

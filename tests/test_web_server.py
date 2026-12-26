@@ -107,6 +107,10 @@ def test_web_server_starts_on_ephemeral_port_and_serves_ui(web) -> None:
     assert "status.history_index === target.historyIndex" in html
     assert "modal-display-count" in html
     assert 'state.activeSection === "photos") refreshPhotoLive()' in html
+    assert 'id="btn-restart-app"' in html
+    assert "Restart the Memorias3 application?" in html
+    assert "window.confirm(" in html
+    assert '"/api/restart"' in html
     assert 'id="brand-home"' in html
     assert "hashchange" in html
     assert "--panel-ratio" in html and "aspect-ratio" in html
@@ -271,6 +275,38 @@ def test_web_control_actions_update_controller(web) -> None:
     assert control.take_wake_now() is True
     status, error = _json(server, "POST", "/api/control", {"action": "boom"})
     assert status == 400 and "unknown control action" in error["error"]
+
+
+def test_web_restart_uses_memorias3_restart_command(web, monkeypatch) -> None:
+    config, control, server = web
+    import threading
+
+    import ukukhumbula.web_server as ws
+
+    monkeypatch.setattr(ws.shutil, "which", lambda name: "/usr/local/bin/memorias3")
+    monkeypatch.setattr(ws.time, "sleep", lambda _: None)
+    called = threading.Event()
+    calls = []
+
+    def fake_run(command, **kwargs):
+        calls.append(list(command))
+        called.set()
+        return type("Result", (), {"returncode": 0, "stdout": "", "stderr": ""})()
+
+    monkeypatch.setattr(ws.subprocess, "run", fake_run)
+    status, payload = _json(server, "POST", "/api/restart")
+    assert status == 202 and payload["restarting"] is True
+    assert called.wait(2)
+    assert calls == [["memorias3", "restart"]]
+
+
+def test_web_restart_reports_missing_command(web, monkeypatch) -> None:
+    config, control, server = web
+    import ukukhumbula.web_server as ws
+
+    monkeypatch.setattr(ws.shutil, "which", lambda name: None)
+    status, payload = _json(server, "POST", "/api/restart")
+    assert status == 503 and "memorias3 command not found" in payload["error"]
 
 
 def test_web_status_reports_sleep_active_when_in_sleep_mode(web) -> None:

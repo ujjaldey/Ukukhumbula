@@ -391,7 +391,7 @@ full wake + clear + deep sleep on interruption before final delivery.
 - **Empty library / no photos screen:** if there are no visible photos, after the
   banner (if enabled) the app shows a simple plain message **"No photos found" /
   "Add photos to get started"** (plain centered regular-weight Alkatra text, panel
-  size, no stripes/bold) for **30 seconds** (`NO_PHOTOS_MESSAGE_SECONDS` in
+  size, no stripes/bold) for **5 minutes / 300 seconds** (`NO_PHOTOS_MESSAGE_SECONDS` in
   `slideshow.py`), then clears the screen, puts the panel to deep sleep and exits
   cleanly (exit code 0). Run the app again after adding photos.
 - **Sleep window / sleep screen:** during `sleep_start`–`sleep_end` (local time,
@@ -625,7 +625,7 @@ src/ukukhumbula/
   init_library.py   `python -m ukukhumbula.init_library` CLI used by install-deps (empty photos dir + DB settings)
   uploader.py       generic class-based photo uploader (formats/HEIC/RAW loader, adjustments, display palette conversion, DB rows)
   upload.py         `python -m ukukhumbula.upload` CLI class wrapper around uploader.py
-  slideshow.py      slideshow loop (DB interval, display show/sleep, sleep screen/forced sleep, single-photo mode, no-photos message 30s then clear+exit, cleanup)
+  slideshow.py      slideshow loop (DB interval, display show/sleep, sleep screen/forced sleep, single-photo mode, no-photos message 300s then clear+exit, cleanup)
   logging_setup.py  console + daily rotating file log, ISO-8601 UTC format, 7-day retention
 assets/fonts/       bundled OFL font: Alkatra.ttf + Alkatra-OFL.txt (single font for the whole app)
 photos/             your photos (starts empty; not committed; local dev samples allowed)
@@ -641,7 +641,7 @@ tests/
   test_photo_library.py  schema, empty/init sync, timestamps, settings, selection/count tests
   test_init_library.py  install-time empty library CLI tests
   test_upload.py    uploader formats/adjustments/palettes/collisions/DB ids + upload CLI tests
-  test_slideshow.py slideshow loop, DB interval, no-photos 30s message/exit, error handling, cleanup tests
+  test_slideshow.py slideshow loop, DB interval, no-photos 300s message/exit, error handling, cleanup tests
   test_logging_setup.py  format, rotation settings, 7-day pruning, handler replacement
 config.ini          app config: [display] driver, width, height, color_mode; [slideshow] photos_dir, db_path
 logs/               runtime running log (git-ignored, not synced)
@@ -701,7 +701,7 @@ LICENSE               MIT
 - **Fresh install / photos:** a fresh installation has **no photos** — `photos/` is
   created empty and the DB `photos` table has zero rows (no sample images committed or
   auto-generated). With no visible photos the app shows **"No photos found" / "Add photos to
-  get started."** for 30 seconds after the banner (if enabled), then clears the screen,
+  get started."** for 5 minutes/300 seconds after the banner (if enabled), then clears the screen,
   deep-sleeps and exits. Dev/test sample photos may stay in the ignored local `photos/` folder
   but are never committed; DB (`data/`) and logs are never committed either.
 - **Cleanup:** clear + sleep on start/normal finish/error; `SIGINT`/`SIGTERM`
@@ -765,7 +765,8 @@ the next N minutes**, then automatically return to normal selection.
   `dist/memorias3-<version>-rpi.zip`.
 - The zip contains `install.sh` (prompts for display type, installs apt deps + pinned
   Waveshare driver/decoders + wheel, initializes library, installs/enables
-  `memorias3.service`), `memorias3` CLI, `config.ini`, wheel, and `README.md` copied
+  `memorias3.service` with `CAP_NET_BIND_SERVICE` for ports like 80, preserving an
+  existing `/opt/memorias3/config.ini` on reinstall), `memorias3` CLI, `config.ini`, wheel, and `README.md` copied
   from the repo's `USER_GUIDE.md` (user-facing guide, separate from repo README.md).
 - Service commands on the Pi: `memorias3 start|stop|restart|status|logs|enable|disable`
   (installed to `/usr/local/bin/memorias3`).

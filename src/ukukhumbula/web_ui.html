@@ -14,6 +14,9 @@
   .header-refresh { border-color: #334155; color: #cbd5e1; background: #161a22; }
   .header-refresh:hover, .header-refresh:focus { background: #1e293b; border-color: #475569; color: #f8fafc; }
   .header-refresh:disabled { opacity: .65; }
+  .header-restart { border-color: #7f1d1d; color: #fecaca; background: #1f1416; }
+  .header-restart:hover, .header-restart:focus { background: #3f1d1d; border-color: #b91c1c; color: #fff1f2; }
+  .header-restart:disabled { opacity: .65; }
   .brand-icon { color: var(--ukk-accent); }
   .app-section { display: none; }
   .app-section.active { display: block; }
@@ -174,6 +177,7 @@
       <div class="nav-status d-flex flex-wrap align-items-center gap-2">
         <span class="badge rounded-pill text-bg-secondary" id="mode-badge">…</span>
         <span class="badge rounded-pill text-bg-secondary" id="conn-badge"><i class="fa-solid fa-circle-notch fa-spin me-1"></i>Connecting</span>
+        <button class="btn btn-sm header-restart" id="btn-restart-app" type="button" title="Restart the Memorias3 application" aria-label="Restart the Memorias3 application"><i class="fa-solid fa-power-off me-1"></i>Restart App</button>
         <button class="btn btn-sm header-refresh ms-lg-1" id="btn-header-refresh" type="button" title="Refresh current page" aria-label="Refresh current page"><i class="fa-solid fa-rotate me-1"></i>Refresh</button>
       </div>
     </div>
@@ -416,6 +420,7 @@
     actionBusy: false,
     busyAction: null,
     refreshingPage: false,
+    restarting: false,
     photos: { page: 1, pageSize: 12, search: "", totalPages: 1, total: 0 },
     activeSection: "status"
   };
@@ -504,6 +509,7 @@
   let busyIconClass = null;
 
   function updateControlButtonStates() {
+    const busy = state.actionBusy || state.restarting;
     const slide = state.status && state.status.slideshow ? state.status.slideshow : null;
     const sleep = state.status && state.status.sleep ? state.status.sleep : null;
     const mode = slide ? (slide.mode || "idle") : "idle";
@@ -522,10 +528,12 @@
     for (const id of ACTION_BUTTON_IDS) {
       const btn = $(id);
       if (!btn) continue;
-      btn.disabled = state.actionBusy || (Object.prototype.hasOwnProperty.call(enabled, id) && !enabled[id]);
+      btn.disabled = busy || (Object.prototype.hasOwnProperty.call(enabled, id) && !enabled[id]);
     }
     const headerRefresh = $("btn-header-refresh");
-    if (headerRefresh) headerRefresh.disabled = state.actionBusy || state.refreshingPage;
+    if (headerRefresh) headerRefresh.disabled = busy || state.refreshingPage;
+    const restartBtn = $("btn-restart-app");
+    if (restartBtn) restartBtn.disabled = busy || state.refreshingPage;
   }
 
   function startAction(action, button) {
@@ -693,7 +701,7 @@
   }
 
   async function refreshCurrentPage() {
-    if (state.actionBusy || state.refreshingPage) return;
+    if (state.actionBusy || state.refreshingPage || state.restarting) return;
     const button = $("btn-header-refresh");
     const icon = button.querySelector("i");
     const section = state.activeSection;
@@ -821,7 +829,7 @@
   }
 
   async function control(action) {
-    if (state.actionBusy) return;
+    if (state.actionBusy || state.restarting) return;
     const buttonId = action === "previous" ? "btn-prev"
       : action === "next" ? "btn-next"
       : action === "sleep_now" ? "btn-sleep-now"
@@ -894,6 +902,47 @@
   $("btn-sleep-now").addEventListener("click", () => control("sleep_now"));
   $("btn-wake-now").addEventListener("click", () => control("wake_now"));
   $("btn-header-refresh").addEventListener("click", refreshCurrentPage);
+
+  async function waitForRestartAndReload() {
+    for (let attempt = 0; attempt < 60; attempt++) {
+      await new Promise((resolve) => setTimeout(resolve, 1000));
+      try {
+        const response = await fetch("/api/status", { cache: "no-store" });
+        if (response.ok) {
+          window.location.reload();
+          return;
+        }
+      } catch (_) { /* service still restarting */ }
+    }
+    toast("Restart is taking longer than expected; reload manually.", true);
+    state.restarting = false;
+    const button = $("btn-restart-app");
+    const icon = button.querySelector("i");
+    icon.className = "fa-solid fa-power-off me-1";
+    updateControlButtonStates();
+  }
+
+  $("btn-restart-app").addEventListener("click", async () => {
+    if (state.actionBusy || state.restarting) return;
+    if (!window.confirm(
+      "Restart the Memorias3 application?\n\nThe display and web UI will be briefly unavailable."
+    )) return;
+    const button = $("btn-restart-app");
+    const icon = button.querySelector("i");
+    state.restarting = true;
+    icon.className = "fa-solid fa-circle-notch fa-spin me-1";
+    updateControlButtonStates();
+    try {
+      await api("/api/restart", { method: "POST" });
+      toast("Restarting Memorias3…");
+      await waitForRestartAndReload();
+    } catch (err) {
+      toast(err.message, true);
+      state.restarting = false;
+      icon.className = "fa-solid fa-power-off me-1";
+      updateControlButtonStates();
+    }
+  });
 
   // Upload
   const dropzone = $("dropzone");

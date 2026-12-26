@@ -23,6 +23,7 @@ from ukukhumbula.photo_library import (
     set_setting,
 )
 from ukukhumbula.slideshow import (
+    NO_PHOTOS_MESSAGE_SECONDS,
     _show_history_at_index,
     _show_previous_from_history,
     run_single_photo,
@@ -551,6 +552,10 @@ def test_single_photo_missing_raises_selection_error(tmp_path: Path, recording_d
         run_single_photo(recording_display, config, stop, "999", connection=None)
     with pytest.raises(PhotoSelectionError, match="photo not found"):
         run_single_photo(recording_display, config, stop, "nope.png", connection=None)
+
+
+def test_no_photos_message_waits_five_minutes_before_exiting() -> None:
+    assert NO_PHOTOS_MESSAGE_SECONDS == 300.0
 
 
 def test_slideshow_no_photos_message_timeout_clears_screen_and_exits(

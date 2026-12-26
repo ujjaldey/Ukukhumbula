@@ -38,7 +38,7 @@ _Last updated: 2026-12-26_
     ignored folder) and SQLite `data/ukukhumbula.db` (git-ignored, rsync-excluded;
     tables plural `photos` + `settings`, both with `created_at`/`updated_at`). When
     there are no visible photos it shows the **"No photos found" / "Add photos to get started"**
-    screen for 30s, then clears the screen and exits cleanly. Picks random visible photo with lowest
+    screen for 5 minutes (300s), then clears the screen and exits cleanly. Picks random visible photo with lowest
     `display_count` (fair), shows it, deep-sleeps keeping image, waits DB
     `interval_minutes` (default **1 minute**) and increments the count. DB settings:
     `interval_minutes=1`, `banner_seconds=5`, `show_banner=true`,
@@ -67,7 +67,7 @@ _Last updated: 2026-12-26_
     When no visible photos exist, after the banner (if enabled) the app renders/shows
     a simple plain **"No photos found" / "Add photos to get started"** message
     (`render_no_photos` in `banner.py`, plain regular-weight Alkatra text, no
-    stripes/bold) for **30 seconds** (`NO_PHOTOS_MESSAGE_SECONDS` in `slideshow.py`),
+    stripes/bold) for **5 minutes / 300 seconds** (`NO_PHOTOS_MESSAGE_SECONDS` in `slideshow.py`),
     logs it, then wakes, clears the screen, deep-sleeps and exits cleanly (code 0).
     Dev/test sample photos may be kept locally in the ignored `photos/` folder
     (never committed; `photos/` is excluded from rsync so each device keeps its own
@@ -673,3 +673,13 @@ All development code must follow these rules (tracked as `R-CODE-1..5` in
   build/upload artifacts only. USER_GUIDE/README/release notes document that the repo
   is private: use `gh release download` or a token (plain wget 404s). **218 tests
   pass**, lint clean.
+- **2026-12-26 — no-photo timeout + header Restart App (uncommitted):** No-photo message
+  window increased from 30s to 300s (5 minutes) before clearing/exiting. Added header
+  **Restart App** button with confirmation dialog → `POST /api/restart` → backend runs
+  `memorias3 restart` via subprocess; UI polls `/api/status` and reloads when back.
+  Installer/dev unit grant `AmbientCapabilities=CAP_NET_BIND_SERVICE` so user-editable
+  `/opt/memorias3/config.ini` can set `port = 80`; reinstall preserves existing
+  config (only updates display fields). Installer deletes the extracted package folder
+  after a successful install and creates `~/memorias3 -> /opt/memorias3`. Docs and
+  release notes instruct extracting the zip under `/tmp/memorias3-installer` so the
+  home symlink path stays free. **221 tests pass**, lint clean.

@@ -35,7 +35,7 @@ NowProvider = Callable[[], datetime]
 
 # When there are no visible photos, show the "No photos found" message this long
 # (seconds) and then terminate the app cleanly.
-NO_PHOTOS_MESSAGE_SECONDS = 30.0
+NO_PHOTOS_MESSAGE_SECONDS = 300.0  # 5 minutes to allow uploading photos
 
 
 def _cleanup_display(display: Display, *, fast: bool = False) -> None:

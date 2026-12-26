@@ -58,6 +58,8 @@ def test_package_script_builds_wheel_and_zip_layout() -> None:
 def test_user_guide_is_packaged_and_has_service_commands() -> None:
     guide = _read("USER_GUIDE.md")
     assert "bash install.sh" in guide
+    assert "unzip memorias3-<version>-rpi.zip -d /tmp/memorias3-installer" in guide
+    assert "~/memorias3 -> /opt/memorias3" in guide
     assert "memorias3 start" in guide
     assert "memorias3 stop" in guide
     assert "memorias3 restart" in guide
@@ -82,6 +84,12 @@ def test_pi_installer_prompts_display_installs_service_and_commands() -> None:
     assert "ukukhumbula.init_library" in installer
     assert "/etc/systemd/system/$SERVICE_NAME" in installer
     assert "systemctl enable" in installer and "systemctl restart" in installer
+    assert "AmbientCapabilities=CAP_NET_BIND_SERVICE" in installer
+    assert "Keeping existing $INSTALL_DIR/config.ini" in installer
+    assert 'rm -rf -- "$EXTRACT_DIR"' in installer
+    assert 'run_as_user ln -sfn "$INSTALL_DIR" "$LINK_PATH"' in installer
+    assert 'LINK_PATH="$RUN_HOME/memorias3"' in installer
+    assert 'rm -rf -- "$EXTRACT_DIR"' in installer
     assert "install -m 0755" in installer and "/usr/local/bin/memorias3" in installer
 
     command = _read("packaging/memorias3")
@@ -93,6 +101,7 @@ def test_pi_installer_prompts_display_installs_service_and_commands() -> None:
 def test_dev_service_uses_memorias3_name() -> None:
     unit = _read("deploy/memorias3.service")
     assert "Memorias3" in unit and "Type=simple" in unit and "WantedBy=multi-user.target" in unit
+    assert "AmbientCapabilities=CAP_NET_BIND_SERVICE" in unit
     assert not (ROOT / "deploy/ukukhumbula.service").exists()
     install_service = _read("scripts/rpi/install-service.sh")
     assert "deploy/memorias3.service" in install_service

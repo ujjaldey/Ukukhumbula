@@ -37,11 +37,12 @@ using `paulhatch/semantic-version` — so successive release runs produce `0.0.2
 and `memorias3-<version>-rpi.zip`, uploads both as workflow artifacts, and on push
 creates a GitHub Release tagged with the version containing the wheel and zip assets.
 
-On the Raspberry Pi:
+On the Raspberry Pi (extract under `/tmp` so `~/memorias3` is kept free for the
+installer's symlink to `/opt/memorias3`):
 
 ```bash
-unzip memorias3-0.1.0-rpi.zip -d memorias3
-cd memorias3
+unzip memorias3-0.1.0-rpi.zip -d /tmp/memorias3-installer
+cd /tmp/memorias3-installer
 bash install.sh
 ```
 
@@ -67,8 +68,10 @@ memorias3 logs       # follow logs (journalctl -u memorias3 -f)
 ```
 
 The installed app lives in `/opt/memorias3` (config, `photos/`, `data/`, `logs/`).
-Edit `/opt/memorias3/config.ini` then `memorias3 restart` to change web/heartbeat
-settings.
+Edit `/opt/memorias3/config.ini` — any parameter (display, web host/port/hostname,
+heartbeat, paths); low ports like `port = 80` work because the unit grants
+`CAP_NET_BIND_SERVICE` — then `memorias3 restart`. Re-running `install.sh` preserves
+your existing config (only display fields are updated).
 
 ## 1. Prepare the Raspberry Pi (once)
 
@@ -206,7 +209,7 @@ bash scripts/rpi/run.sh
   `banner_seconds = 5.0` in the database). Its QR code opens the web UI URL below.
   You can change duration or disable the banner in the web UI/SQLite.
 - **No photos yet?** A fresh installation has none. After the banner (if enabled), the
-  screen shows **“No photos found” / “Add photos to get started”** for **30 seconds**,
+  screen shows **“No photos found” / “Add photos to get started”** for **5 minutes (300 seconds)**, allowing time to upload photos,
   then the app clears the screen, puts the panel to deep sleep and exits cleanly
   (exit code 0). Add your photos to `photos/` and run the app again.
 - Logs go to the terminal and to `logs/ukukhumbula.log` (rotated daily, kept 7 days).
@@ -262,7 +265,8 @@ The UI is Bootstrap 5 dark theme with Font Awesome icons (primary-blue accent, n
 yellow default) and a responsive, mobile-first layout (menus: **Status** default,
 **Upload Photos**, **List Photos**, **Settings**). A single **Refresh** button at the right of
 the header (no card/list Refresh/Reload buttons) reloads data for the page you are
-currently on (status, photo list, settings, or the upload form); there is no periodic
+currently on, and a **Restart App** button asks for confirmation then runs
+`memorias3 restart` (status, photo list, settings, or the upload form); there is no periodic
 auto-refresh timer — data also refreshes automatically after actions you trigger.
 
 - **Status:** current photo thumbnail (uncropped, sized to the panel/photo aspect
@@ -447,7 +451,7 @@ end exclusive).
 | `No module named waveshare_epd` / missing Pillow/qrcode | Run `bash scripts/rpi/install-deps.sh` (needs internet) |
 | HEIC/RAW upload fails (`pillow-heif` / `rawpy` missing) | Re-run `bash scripts/rpi/install-deps.sh` (installs decoders into `.deps`), or install extras with `uv sync --extra formats` in development |
 | Upload tool skipped a file | Only image formats are imported; check the extension and the `FAILED`/`skipped` lines printed by the tool |
-| No photos message on screen | Add photos to `photos/` with the upload tool (or copy images); the app shows the message for 30 s, clears the screen and exits — run it again |
+| No photos message on screen | Add photos to `photos/` with the upload tool (or copy images); the app shows the message for 5 minutes (300 s), clears the screen and exits — run it again |
 | No image / blank panel | Check wiring and SPI; test with `bash scripts/rpi/python.sh -m ukukhumbula --simulate` to verify logs without hardware |
 | Web UI not reachable by hostname | Ensure `hostname` in `[web]` is correct (or empty for `<system-hostname>.local`); mDNS/Avahi must resolve it; check `[web] host = 0.0.0.0` and `port = 8080` is free |
 | `[heartbeat] pin ... reserved` config error | Use a free GPIO pin (default 22); do not use display pins 8,10,11,17,18,24,25 |

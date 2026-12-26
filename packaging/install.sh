@@ -10,6 +10,10 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 INSTALL_DIR="${MEMORIAS3_DIR:-/opt/memorias3}"
 RUN_USER="${SUDO_USER:-$(id -un)}"
+RUN_HOME="$(getent passwd "$RUN_USER" 2>/dev/null | cut -d: -f6 || true)"
+if [[ -z "$RUN_HOME" ]]; then
+  RUN_HOME="$(eval echo "~$RUN_USER")"
+fi
 SERVICE_NAME="memorias3.service"
 WAVESHARE_EPD_REF="${WAVESHARE_EPD_REF:-d28b3c4cfc78eef1c6cd6e6e3013654e449d2864}"
 WAVESHARE_EPD_SRC="git+https://github.com/waveshare/e-Paper.git@${WAVESHARE_EPD_REF}#subdirectory=RaspberryPi_JetsonNano/python"
@@ -103,7 +107,11 @@ run_as_user env PIP_DISABLE_PIP_VERSION_CHECK=1 "$VENV_PY" -m pip install \
   "qrcode==${QRCODE_VERSION}" "pillow-heif==${PILLOW_HEIF_VERSION}" "rawpy==${RAWPY_VERSION}"
 
 echo "==> Writing configuration"
-cp "$SCRIPT_DIR/config.ini" "$INSTALL_DIR/config.ini"
+if [[ -f "$INSTALL_DIR/config.ini" ]]; then
+  echo "    Keeping existing $INSTALL_DIR/config.ini (other settings preserved)"
+else
+  cp "$SCRIPT_DIR/config.ini" "$INSTALL_DIR/config.ini"
+fi
 sed -i -e "s/^driver = .*/driver = ${DRIVER}/" \
        -e "s/^width = .*/width = ${WIDTH}/" \
        -e "s/^height = .*/height = ${HEIGHT}/" \
@@ -155,6 +163,9 @@ Environment=UKK_CONFIG=$INSTALL_DIR/config.ini
 ExecStart=$VENV_PY -m ukukhumbula --config $INSTALL_DIR/config.ini
 Restart=on-failure
 RestartSec=10
+# Allow binding ports below 1024 (e.g. port = 80 in config.ini) as the service user.
+AmbientCapabilities=CAP_NET_BIND_SERVICE
+CapabilityBoundingSet=CAP_NET_BIND_SERVICE
 
 [Install]
 WantedBy=multi-user.target
@@ -165,8 +176,25 @@ sudo systemctl enable "$SERVICE_NAME"
 sudo systemctl restart "$SERVICE_NAME"
 
 echo
+# Remove the extracted installer folder (once everything is installed) and add
+# a convenient ~/memorias3 symlink to the installed application directory.
+EXTRACT_DIR="$SCRIPT_DIR"
+LINK_PATH="$RUN_HOME/memorias3"
+if [[ "$EXTRACT_DIR" != "/" && "$EXTRACT_DIR" != "$RUN_HOME" && "$EXTRACT_DIR" != "$INSTALL_DIR" \
+      && -f "$EXTRACT_DIR/install.sh" && -d "$EXTRACT_DIR/wheel" ]]; then
+  rm -rf -- "$EXTRACT_DIR"
+  echo "--> Removed extracted installer folder: $EXTRACT_DIR"
+fi
+if [[ ! -e "$LINK_PATH" || -L "$LINK_PATH" ]]; then
+  run_as_user ln -sfn "$INSTALL_DIR" "$LINK_PATH"
+  echo "--> Linked $LINK_PATH -> $INSTALL_DIR"
+else
+  echo "WARNING: $LINK_PATH already exists and is not a symlink; not replaced." >&2
+fi
+
+echo
 echo "==> Memorias3 installed successfully."
 echo "    Manage service: memorias3 start | stop | restart | status | logs"
 echo "    Web UI:         http://$(hostname).local:8080/ (or your configured hostname)"
-echo "    Photos folder:  $INSTALL_DIR/photos"
-echo "    Config file:    $INSTALL_DIR/config.ini"
+echo "    Photos folder:  $LINK_PATH/photos"
+echo "    Config file:    $LINK_PATH/config.ini"
