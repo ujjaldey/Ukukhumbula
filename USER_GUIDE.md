@@ -191,8 +191,10 @@ display prompt and does not rewrite any values).
 
 Re-running the installer (a newer release zip) **preserves your existing
 `/opt/memorias3/config.ini` completely unchanged** (no display prompt, no overwrite),
-along with `photos/`, `data/` (SQLite photo library/settings) and `logs/`. It updates
-the installed app, `.venv`, `.deps`, wheel, `version.txt`, and restarts the service.
+along with `photos/`, `data/` (SQLite photo library/settings) and `logs/`. If the
+service is running it is stopped first (releasing the e-Paper GPIO/SPI pins for driver
+verification), then the installer updates the installed app, `.venv`, `.deps`, wheel,
+`version.txt`, and restarts the service.
 
 ## Uninstall
 
