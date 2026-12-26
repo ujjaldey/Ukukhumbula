@@ -214,10 +214,12 @@
     </div>
 
     <div class="row g-3 mb-3">
-      <div class="col-12 col-sm-6 col-lg-3"><div class="stat-card"><div class="stat-label">Slideshow</div><div class="stat-value" id="stat-slideshow">—</div></div></div>
-      <div class="col-12 col-sm-6 col-lg-3"><div class="stat-card"><div class="stat-label">Display</div><div class="stat-value" id="stat-display">—</div></div></div>
-      <div class="col-12 col-sm-6 col-lg-3"><div class="stat-card"><div class="stat-label">Sleep window</div><div class="stat-value" id="stat-sleep">—</div></div></div>
-      <div class="col-12 col-sm-6 col-lg-3"><div class="stat-card"><div class="stat-label">Photos</div><div class="stat-value" id="stat-photos">—</div></div></div>
+      <div class="col-12 col-md-6 col-lg-4"><div class="stat-card"><div class="stat-label">Slideshow</div><div class="stat-value" id="stat-slideshow">—</div></div></div>
+      <div class="col-12 col-md-6 col-lg-4"><div class="stat-card"><div class="stat-label">Photos</div><div class="stat-value" id="stat-photos">—</div></div></div>
+      <div class="col-12 col-md-6 col-lg-4"><div class="stat-card"><div class="stat-label">Uptime</div><div class="stat-value" id="stat-uptime">—</div></div></div>
+      <div class="col-12 col-md-6 col-lg-4"><div class="stat-card"><div class="stat-label">Display</div><div class="stat-value" id="stat-display">—</div></div></div>
+      <div class="col-12 col-md-6 col-lg-4"><div class="stat-card"><div class="stat-label">Sleep window</div><div class="stat-value" id="stat-sleep">—</div></div></div>
+      <div class="col-12 col-md-6 col-lg-4"><div class="stat-card"><div class="stat-label">Photo history</div><div class="stat-value" id="stat-history">—</div></div></div>
     </div>
 
     <div class="card mb-3">
@@ -715,6 +717,18 @@
     updateSlideshowStatusDisplay();
   }
 
+  function formatUptime(totalSeconds) {
+    const secs = Math.max(0, Math.floor(Number(totalSeconds) || 0));
+    const days = Math.floor(secs / 86400);
+    const hours = Math.floor((secs % 86400) / 3600);
+    const mins = Math.floor((secs % 3600) / 60);
+    const rest = secs % 60;
+    if (days > 0) return days + "d " + hours + "h " + mins + "m";
+    if (hours > 0) return hours + "h " + mins + "m";
+    if (mins > 0) return mins + "m " + rest + "s";
+    return rest + "s";
+  }
+
   function favoritesOnlyHoursSetting(status) {
     const raw = status && status.settings ? Number(status.settings.favorites_only_hours) : NaN;
     return Number.isFinite(raw) && raw > 0 ? raw : null;
@@ -808,6 +822,12 @@
     $("stat-photos").textContent = (status.visible_count ?? 0) + " visible · "
       + (status.favorite_count ?? 0) + " favs · "
       + (status.photos_count ?? 0) + " total";
+    $("stat-uptime").textContent = formatUptime(status.uptime_seconds);
+    const historyEntries = Array.isArray(status.history) ? status.history.length : 0;
+    const historyLimit = Number(status.settings ? status.settings.photo_history_limit : NaN);
+    $("stat-history").textContent = Number.isFinite(historyLimit) && historyLimit > 0
+      ? historyEntries + " / " + historyLimit + " in memory"
+      : "Disabled";
     const pauseBtn = $("btn-pause");
     const paused = !!slide.paused;
     pauseBtn.dataset.paused = paused ? "1" : "0";

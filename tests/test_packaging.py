@@ -127,6 +127,7 @@ def test_pi_installer_prompts_display_installs_service_and_commands() -> None:
     assert "/etc/systemd/system/$SERVICE_NAME" in installer
     assert "systemctl enable" in installer and "systemctl restart" in installer
     assert "AmbientCapabilities=CAP_NET_BIND_SERVICE" in installer
+    assert "CapabilityBoundingSet" not in installer
     assert 'systemctl is-active "$SERVICE_NAME" >/dev/null 2>&1' in installer
     assert 'sudo systemctl stop "$SERVICE_NAME"' in installer
     assert installer.index("Stopping running $SERVICE_NAME before installation") < installer.index(
@@ -162,6 +163,7 @@ def test_dev_service_uses_memorias3_name() -> None:
     unit = _read("deploy/memorias3.service")
     assert "Memorias3" in unit and "Type=simple" in unit and "WantedBy=multi-user.target" in unit
     assert "AmbientCapabilities=CAP_NET_BIND_SERVICE" in unit
+    assert "CapabilityBoundingSet" not in unit
     assert not (ROOT / "deploy/ukukhumbula.service").exists()
     install_service = _read("scripts/rpi/install-service.sh")
     assert "deploy/memorias3.service" in install_service

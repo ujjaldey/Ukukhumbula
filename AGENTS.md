@@ -775,3 +775,14 @@ All development code must follow these rules (tracked as `R-CODE-1..5` in
   stops active `memorias3.service` before installation so GPIO/SPI pins are released
   before importing the Waveshare driver for verification (prevents `lgpio.error: 'GPIO
   busy'` during reinstall). Docs/tests updated.
+- **2026-12-26 — fix Restart App sudo failure (uncommitted):** Removed
+  `CapabilityBoundingSet=CAP_NET_BIND_SERVICE` from `deploy/memorias3.service` and the
+  installer-generated unit. The bounding set blocked `sudo` from changing gid and
+  initializing audit plugins (`sudo: unable to change to root gid`), breaking
+  `memorias3 restart`/web Restart App. `AmbientCapabilities=CAP_NET_BIND_SERVICE` stays
+  for port 80. **230 tests pass**, lint clean.
+- **2026-12-26 — Status page 6 cards (uncommitted):** Status now shows six cards in
+  responsive 3 (desktop `col-lg-4`) / 2 (tablet `col-md-6`) / 1 (mobile) layout ordered
+  Slideshow, Photos, Uptime, Display, Sleep window, Photo history. Backend `/api/status`
+  adds `uptime_seconds` from web/app start; history card shows loaded/limit or Disabled.
+  Docs/tests updated.

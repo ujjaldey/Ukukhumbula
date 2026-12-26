@@ -123,7 +123,9 @@ journalctl -u memorias3 -f
   **`http://<hostname>.local/`** (for example `http://raspberrypi.local/`; default
   port 80, no port suffix needed).
   The QR code on the startup banner opens this same URL.
-- **Status:** current photo, slideshow status card (auto-refreshes every 3s) showing
+- **Status:** current photo, six status cards in a responsive 3/2/1-column layout
+  (Slideshow, Photos, Uptime, Display, Sleep window, Photo history) plus the
+  slideshow status card details (auto-refreshes every 3s) showing
   lifecycle statuses: **Initiating** (banner/startup), **Loading** (loading the photo
   and refreshing the e-paper screen), **Displaying** (photo shown; also while paused),
   **Sleeping** (app sleep mode/window), **Terminating** (interruption/cleanup) and
