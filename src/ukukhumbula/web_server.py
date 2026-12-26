@@ -61,6 +61,8 @@ MAX_UPLOAD_BYTES = 64 * 1024 * 1024
 WEB_UI_FILE = Path(__file__).with_name("web_ui.html")
 FAVICON_FILE = Path(__file__).with_name("favicon.svg")
 THUMBNAIL_SIZE = (160, 120)
+DEFAULT_PHOTOS_PAGE_SIZE = 60
+MAX_PHOTOS_PAGE_SIZE = 60
 _PHOTO_THUMBNAIL_RE = re.compile(r"^/api/photos/(\d+)/thumbnail$")
 _PHOTO_PREVIEW_RE = re.compile(r"^/api/photos/(\d+)/preview$")
 _PHOTO_ITEM_RE = re.compile(r"^/api/photos/(\d+)$")
@@ -687,10 +689,10 @@ class WebRequestHandler(BaseHTTPRequestHandler):
         except ValueError:
             page = 1
         try:
-            page_size = int((query.get("page_size") or ["12"])[0])
+            page_size = int((query.get("page_size") or [str(DEFAULT_PHOTOS_PAGE_SIZE)])[0])
         except ValueError:
-            page_size = 12
-        page_size = max(1, min(100, page_size))
+            page_size = DEFAULT_PHOTOS_PAGE_SIZE
+        page_size = max(1, min(MAX_PHOTOS_PAGE_SIZE, page_size))
         photos = self._all_photos_payload()
         if photo_filter == "hidden":
             photos = [photo for photo in photos if not photo["visible"]]

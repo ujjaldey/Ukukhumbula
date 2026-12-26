@@ -172,8 +172,12 @@ def test_web_server_starts_on_ephemeral_port_and_serves_ui(web) -> None:
     assert "saved to <code>photos/</code>" not in html
     assert "Saved in SQLite" not in html
     assert "photos-page-size" not in html
-    assert "12 / page" not in html
+    assert "12 / page" not in html and "60 / page" not in html
     assert "photos-pagination" in html
+    assert "grid-template-columns: repeat(3, minmax(0, 1fr))" in html
+    assert "@media (min-width: 576px) { .photo-grid { grid-template-columns: repeat(4" in html
+    assert "@media (min-width: 992px) { .photo-grid { grid-template-columns: repeat(6" in html
+    assert "pageSize: 60" in html
     assert "const currentIndex = items.findIndex((entry) => entry.current === true)" in html
     assert ': "Disabled";' in html
     assert '" · Paused"' in html
@@ -260,7 +264,7 @@ def test_web_status_settings_and_photos_endpoints(web) -> None:
     assert status == 200
     assert photos["photos"] == []
     assert photos["total"] == 0 and photos["page"] == 1
-    assert photos["total_pages"] == 1 and photos["page_size"] == 12
+    assert photos["total_pages"] == 1 and photos["page_size"] == 60
 
 
 def test_web_settings_update_validates_and_persists(web) -> None:
@@ -514,6 +518,9 @@ def test_web_photos_pagination_search_and_thumbnails(web) -> None:
 
     status, payload = _json(server, "GET", "/api/photos?page=99&page_size=2")
     assert payload["page"] == 3
+
+    status, payload = _json(server, "GET", "/api/photos?page=1&page_size=999")
+    assert payload["page_size"] == 60 and len(payload["photos"]) == 5
 
     status, data, headers = _request(server, "GET", "/api/photos/1/thumbnail")
     assert status == 200
