@@ -67,11 +67,15 @@ memorias3 restart    # restart the service
 memorias3 logs       # follow logs (journalctl -u memorias3 -f)
 ```
 
-The installed app lives in `/opt/memorias3` (config, `photos/`, `data/`, `logs/`).
+The installed app lives in `/opt/memorias3` (config, `photos/`, `data/`, `logs/`,
+`version.txt`, and the installed wheel under `wheels/`). Reinstall preserves config,
+photos, data and logs; `memorias3 uninstall` removes the app/service (keeping those
+files for reinstall), while `memorias3 uninstall --purge` removes everything.
 Edit `/opt/memorias3/config.ini` — any parameter (display, web host/port/hostname,
 heartbeat, paths); low ports like `port = 80` work because the unit grants
-`CAP_NET_BIND_SERVICE` — then `memorias3 restart`. Re-running `install.sh` preserves
-your existing config (only display fields are updated).
+`CAP_NET_BIND_SERVICE` — then `memorias3 restart`. Re-running `install.sh` retains
+your existing `/opt/memorias3/config.ini` completely unchanged (no display prompt, no
+overwrite).
 
 ## 1. Prepare the Raspberry Pi (once)
 
@@ -265,7 +269,7 @@ The UI is Bootstrap 5 dark theme with Font Awesome icons (primary-blue accent, n
 yellow default) and a responsive, mobile-first layout (menus: **Status** default,
 **Upload Photos**, **List Photos**, **Settings**). A single **Refresh** button at the right of
 the header (no card/list Refresh/Reload buttons) reloads data for the page you are
-currently on, and a **Restart App** button asks for confirmation then runs
+currently on, and a **Restart App** button opens a Bootstrap confirmation modal then runs
 `memorias3 restart` (status, photo list, settings, or the upload form); there is no periodic
 auto-refresh timer — data also refreshes automatically after actions you trigger.
 
@@ -295,8 +299,8 @@ auto-refresh timer — data also refreshes automatically after actions you trigg
   importer as the CLI, shows per-file results (with DB IDs and thumbnails). Only the
   short format list (JPG, PNG, WEBP, HEIC/HEIF, RAW/DNG etc.) is shown; a vertical
   photo produces a skip message only when you actually upload one.
-- **List Photos:** searchable, paginated list (fixed 12 per page, pagination controls
-  below) with small thumbnails (shown-count overlay badge on each thumbnail, auto-
+- **List Photos:** searchable, filterable with Bootstrap grouped buttons (**All /
+  Hidden / Favorites**) paginated list (fixed 12 per page, pagination controls below) with small thumbnails (shown-count overlay badge on each thumbnail, auto-
   refreshed while the page is open as the slideshow runs; filenames truncated to one
   line); click any photo to open a modal with preview, **pill badges**
   for Visible, Favorite and Display count, other metadata, and buttons **Show now**,

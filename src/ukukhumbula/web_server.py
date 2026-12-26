@@ -649,6 +649,11 @@ class WebRequestHandler(BaseHTTPRequestHandler):
         parsed = urlsplit(self.path)
         query = parse_qs(parsed.query)
         search = (query.get("search") or [""])[0].strip()
+        photo_filter = (query.get("filter") or ["all"])[0].strip().lower()
+        if photo_filter in ("favorite", "favorites", "fav", "favs"):
+            photo_filter = "favorite"
+        elif photo_filter not in ("all", "hidden"):
+            photo_filter = "all"
         try:
             page = max(1, int((query.get("page") or ["1"])[0]))
         except ValueError:
@@ -659,6 +664,10 @@ class WebRequestHandler(BaseHTTPRequestHandler):
             page_size = 12
         page_size = max(1, min(100, page_size))
         photos = self._all_photos_payload()
+        if photo_filter == "hidden":
+            photos = [photo for photo in photos if not photo["visible"]]
+        elif photo_filter == "favorite":
+            photos = [photo for photo in photos if photo["favorite"]]
         if search:
             needle = search.casefold()
             photos = [
@@ -677,6 +686,7 @@ class WebRequestHandler(BaseHTTPRequestHandler):
             "total": total,
             "total_pages": total_pages,
             "query": search,
+            "filter": photo_filter,
         }
 
     def _send_photo_image(self, photo_id: int, max_size: tuple[int, int]) -> None:

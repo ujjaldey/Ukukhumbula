@@ -84,6 +84,9 @@ Custom to enter a driver name and resolution). It then:
 5. Installs the `memorias3` command for managing the service, removes the extracted
    installer folder (`/tmp/memorias3-installer`), and creates a convenience symlink
    **`~/memorias3 -> /opt/memorias3`**.
+6. Writes the installed version to **`/opt/memorias3/version.txt`** and keeps the wheel
+   at **`/opt/memorias3/wheels/ukukhumbula-<version>-py3-none-any.whl`** (also reachable
+   via `~/memorias3/wheels/`).
 
 ## Service commands
 
@@ -129,6 +132,8 @@ journalctl -u memorias3 -f
 | Path | Purpose |
 | --- | --- |
 | `~/memorias3` | Convenience symlink to `/opt/memorias3` |
+| `/opt/memorias3/version.txt` | Installed version (`x.y.z`) |
+| `/opt/memorias3/wheels/` | Installed wheel file (`ukukhumbula-<version>-py3-none-any.whl`) |
 | `/opt/memorias3/config.ini` | App config: display driver/size/color mode, photo folder, database path, web host/port/hostname, heartbeat LED |
 | `/opt/memorias3/photos/` | Uploaded/display-ready photos |
 | `/opt/memorias3/data/ukukhumbula.db` | Photo metadata and user settings |
@@ -145,8 +150,8 @@ memorias3 restart
 
 Note: edits to a source checkout's `config.ini` do not change the installed service;
 the installed service always reads `/opt/memorias3/config.ini`. Re-running `install.sh`
-preserves your existing `/opt/memorias3/config.ini` (only updating the selected display
-fields).
+retains your existing `/opt/memorias3/config.ini` completely unchanged (it skips the
+display prompt and does not rewrite any values).
 
 ## Troubleshooting
 
@@ -157,11 +162,21 @@ fields).
   IP address; check `hostname` in `/opt/memorias3/config.ini`.
 - **See errors:** `memorias3 logs` or `/opt/memorias3/logs/ukukhumbula.log`.
 
+## Reinstall and persistence
+
+Re-running the installer (a newer release zip) **preserves your existing
+`/opt/memorias3/config.ini` completely unchanged** (no display prompt, no overwrite),
+along with `photos/`, `data/` (SQLite photo library/settings) and `logs/`. It updates
+the installed app, `.venv`, `.deps`, wheel, `version.txt`, and restarts the service.
+
 ## Uninstall
 
 ```bash
-sudo systemctl disable --now memorias3
-sudo rm -f /etc/systemd/system/memorias3.service /usr/local/bin/memorias3
-sudo rm -rf /opt/memorias3
-sudo systemctl daemon-reload
+memorias3 uninstall          # removes app/service/CLI/sudoers entry; keeps config, photos, data, logs
+memorias3 uninstall --purge  # removes everything including photos/data/logs + ~/memorias3
 ```
+
+`memorias3 uninstall` asks for confirmation (add `--yes` to skip). The normal
+uninstall keeps `/opt/memorias3/config.ini`, `photos/`, `data/` and `logs/` so a later
+reinstall restores your frame with the same photos/settings. `--purge` deletes the
+whole `/opt/memorias3` directory and the `~/memorias3` symlink.

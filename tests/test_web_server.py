@@ -99,6 +99,18 @@ def test_web_server_starts_on_ephemeral_port_and_serves_ui(web) -> None:
         ': "btn btn-success fw-semibold";'
     ) in html
     assert "List Photos" in html and "See Photos" not in html
+    assert 'id="photos-filter"' in html
+    assert 'class="btn-group photo-filter"' in html
+    assert 'class="btn-check" name="photo-filter" id="filter-all" value="all"' in html
+    assert 'class="btn-group photo-filter"' in html
+    assert 'class="btn-check" name="photo-filter" id="filter-hidden" value="hidden"' in html
+    assert 'class="btn-check" name="photo-filter" id="filter-favorite" value="favorite"' in html
+    start = html.index('id="photos-filter"')
+    end = html.index("</div>", start)
+    assert "btn-outline-secondary" in html[start:end]
+    assert "btn-outline-primary" not in html[start:end]
+    assert "All Photos" not in html and "Hidden Photos" not in html
+    assert "filter: state.photos.filter" in html
     assert '<link rel="icon" type="image/svg+xml" href="/favicon.svg">' in html
     assert "<title>Memorias3</title>" in html
     assert "Ukukhumbula — Photo Frame" not in html
@@ -108,8 +120,11 @@ def test_web_server_starts_on_ephemeral_port_and_serves_ui(web) -> None:
     assert "modal-display-count" in html
     assert 'state.activeSection === "photos") refreshPhotoLive()' in html
     assert 'id="btn-restart-app"' in html
-    assert "Restart the Memorias3 application?" in html
-    assert "window.confirm(" in html
+    assert 'id="restart-modal"' in html
+    assert 'id="btn-confirm-restart"' in html
+    assert html.index('id="btn-confirm-restart"') < html.index('data-bs-dismiss="modal">Cancel')
+    assert "Restart Memorias3?" in html
+    assert "window.confirm(" not in html
     assert '"/api/restart"' in html
     assert 'id="brand-home"' in html
     assert "hashchange" in html
@@ -439,6 +454,22 @@ def test_web_photos_pagination_search_and_thumbnails(web) -> None:
 
     status, payload = _json(server, "GET", "/api/photos/999/thumbnail")
     assert status == 404
+
+    # Filters: all / hidden / favorite (combined with search/page).
+    _json(server, "PATCH", "/api/photos/1", {"visible": False, "favorite": True})
+    _json(server, "PATCH", "/api/photos/2", {"favorite": True})
+    status, payload = _json(server, "GET", "/api/photos?filter=all")
+    assert status == 200 and payload["total"] == 5 and payload["filter"] == "all"
+    status, payload = _json(server, "GET", "/api/photos?filter=hidden")
+    assert status == 200 and payload["total"] == 1 and payload["filter"] == "hidden"
+    assert [p["filename"] for p in payload["photos"]] == ["beach_1.png"]
+    status, payload = _json(server, "GET", "/api/photos?filter=favorite")
+    assert status == 200 and payload["total"] == 2 and payload["filter"] == "favorite"
+    assert [p["filename"] for p in payload["photos"]] == ["beach_1.png", "beach_2.png"]
+    status, payload = _json(server, "GET", "/api/photos?filter=hidden&search=beach")
+    assert payload["total"] == 1
+    status, payload = _json(server, "GET", "/api/photos?filter=unknown")
+    assert payload["filter"] == "all" and payload["total"] == 5
 
 
 def test_web_photo_metadata_patch_and_preview(web) -> None:

@@ -447,7 +447,7 @@ full wake + clear + deep sleep on interruption before final delivery.
   Banner/Idle/No photos/Single photo -> playback controls disabled) and during an
   in-progress operation — and history thumbnails highlighted by `current` (primary border,
   no Latest label); optimistic status updates + `/api/status` polling
-  (`waitForStatus`) reflect actions before the e-paper refresh completes; List Photos search/pagination/thumbnail cards (live count polling via `refreshPhotoLive` while active) (shown-count
+  (`waitForStatus`) reflect actions before the e-paper refresh completes; List Photos search + grouped Bootstrap filter radio buttons (All/Hidden/Favorites)/pagination/thumbnail cards (live count polling via `refreshPhotoLive` while active) (shown-count
   overlay, one-line filename; fixed 12 per page with pagination, no page-size selector)
   + click modal with preview, Visible/Favorite/Display count
   as pill badges, Show now + visible/favorite toggles; Upload overwrite checkbox checked
@@ -766,7 +766,8 @@ the next N minutes**, then automatically return to normal selection.
 - The zip contains `install.sh` (prompts for display type, installs apt deps + pinned
   Waveshare driver/decoders + wheel, initializes library, installs/enables
   `memorias3.service` with `CAP_NET_BIND_SERVICE` for ports like 80, preserving an
-  existing `/opt/memorias3/config.ini` on reinstall), `memorias3` CLI, `config.ini`, wheel, and `README.md` copied
+  existing `/opt/memorias3/config.ini` unchanged on reinstall and
+  `/etc/sudoers.d/memorias3` NOPASSWD systemctl management rules), `memorias3` CLI, `config.ini`, wheel, and `README.md` copied
   from the repo's `USER_GUIDE.md` (user-facing guide, separate from repo README.md).
 - Service commands on the Pi: `memorias3 start|stop|restart|status|logs|enable|disable`
   (installed to `/usr/local/bin/memorias3`).

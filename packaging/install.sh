@@ -34,33 +34,54 @@ if [[ -z "$WHEEL" || ! -f "$WHEEL" ]]; then
   echo "ERROR: wheel not found under $SCRIPT_DIR/wheel" >&2
   exit 1
 fi
+WHEEL_VERSION="$(basename "$WHEEL" | sed -E 's/^ukukhumbula-([^-]+)-.*/\1/')"
+if [[ -z "$WHEEL_VERSION" ]]; then
+  echo "ERROR: could not determine wheel version from $WHEEL" >&2
+  exit 1
+fi
 
-echo "==> Memorias3 installer"
+echo "==> Memorias3 installer (version $WHEEL_VERSION)"
 echo "    Install directory: $INSTALL_DIR"
 echo "    Service user:      $RUN_USER"
 echo
-echo "Select your Waveshare e-Paper display type:"
-echo "  1) 5.65inch e-Paper Module (F)       epd5in65f    600x448  [default]"
-echo "  2) 7.5inch e-Paper (V2)              epd7in5_V2   800x480"
-echo "  3) 7.5inch e-Paper (B) V2            epd7in5b_V2  800x480"
-echo "  4) 2.13inch e-Paper (V3)             epd2in13_V3  122x250"
-echo "  5) 7.3inch e-Paper (E)               epd7in3e     800x480"
-echo "  6) Custom Waveshare driver"
-read -rp "Display type [1]: " DISPLAY_CHOICE || DISPLAY_CHOICE=""
-DISPLAY_CHOICE="${DISPLAY_CHOICE:-1}"
-case "$DISPLAY_CHOICE" in
-  1) DRIVER="epd5in65f"; WIDTH=600; HEIGHT=448 ;;
-  2) DRIVER="epd7in5_V2"; WIDTH=800; HEIGHT=480 ;;
-  3) DRIVER="epd7in5b_V2"; WIDTH=800; HEIGHT=480 ;;
-  4) DRIVER="epd2in13_V3"; WIDTH=122; HEIGHT=250 ;;
-  5) DRIVER="epd7in3e"; WIDTH=800; HEIGHT=480 ;;
-  6)
-    read -rp "Waveshare driver module name (e.g. epd5in65f): " DRIVER
-    read -rp "Panel width in pixels: " WIDTH
-    read -rp "Panel height in pixels: " HEIGHT
-    ;;
-  *) echo "ERROR: invalid display selection: $DISPLAY_CHOICE" >&2; exit 2 ;;
-esac
+config_value() {
+  local section="$1" key="$2" file="$3"
+  sed -n "/^\[${section}\]/,/^\[/s/^${key}[[:space:]]*=[[:space:]]*//p" "$file" | head -n1 | tr -d '[:space:]'
+}
+if [[ -f "$INSTALL_DIR/config.ini" ]]; then
+  DRIVER="$(config_value display driver "$INSTALL_DIR/config.ini")"
+  WIDTH="$(config_value display width "$INSTALL_DIR/config.ini")"
+  HEIGHT="$(config_value display height "$INSTALL_DIR/config.ini")"
+  if [[ -z "$DRIVER" || -z "$WIDTH" || -z "$HEIGHT" ]]; then
+    echo "ERROR: existing $INSTALL_DIR/config.ini is missing [display] driver/width/height" >&2
+    exit 2
+  fi
+  echo "==> Existing config.ini found; retaining it unchanged"
+  echo "--> Display from config.ini: $DRIVER (${WIDTH}x${HEIGHT})"
+else
+  echo "Select your Waveshare e-Paper display type:"
+  echo "  1) 5.65inch e-Paper Module (F)       epd5in65f    600x448  [default]"
+  echo "  2) 7.5inch e-Paper (V2)              epd7in5_V2   800x480"
+  echo "  3) 7.5inch e-Paper (B) V2            epd7in5b_V2  800x480"
+  echo "  4) 2.13inch e-Paper (V3)             epd2in13_V3  122x250"
+  echo "  5) 7.3inch e-Paper (E)               epd7in3e     800x480"
+  echo "  6) Custom Waveshare driver"
+  read -rp "Display type [1]: " DISPLAY_CHOICE || DISPLAY_CHOICE=""
+  DISPLAY_CHOICE="${DISPLAY_CHOICE:-1}"
+  case "$DISPLAY_CHOICE" in
+    1) DRIVER="epd5in65f"; WIDTH=600; HEIGHT=448 ;;
+    2) DRIVER="epd7in5_V2"; WIDTH=800; HEIGHT=480 ;;
+    3) DRIVER="epd7in5b_V2"; WIDTH=800; HEIGHT=480 ;;
+    4) DRIVER="epd2in13_V3"; WIDTH=122; HEIGHT=250 ;;
+    5) DRIVER="epd7in3e"; WIDTH=800; HEIGHT=480 ;;
+    6)
+      read -rp "Waveshare driver module name (e.g. epd5in65f): " DRIVER
+      read -rp "Panel width in pixels: " WIDTH
+      read -rp "Panel height in pixels: " HEIGHT
+      ;;
+    *) echo "ERROR: invalid display selection: $DISPLAY_CHOICE" >&2; exit 2 ;;
+  esac
+fi
 if [[ ! "$DRIVER" =~ ^[A-Za-z0-9_]+$ || ! "$WIDTH" =~ ^[0-9]+$ || ! "$HEIGHT" =~ ^[0-9]+$ ]]; then
   echo "ERROR: invalid display driver/size" >&2
   exit 2
@@ -90,32 +111,46 @@ if [[ ! -x "$INSTALL_DIR/.venv/bin/python" ]]; then
 fi
 VENV_PY="$INSTALL_DIR/.venv/bin/python"
 DEPS_DIR="$INSTALL_DIR/.deps"
-mkdir -p "$DEPS_DIR"
+WHEELS_DIR="$INSTALL_DIR/wheels"
+run_as_user mkdir -p "$DEPS_DIR" "$WHEELS_DIR"
 
-echo "==> Installing Memorias3 wheel"
+echo "==> Installing Memorias3 wheel $WHEEL_VERSION"
 run_as_user env PIP_DISABLE_PIP_VERSION_CHECK=1 "$VENV_PY" -m pip install \
-  --no-cache-dir --no-deps --upgrade "$WHEEL"
+  --no-cache-dir --no-deps --force-reinstall "$WHEEL"
+run_as_user cp -f "$WHEEL" "$WHEELS_DIR/$(basename "$WHEEL")"
+printf '%s\n' "$WHEEL_VERSION" | run_as_user tee "$INSTALL_DIR/version.txt" >/dev/null
 
-echo "==> Installing Waveshare e-Paper driver into $DEPS_DIR"
-echo "    (downloads the pinned Waveshare repository; this can take several minutes)"
-run_as_user env PIP_DISABLE_PIP_VERSION_CHECK=1 GIT_TERMINAL_PROMPT=0 "$VENV_PY" -m pip install \
-  --no-cache-dir --no-deps --target "$DEPS_DIR" "$WAVESHARE_EPD_SRC"
+install_dep_if_missing() {
+  local module="$1"
+  shift
+  if run_as_user env PYTHONPATH="$DEPS_DIR" "$VENV_PY" -c \
+      "import importlib; importlib.import_module('${module}')" >/dev/null 2>&1; then
+    echo "--> ${module} already installed in $DEPS_DIR (skipping download)"
+  else
+    echo "==> Installing $* into $DEPS_DIR"
+    run_as_user env PIP_DISABLE_PIP_VERSION_CHECK=1 GIT_TERMINAL_PROMPT=0 "$VENV_PY" -m pip install \
+      --no-cache-dir --no-deps --target "$DEPS_DIR" "$@"
+  fi
+}
 
-echo "==> Installing qrcode, pillow-heif and rawpy into $DEPS_DIR"
-run_as_user env PIP_DISABLE_PIP_VERSION_CHECK=1 "$VENV_PY" -m pip install \
-  --no-cache-dir --no-deps --target "$DEPS_DIR" \
-  "qrcode==${QRCODE_VERSION}" "pillow-heif==${PILLOW_HEIF_VERSION}" "rawpy==${RAWPY_VERSION}"
+echo "==> Checking/installing Waveshare e-Paper driver and dependencies in $DEPS_DIR"
+echo "    (first install downloads the pinned Waveshare repository; may take several minutes)"
+install_dep_if_missing "waveshare_epd.${DRIVER}" "$WAVESHARE_EPD_SRC"
+install_dep_if_missing qrcode "qrcode==${QRCODE_VERSION}"
+install_dep_if_missing pillow_heif "pillow-heif==${PILLOW_HEIF_VERSION}"
+install_dep_if_missing rawpy "rawpy==${RAWPY_VERSION}"
 
-echo "==> Writing configuration"
+echo "==> Configuration"
 if [[ -f "$INSTALL_DIR/config.ini" ]]; then
-  echo "    Keeping existing $INSTALL_DIR/config.ini (other settings preserved)"
+  echo "    Keeping existing $INSTALL_DIR/config.ini unchanged"
 else
   cp "$SCRIPT_DIR/config.ini" "$INSTALL_DIR/config.ini"
+  sed -i -e "s/^driver = .*/driver = ${DRIVER}/" \
+         -e "s/^width = .*/width = ${WIDTH}/" \
+         -e "s/^height = .*/height = ${HEIGHT}/" \
+         "$INSTALL_DIR/config.ini"
+  echo "    Created $INSTALL_DIR/config.ini"
 fi
-sed -i -e "s/^driver = .*/driver = ${DRIVER}/" \
-       -e "s/^width = .*/width = ${WIDTH}/" \
-       -e "s/^height = .*/height = ${HEIGHT}/" \
-       "$INSTALL_DIR/config.ini"
 
 echo "==> Verifying selected display driver"
 (
@@ -171,6 +206,20 @@ CapabilityBoundingSet=CAP_NET_BIND_SERVICE
 WantedBy=multi-user.target
 UNIT
 
+SYSTEMCTL_BIN="$(command -v systemctl 2>/dev/null || true)"
+if [[ -z "$SYSTEMCTL_BIN" ]]; then
+  SYSTEMCTL_BIN="/usr/bin/systemctl"
+fi
+echo "==> Configuring service-management permissions for $RUN_USER"
+sudo tee /etc/sudoers.d/memorias3 >/dev/null <<SUDOERS
+# Allow $RUN_USER to manage the Memorias3 service via the memorias3 command/web UI.
+$RUN_USER ALL=(root) NOPASSWD: $SYSTEMCTL_BIN start memorias3.service, $SYSTEMCTL_BIN stop memorias3.service, $SYSTEMCTL_BIN restart memorias3.service, $SYSTEMCTL_BIN enable memorias3.service, $SYSTEMCTL_BIN disable memorias3.service
+SUDOERS
+sudo chmod 0440 /etc/sudoers.d/memorias3
+if command -v visudo >/dev/null 2>&1; then
+  sudo visudo -cf /etc/sudoers.d/memorias3 >/dev/null
+fi
+
 sudo systemctl daemon-reload
 sudo systemctl enable "$SERVICE_NAME"
 sudo systemctl restart "$SERVICE_NAME"
@@ -196,5 +245,8 @@ echo
 echo "==> Memorias3 installed successfully."
 echo "    Manage service: memorias3 start | stop | restart | status | logs"
 echo "    Web UI:         http://$(hostname).local:8080/ (or your configured hostname)"
+echo "    Version:        $INSTALL_DIR/version.txt ($WHEEL_VERSION)"
 echo "    Photos folder:  $LINK_PATH/photos"
 echo "    Config file:    $LINK_PATH/config.ini"
+echo "    Wheel file:     $LINK_PATH/wheels/$(basename "$WHEEL")"
+echo "    Data/logs are preserved on reinstall. Uninstall: memorias3 uninstall [--purge]"

@@ -89,13 +89,19 @@ def test_pi_installer_prompts_display_installs_service_and_commands() -> None:
     assert 'rm -rf -- "$EXTRACT_DIR"' in installer
     assert 'run_as_user ln -sfn "$INSTALL_DIR" "$LINK_PATH"' in installer
     assert 'LINK_PATH="$RUN_HOME/memorias3"' in installer
+    assert "version.txt" in installer and 'WHEELS_DIR="$INSTALL_DIR/wheels"' in installer
+    assert "force-reinstall" in installer
+    assert "install_dep_if_missing" in installer
     assert 'rm -rf -- "$EXTRACT_DIR"' in installer
     assert "install -m 0755" in installer and "/usr/local/bin/memorias3" in installer
 
     command = _read("packaging/memorias3")
-    for action in ("start)", "stop)", "restart)", "status)"):
+    for action in ("start)", "stop)", "restart)", "status)", "uninstall)"):
         assert action in command
     assert "memorias3.service" in command
+    assert "--purge" in command
+    assert "Preserved" in command and "config.ini, photos/, data/ and logs/" in command
+    assert "rm -f /etc/sudoers.d/memorias3" in command
 
 
 def test_dev_service_uses_memorias3_name() -> None:

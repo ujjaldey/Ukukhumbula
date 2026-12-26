@@ -679,7 +679,20 @@ All development code must follow these rules (tracked as `R-CODE-1..5` in
   `memorias3 restart` via subprocess; UI polls `/api/status` and reloads when back.
   Installer/dev unit grant `AmbientCapabilities=CAP_NET_BIND_SERVICE` so user-editable
   `/opt/memorias3/config.ini` can set `port = 80`; reinstall preserves existing
-  config (only updates display fields). Installer deletes the extracted package folder
+  config completely unchanged (reinstall skips display prompt/doesn't rewrite it).
+  Installer grants `/etc/sudoers.d/memorias3` NOPASSWD for systemctl
+  start/stop/restart/enable/disable of memorias3.service (uninstall removes it) so
+  `memorias3 restart`/web Restart App work non-interactively. Installer deletes the extracted package folder
   after a successful install and creates `~/memorias3 -> /opt/memorias3`. Docs and
   release notes instruct extracting the zip under `/tmp/memorias3-installer` so the
-  home symlink path stays free. **221 tests pass**, lint clean.
+  home symlink path stays free. Installer writes `/opt/memorias3/version.txt`, saves
+  the wheel at `/opt/memorias3/wheels/`, skips already-installed deps, and preserves
+  config/photos/data/logs on reinstall. Added `memorias3 uninstall [--purge] [--yes]`
+  (default keeps config/photos/data/logs for reinstall; purge removes all + symlink).
+  App Restart confirmation now uses a custom Bootstrap modal (`#restart-modal`,
+  `#btn-confirm-restart`), not browser `window.confirm`. **221 tests pass**, lint
+  clean.
+- **2026-12-26 — List Photos filter (uncommitted):** Added Bootstrap grouped radio
+  buttons (`btn-group` + `btn-check` labels: All / Hidden / Favorites) in List Photos,
+  backed by `/api/photos?filter=all|hidden|favorite` combined with search and
+  pagination; live count refresh includes the filter. **221 tests pass**, lint clean.

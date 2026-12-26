@@ -24,6 +24,7 @@
   .nav-pills .nav-link:hover { background: #1e2633; color: #f1f5f9; }
   .nav-pills .nav-link.active { background: #4b5a6b; color: #f8fafc; box-shadow: inset 0 0 0 1px #64748b; }
   .card { background: #161a22; border-color: #262c38; border-radius: .8rem; box-shadow: 0 4px 18px rgba(0, 0, 0, 0.14); }
+  .modal-content { background: #161a22; border-color: #262c38; border-radius: .8rem; }
   .card-body { padding: 1.15rem 1.25rem; }
   .btn { border-radius: .55rem; }
   .form-control, .form-select { background: #0d1118; border-color: #2b3442; border-radius: .5rem; }
@@ -128,6 +129,8 @@
   footer { color: #64748b; font-size: .78rem; }
   .toolbar { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
   .toolbar .search-box { flex: 1 1 240px; min-width: 200px; max-width: 360px; }
+  .toolbar .photo-filter { flex: 0 0 auto; }
+  .toolbar .photo-filter .btn { min-width: 72px; min-height: calc(1.5em + 0.75rem + 2px); display: inline-flex; align-items: center; justify-content: center; }
   .controls-row .btn { flex: 1 1 150px; }
   .badge { max-width: 100%; }
   @media (max-width: 991.98px) {
@@ -149,6 +152,8 @@
     .stat-card { padding: .65rem .75rem; }
     .stat-value { font-size: .9rem; }
     .toolbar .search-box { flex: 1 1 100%; max-width: 100%; min-width: 0; }
+    .toolbar .photo-filter { flex: 1 1 100%; display: flex; }
+    .toolbar .photo-filter .btn { flex: 1 1 0; min-width: 0; }
     .dropzone { padding: 1rem .75rem; }
     .controls-row .btn { flex: 1 1 100%; }
     .pagination .page-link { min-width: 38px; padding: .35rem .5rem; }
@@ -282,6 +287,14 @@
               <input type="search" class="form-control" id="photos-search" placeholder="Search filename or ID…">
               <button class="btn btn-outline-secondary" id="btn-photos-clear" title="Clear search"><i class="fa-solid fa-xmark"></i></button>
             </div>
+            <div class="btn-group photo-filter" id="photos-filter" role="group" aria-label="Filter photos">
+              <input type="radio" class="btn-check" name="photo-filter" id="filter-all" value="all" autocomplete="off" checked>
+              <label class="btn btn-outline-secondary" for="filter-all"><i class="fa-solid fa-images me-1"></i>All</label>
+              <input type="radio" class="btn-check" name="photo-filter" id="filter-hidden" value="hidden" autocomplete="off">
+              <label class="btn btn-outline-secondary" for="filter-hidden"><i class="fa-solid fa-eye-slash me-1"></i>Hidden</label>
+              <input type="radio" class="btn-check" name="photo-filter" id="filter-favorite" value="favorite" autocomplete="off">
+              <label class="btn btn-outline-secondary" for="filter-favorite"><i class="fa-solid fa-star me-1"></i>Favorites</label>
+            </div>
           </div>
         </div>
         <div class="photo-grid" id="photos-grid"></div>
@@ -399,6 +412,25 @@
   </div>
 </div>
 
+<!-- RESTART CONFIRM MODAL -->
+<div class="modal fade" id="restart-modal" tabindex="-1" aria-labelledby="restart-modal-title" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered modal-sm">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title" id="restart-modal-title"><i class="fa-solid fa-power-off me-2 text-danger"></i>Restart Memorias3?</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body">
+        <p class="mb-0 small text-secondary">The display and web UI will be briefly unavailable while the application restarts.</p>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-danger fw-semibold" id="btn-confirm-restart"><i class="fa-solid fa-power-off me-2"></i>Restart App</button>
+        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+      </div>
+    </div>
+  </div>
+</div>
+
 <div class="toast-container position-fixed bottom-0 end-0 p-3">
   <div class="toast align-items-center text-bg-dark border-secondary" id="app-toast" role="status" aria-live="polite">
     <div class="d-flex">
@@ -421,7 +453,7 @@
     busyAction: null,
     refreshingPage: false,
     restarting: false,
-    photos: { page: 1, pageSize: 12, search: "", totalPages: 1, total: 0 },
+    photos: { page: 1, pageSize: 12, search: "", filter: "all", totalPages: 1, total: 0 },
     activeSection: "status"
   };
 
@@ -534,6 +566,8 @@
     if (headerRefresh) headerRefresh.disabled = busy || state.refreshingPage;
     const restartBtn = $("btn-restart-app");
     if (restartBtn) restartBtn.disabled = busy || state.refreshingPage;
+    const confirmRestartBtn = $("btn-confirm-restart");
+    if (confirmRestartBtn) confirmRestartBtn.disabled = busy;
   }
 
   function startAction(action, button) {
@@ -922,11 +956,14 @@
     updateControlButtonStates();
   }
 
-  $("btn-restart-app").addEventListener("click", async () => {
+  const restartModal = new bootstrap.Modal($("restart-modal"));
+  $("btn-restart-app").addEventListener("click", () => {
     if (state.actionBusy || state.restarting) return;
-    if (!window.confirm(
-      "Restart the Memorias3 application?\n\nThe display and web UI will be briefly unavailable."
-    )) return;
+    restartModal.show();
+  });
+  $("btn-confirm-restart").addEventListener("click", async () => {
+    if (state.actionBusy || state.restarting) return;
+    restartModal.hide();
     const button = $("btn-restart-app");
     const icon = button.querySelector("i");
     state.restarting = true;
@@ -1247,7 +1284,8 @@
     const params = new URLSearchParams({
       page: String(state.photos.page),
       page_size: String(state.photos.pageSize),
-      search: state.photos.search
+      search: state.photos.search,
+      filter: state.photos.filter
     });
     try {
       const data = await api("/api/photos?" + params.toString());
@@ -1267,7 +1305,8 @@
     const params = new URLSearchParams({
       page: String(state.photos.page),
       page_size: String(state.photos.pageSize),
-      search: state.photos.search
+      search: state.photos.search,
+      filter: state.photos.filter
     });
     try {
       const data = await api("/api/photos?" + params.toString());
@@ -1308,6 +1347,14 @@
       loadPhotos();
     }, 250);
   });
+  for (const input of document.querySelectorAll('#photos-filter input[name="photo-filter"]')) {
+    input.addEventListener("change", () => {
+      if (!input.checked || state.photos.filter === input.value) return;
+      state.photos.filter = input.value;
+      state.photos.page = 1;
+      loadPhotos();
+    });
+  }
   $("btn-photos-clear").addEventListener("click", () => {
     $("photos-search").value = ""; state.photos.search = ""; state.photos.page = 1; loadPhotos();
   });
