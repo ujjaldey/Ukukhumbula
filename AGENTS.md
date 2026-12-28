@@ -826,3 +826,8 @@ All development code must follow these rules (tracked as `R-CODE-1..5` in
   current-photo thumbnail increased to 92px to better fill the card height.
 - **2026-12-26 — Reorder last status cards (uncommitted):** Final order is Current
   photo, Slideshow, Photos, Display, Sleep window, Uptime.
+- **2026-12-28 — installer /etc/hosts hostname fix (uncommitted):** `install.sh` ensures
+  the current hostname resolves via `/etc/hosts` (`127.0.1.1 <hostname>`, replacing
+  any stale `127.0.1.1` line) before any sudo steps, preventing
+  `sudo: unable to resolve host <hostname>: Name or service not known` on fresh
+  installs. Docs/tests updated.
