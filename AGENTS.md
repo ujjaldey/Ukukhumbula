@@ -22,7 +22,7 @@ _Last updated: 2026-12-26_
   selection, dependencies, the **banner screen** and the **photo slideshow + SQLite
   photo library** are implemented. Hardware/banner were verified on the Pi earlier
   (Pi 4 Model B Rev 1.4, Debian 13 trixie, Python 3.13.5, SPI enabled, user in
-  `spi`/`gpio` groups); slideshow/library/no-photos/uploader changes are covered by **243 local tests**
+  `spi`/`gpio` groups); slideshow/library/no-photos/uploader changes are covered by **251 local tests**
   and need a final Pi run.
   - **Banner** (only shown when DB setting `show_banner` is true; first-run seed is
     currently false for now though intended seed is true): centred single-column in
@@ -78,15 +78,18 @@ _Last updated: 2026-12-26_
     `UploadCommand` in `upload.py`; Pi wrapper `scripts/rpi/memorias3-uploader`.
     Converts supported inputs (`jpg/jpeg/png/webp/bmp/gif/tiff/ppm/tga/pcx/ico/dds/jp2`,
     HEIC/HEIF/AVIF via optional `pillow-heif`, RAW/DNG via optional `rawpy`) to
-    display-ready PNGs at configured width×height + panel format (`mono`, `bwr`,
-    `gray4`, `color7` for `epd5in65f`/`epd7in3f`/`epd4in01f`; `auto` detects two-plane
-    BWR drivers; unknown `color`/`auto` keeps RGB), center-crops different resolutions to fill the panel, **skips vertical/portrait images (height > width) with a message** (`VerticalPhotoError`/`UploadSkipped`), applies `--brightness/--contrast/
-    --sharpness/--saturation` (default 1.0), writes PNGs to `photos/` with collision
-    `_2`/`_3` naming or `--overwrite`, inserts/keeps DB `photos` rows (`register_photo`,
+    display-ready 24-bit RGB BMPs at configured width×height + panel format (`mono`,
+    `bwr`, `gray4`, `color6` exact Waveshare `6-color.act` E6 palette for `epd7in3e`,
+    `color7` for `epd5in65f`/`epd7in3f`/`epd4in01f`; `auto` detects two-plane BWR
+    drivers; unknown `color`/`auto` keeps RGB), ICC→sRGB colour management, center-crops
+    to panel resolution, **skips vertical/portrait images with a message**, applies
+    `--brightness/--contrast/--sharpness/--saturation` (CLI/Web defaults 1.0/1.2/1.3/1.3),
+    dithers (`--dither atkinson` default / `floyd` Waveshare FS / `none`) via `epaper.py`,
+    writes 24-bit BMP to `photos/` with collision `_2`/`_3` naming or `--overwrite`, inserts/keeps DB `photos` rows (`register_photo`,
     `get_photo_id`) and reports each photo's DB `id`; CLI output/log lines include
     `id=<n>`. Slideshow `showing` log (with `id`) is emitted **before** updating the
     display. CLI uploader has a bordered setup wizard when run with no path (input,
-    recursive, Append/Overwrite/Fresh modes, brightness/contrast/sharpness/saturation),
+    recursive, Append/Overwrite/Fresh modes, brightness/contrast/sharpness/saturation, dithering),
     displays resolved output folder (installed `/opt/memorias3/photos`), resolves config
     relative paths from config dir, isolates each file in a worker subprocess with
     per-file error/OOM reporting and full failed-filename summary; Fresh mode clears all
@@ -141,7 +144,7 @@ _Last updated: 2026-12-26_
   from rsync.
 - **Python versions & bounded deps:** keep code Python 3.9+ compatible (local Mac and
   CI; `requires-python = ">=3.9"`); the remote Pi runs Python 3.13.5. `pyproject.toml`
-  dependencies are bounded to `pillow>=10` and `qrcode>=8.0,<8.3` (qrcode 8.3+ requires
+  dependencies are bounded to `pillow>=10`, `numpy>=1.24` and `qrcode>=8.0,<8.3` (qrcode 8.3+ requires
   Python 3.10, so do not raise the bound while 3.9 support is required). Pi installer
   pins `qrcode==8.2`; update `scripts/rpi/install-deps.sh` whenever deps change.
 - **Pi Python path:** `scripts/rpi/env.sh` (sourced by `python.sh`, `debug.sh`,
@@ -340,8 +343,10 @@ All development code must follow these rules (tracked as `R-CODE-1..5` in
 - `src/ukukhumbula/instance_lock.py` — `InstanceLock`/`InstanceAlreadyRunningError`: single-instance POSIX flock next to DB (`<db_path>.lock`), second CLI instance exits 3.
 - `src/ukukhumbula/sleep_screen.py` — `SleepScreenRenderer`: "Sleeping..." text (~16 px, width-fitted), random readable position, shown once per sleep period (no periodic refresh).
 - `src/ukukhumbula/sleep_schedule.py` — `SleepSchedule` dataclass: HH:MM parsing/validation, local window activity incl. overnight, `next_end(now)`, `seconds_until_end(now)`.
-- `src/ukukhumbula/uploader.py` — generic class-based photo uploader service (formats loader with EXIF-based early vertical skip and lower-memory decoding, adjustments, display palette conversion, DB registration, isolated per-file CLI worker mode, `fresh` reset via `reset_photo_library`).
-- `src/ukukhumbula/upload.py` — `UploadCommand` CLI (`python -m ukukhumbula.upload`): bordered TUI with setup wizard (input path, recursion, Append/Overwrite/Fresh mode, brightness/contrast/sharpness/saturation, Output folder shown), worker progress/failure summary listing all failed filenames, config-dir-relative output paths.
+- `src/ukukhumbula/epaper.py` — Waveshare `6-color.act`/`N-color` palettes, ICC→sRGB conversion, recommended e-ink enhancement defaults, Atkinson/Floyd–Steinberg/none dithering to exact palette RGB.
+- `src/ukukhumbula/panel.py` — generic driver-source inspection (`putpalette` RGB palette, two-plane BWR, 4-gray, mono `convert('1')`) with bundled-panel fallbacks; selecting display in installer/config is the single source of truth.
+- `src/ukukhumbula/uploader.py` — generic class-based photo uploader service (formats loader with EXIF-based early vertical skip/lower-memory decoding, ICC/colour adjustments, palette/BMP conversion, DB registration, isolated per-file CLI worker mode, `fresh` reset via `reset_photo_library`).
+- `src/ukukhumbula/upload.py` — `UploadCommand` CLI (`python -m ukukhumbula.upload`): bordered TUI with setup wizard (input path, recursion, Append/Overwrite/Fresh mode, brightness/contrast/sharpness/saturation, dithering, Output folder shown), worker progress/failure summary listing all failed filenames, config-dir-relative output paths.
 - `scripts/rpi/memorias3-uploader` — Pi wrapper for the upload tool.
 - `src/ukukhumbula/logging_setup.py` — `setup_logging()`, `prune_old_logs()`,
   `log_file_from_env()`, `IsoUtcFormatter`, `LOG_FORMAT`, `LOG_RETENTION_DAYS = 7`
@@ -402,7 +407,7 @@ All development code must follow these rules (tracked as `R-CODE-1..5` in
 - Tests: `tests/`, `pythonpath = ["src"]`, run with `uv run pytest -q`.
 - Package lives in `src/ukukhumbula/`; console entry point
   `ukukhumbula = "ukukhumbula.cli:cli"`.
-- Third-party dependencies in `pyproject.toml`: `pillow>=10` and `qrcode>=8.0,<8.3`
+- Third-party dependencies in `pyproject.toml`: `pillow>=10`, `numpy>=1.24` and `qrcode>=8.0,<8.3`
   (Python 3.9+ compatible; qrcode 8.3+ requires Python 3.10). Remote Pi runs Python
   3.13.5. Pi dependencies: apt `python3-pil`, `python3-numpy`, `python3-spidev`,
   `python3-gpiozero`; Waveshare `waveshare_epd` (pinned commit) and `qrcode==8.2`
@@ -1008,3 +1013,28 @@ All development code must follow these rules (tracked as `R-CODE-1..5` in
   uninstaller (`packaging/memorias3`), and uploader (`_UploaderTui`) box widths
   increased from 66 content / 70 total to 116 content / 120 total columns. **244
   tests pass**, lint clean.
+- **2026-12-28 — E6 photo quality pipeline (uncommitted):** Researched Waveshare
+  7.3 HAT (E) manual/color sheets + external E6 converter; EPD7IN3E is E Ink Spectra 6
+  (6 colors), correct sheet is `6-color.act` (black, white, yellow, red, blue, green),
+  not 7-color `N-color.act`. Added `epaper.py` with exact 6-color.act palette,
+  ICC (Display P3)→sRGB, Atkinson (default, forward-only cleaner) / Floyd–Steinberg
+  (manual) / none dithering, tuned hue distance; uploader now detects `epd7in3e` as
+  `DisplayFormat.COLOR6`, applies default photo enhancements brightness 1.0/contrast
+  1.2/sharpness 1.3/saturation 1.3 (user's earlier code had sharpness missing), saves
+  exact-palette **24-bit RGB BMP** files (no double-dither in driver), CLI/Web/TUI
+  defaults + `--dither`/select synced; added numpy>=1.24 dependency (Pi already apt
+  python3-numpy). Verified local sample BMPs 800x480x24 with exactly 6 palette colors;
+  tests **248 pass**, lint clean.
+- **2026-12-28 — generic display adaptation (uncommitted):** Added `panel.py`
+  inspecting any configured/custom driver source for palette (`putpalette`), two-plane
+  BWR, gray4, mono conversion; uploader now auto-selects MONO (epd7in5_V2, epd2in13_V3),
+  BWR (epd7in5b_V2), COLOR6 (epd7in3e), COLOR7 (epd5in65f), generic PALETTE for other
+  palette drivers, RGB fallback. Installer/config still only asks display
+  driver/size/color_mode (no redundant palette prompt); tested all bundled panels +
+  custom fake drivers. **251 tests pass**, lint clean.
+- **2026-12-28 — all bundled displays verified through uploader (uncommitted):**
+  Integration test covers all five installer-menu panels end-to-end through
+  `PhotoUploader` (epd7in3e->COLOR6 6-color BMP, epd5in65f->COLOR7 7-color BMP,
+  epd7in5_V2/epd2in13_V3->MONO 1-bit BMP, epd7in5b_V2->BWR 3-color BMP), each valid
+  24-bit BMP at configured dimensions with exact palette colors. **251 tests pass**,
+  lint clean.

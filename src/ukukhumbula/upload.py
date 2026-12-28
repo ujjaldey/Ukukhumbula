@@ -20,6 +20,15 @@ from .config import (
     config_path,
     load_config,
 )
+from .epaper import (
+    DEFAULT_BRIGHTNESS,
+    DEFAULT_CONTRAST,
+    DEFAULT_DITHER,
+    DEFAULT_SATURATION,
+    DEFAULT_SHARPNESS,
+    DITHER_METHODS,
+    normalize_dither,
+)
 from .photos import scan_photos
 from .uploader import (
     DisplayImageConverter,
@@ -44,7 +53,11 @@ class _UploaderTui:
         self.display_label = ""
         self.mode_label = "append"
         self.recursive_label = "no"
-        self.adjustments_label = "Brightness 1.00  Contrast 1.00  Sharpness 1.00  Saturation 1.00"
+        self.dither_label = DEFAULT_DITHER
+        self.adjustments_label = (
+            f"Brightness {DEFAULT_BRIGHTNESS:.2f}  Contrast {DEFAULT_CONTRAST:.2f}  "
+            f"Sharpness {DEFAULT_SHARPNESS:.2f}  Saturation {DEFAULT_SATURATION:.2f}"
+        )
         self.index = 0
         self.total = 0
         self.current_name = ""
@@ -78,7 +91,11 @@ class _UploaderTui:
             self._line(f"Source: {self.source}", "\x1b[2m"),
             self._line(f"Output: {self.output_dir}", "\x1b[2m"),
             self._line(f"Display: {self.display_label}", "\x1b[2m"),
-            self._line(f"Mode: {self.mode_label}   Recursive: {self.recursive_label}", "\x1b[2m"),
+            self._line(
+                f"Mode: {self.mode_label}   Recursive: {self.recursive_label}   "
+                f"Dither: {self.dither_label}",
+                "\x1b[2m",
+            ),
             self._line(self.adjustments_label, "\x1b[2m"),
             f"\x1b[34m{border}\x1b[0m",
             self._line(progress, "\x1b[1;32m"),
@@ -111,12 +128,14 @@ class _UploaderTui:
         mode_label: str,
         recursive: bool,
         adjustments: ImageAdjustments,
+        dither_label: str,
     ) -> None:
         self.source = source
         self.output_dir = output_dir
         self.display_label = display_label
         self.mode_label = mode_label
         self.recursive_label = "yes" if recursive else "no"
+        self.dither_label = dither_label
         self.adjustments_label = (
             f"Brightness {adjustments.brightness:.2f}  Contrast {adjustments.contrast:.2f}  "
             f"Sharpness {adjustments.sharpness:.2f}  Saturation {adjustments.saturation:.2f}"
@@ -163,7 +182,7 @@ class _UploaderTui:
             self._line(f"Output: {self.output_dir}", "\x1b[2m"),
             self._line(
                 f"Mode: {self.mode_label}   Recursive: {self.recursive_label}   "
-                f"Elapsed: {self._elapsed(self.start)}",
+                f"Dither: {self.dither_label}   Elapsed: {self._elapsed(self.start)}",
                 "\x1b[2m",
             ),
             self._line(self.adjustments_label, "\x1b[2m"),
@@ -224,30 +243,38 @@ class UploadCommand:
         parser.add_argument(
             "--brightness",
             type=float,
-            default=1.0,
+            default=DEFAULT_BRIGHTNESS,
             metavar="FACTOR",
-            help="brightness factor (1.0 = unchanged, >1 brighter, 0 = black; default 1.0)",
+            help=(
+                "brightness factor (1.0 = unchanged, >1 brighter, 0 = black; "
+                f"default {DEFAULT_BRIGHTNESS:g})"
+            ),
         )
         parser.add_argument(
             "--contrast",
             type=float,
-            default=1.0,
+            default=DEFAULT_CONTRAST,
             metavar="FACTOR",
-            help="contrast factor (1.0 = unchanged, >1 more contrast; default 1.0)",
+            help=(
+                f"contrast factor (1.0 = unchanged, >1 more contrast; default {DEFAULT_CONTRAST:g})"
+            ),
         )
         parser.add_argument(
             "--sharpness",
             type=float,
-            default=1.0,
+            default=DEFAULT_SHARPNESS,
             metavar="FACTOR",
-            help="sharpness factor (1.0 = unchanged, >1 sharper; default 1.0)",
+            help=f"sharpness factor (1.0 = unchanged, >1 sharper; default {DEFAULT_SHARPNESS:g})",
         )
         parser.add_argument(
             "--saturation",
             type=float,
-            default=1.0,
+            default=DEFAULT_SATURATION,
             metavar="FACTOR",
-            help="saturation/colour factor (1.0 = unchanged, 0 = grayscale; default 1.0)",
+            help=(
+                "saturation/colour factor (1.0 = unchanged, 0 = grayscale; "
+                f"default {DEFAULT_SATURATION:g})"
+            ),
         )
         parser.add_argument(
             "--recursive",
@@ -264,6 +291,15 @@ class UploadCommand:
             "--fresh",
             action="store_true",
             help="delete all existing photos and DB photo rows before uploading (fresh start)",
+        )
+        parser.add_argument(
+            "--dither",
+            default=DEFAULT_DITHER,
+            choices=DITHER_METHODS,
+            help=(
+                "colour dithering: atkinson (cleaner photos, default), floyd "
+                "(Waveshare Floyd-Steinberg) or none"
+            ),
         )
         return parser
 
@@ -379,10 +415,20 @@ class UploadCommand:
                 self.stdout.write("  Upload cancelled.\n")
                 return False
 
+        while True:
+            raw_dither = self._ask("Dithering (atkinson/floyd/none)", normalize_dither(args.dither))
+            try:
+                dither = normalize_dither(raw_dither)
+            except ValueError:
+                self.stdout.write("  ! Please choose atkinson, floyd or none\n")
+                continue
+            break
+
         args.source = source
         args.recursive = recursive
         args.overwrite = overwrite
         args.fresh = fresh
+        args.dither = dither
         args.brightness = self._ask_float("Brightness (1.0 = unchanged)", args.brightness)
         args.contrast = self._ask_float("Contrast (1.0 = unchanged)", args.contrast)
         args.sharpness = self._ask_float("Sharpness (1.0 = unchanged)", args.sharpness)
@@ -474,8 +520,10 @@ class UploadCommand:
             recursive=args.recursive,
             isolate_files=True,
             fresh=args.fresh,
+            dither=args.dither,
         )
         mode_label = self._mode_label(args.overwrite, args.fresh)
+        dither_label = normalize_dither(args.dither)
         if tui is not None:
             tui.start_screen(
                 str(args.source),
@@ -484,6 +532,7 @@ class UploadCommand:
                 mode_label,
                 bool(args.recursive),
                 adjustments,
+                dither_label,
             )
         else:
             print(
@@ -495,6 +544,7 @@ class UploadCommand:
             print(f"Photos folder: {config.slideshow.photos_dir}", file=self.stdout)
             print(f"Mode: {mode_label}", file=self.stdout)
             print(f"Recursive: {'yes' if args.recursive else 'no'}", file=self.stdout)
+            print(f"Dither: {dither_label}", file=self.stdout)
             print(
                 f"Adjustments: brightness={adjustments.brightness:g} "
                 f"contrast={adjustments.contrast:g} sharpness={adjustments.sharpness:g} "

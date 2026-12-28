@@ -8,7 +8,6 @@ PNG into the slideshow `photos/` folder and inserts its metadata row in SQLite.
 
 from __future__ import annotations
 
-import ast
 import io
 import json
 import logging
@@ -28,6 +27,16 @@ from typing import BinaryIO
 from PIL import Image, ImageEnhance, ImageOps, UnidentifiedImageError
 
 from .config import Config, DisplayConfig
+from .epaper import (
+    DEFAULT_DITHER,
+    SEVEN_COLOR_PALETTE,
+    SIX_COLOR_PALETTE,
+    icc_to_srgb,
+    normalize_dither,
+    quantize_to_palette,
+)
+from .panel import BWR_PALETTE as _PANEL_BWR_PALETTE
+from .panel import inspect_driver
 from .photo_library import (
     ensure_library,
     get_photo_id,
@@ -117,7 +126,9 @@ class DisplayFormat(str, Enum):
     MONO = "mono"
     BWR = "bwr"
     GRAY4 = "gray4"
+    COLOR6 = "color6"
     COLOR7 = "color7"
+    PALETTE = "palette"
     RGB = "rgb"
 
 
@@ -138,15 +149,15 @@ class ImageAdjustments:
                 raise ValueError(f"{name} must be a finite number >= 0, got {value!r}")
 
     def apply(self, image: Image.Image) -> Image.Image:
-        """Return an RGB copy with brightness/contrast/saturation/sharpness applied."""
+        """Return an RGB copy with colour/brightness/contrast/sharpness applied."""
         self.validate()
         result = image.convert("RGB")
+        if self.saturation != 1.0:
+            result = ImageEnhance.Color(result).enhance(self.saturation)
         if self.brightness != 1.0:
             result = ImageEnhance.Brightness(result).enhance(self.brightness)
         if self.contrast != 1.0:
             result = ImageEnhance.Contrast(result).enhance(self.contrast)
-        if self.saturation != 1.0:
-            result = ImageEnhance.Color(result).enhance(self.saturation)
         if self.sharpness != 1.0:
             result = ImageEnhance.Sharpness(result).enhance(self.sharpness)
         return result
@@ -228,6 +239,7 @@ class SourceImageLoader:
         image: Image.Image | None = None
         try:
             image = Image.open(io.BytesIO(data))
+            source_icc = image.info.get("icc_profile")
             orientation = image.getexif().get(274, 1)
             width, height = image.size
             if orientation in (5, 6, 7, 8):
@@ -246,6 +258,8 @@ class SourceImageLoader:
                 converted = image.convert("RGB")
                 image.close()
                 image = converted
+            if source_icc:
+                image._ukk_icc_profile = source_icc  # type: ignore[attr-defined]
             return image
         except VerticalPhotoError:
             if image is not None:
@@ -293,53 +307,70 @@ class SourceImageLoader:
 class DisplayImageConverter:
     """Convert an image to the configured panel's size and colour-capability format."""
 
-    COLOR7_PALETTE: tuple[tuple[int, int, int], ...] = (
-        (0, 0, 0),
-        (255, 255, 255),
-        (0, 255, 0),
-        (0, 0, 255),
-        (255, 0, 0),
-        (255, 255, 0),
-        (255, 128, 0),
-    )
-    BWR_PALETTE: tuple[tuple[int, int, int], ...] = (
-        (0, 0, 0),
-        (255, 255, 255),
-        (255, 0, 0),
-    )
+    COLOR6_PALETTE: tuple[tuple[int, int, int], ...] = SIX_COLOR_PALETTE
+    COLOR7_PALETTE: tuple[tuple[int, int, int], ...] = SEVEN_COLOR_PALETTE
+    BWR_PALETTE: tuple[tuple[int, int, int], ...] = _PANEL_BWR_PALETTE
     GRAY4_PALETTE: tuple[tuple[int, int, int], ...] = (
         (0, 0, 0),
-        (85, 85, 85),
-        (170, 170, 170),
+        (128, 128, 128),
+        (192, 192, 192),
         (255, 255, 255),
     )
-    KNOWN_7_COLOR_DRIVERS: frozenset[str] = frozenset({"epd5in65f", "epd7in3f", "epd4in01f"})
 
-    def __init__(self, display: DisplayConfig, adjustments: ImageAdjustments | None = None) -> None:
+    def __init__(
+        self,
+        display: DisplayConfig,
+        adjustments: ImageAdjustments | None = None,
+        *,
+        dither: str = DEFAULT_DITHER,
+    ) -> None:
         self.display = display
         self.adjustments = adjustments or ImageAdjustments()
+        self.dither = normalize_dither(dither)
+        self._capabilities = inspect_driver(display.driver)
+        self._format, self._palette = self._resolve_format()
+
+    @staticmethod
+    def _format_for_palette(palette: tuple[tuple[int, int, int], ...]) -> DisplayFormat:
+        colors = set(palette)
+        if len(palette) == 2 and colors <= {(0, 0, 0), (255, 255, 255)}:
+            return DisplayFormat.MONO
+        if len(palette) == 3 and colors == {(0, 0, 0), (255, 255, 255), (255, 0, 0)}:
+            return DisplayFormat.BWR
+        if len(palette) == 6:
+            return DisplayFormat.COLOR6
+        if len(palette) == 7:
+            return DisplayFormat.COLOR7
+        return DisplayFormat.PALETTE
+
+    def _resolve_format(self) -> tuple[DisplayFormat, tuple[tuple[int, int, int], ...] | None]:
+        mode = self.display.color_mode
+        if mode == "mono":
+            return DisplayFormat.MONO, None
+        if mode == "bwr":
+            return DisplayFormat.BWR, self.BWR_PALETTE
+        if mode == "gray4":
+            return DisplayFormat.GRAY4, self.GRAY4_PALETTE
+        palette = self._capabilities.palette
+        if mode == "color":
+            if palette:
+                return self._format_for_palette(palette), palette
+            return DisplayFormat.RGB, None
+        if self._capabilities.two_plane:
+            return DisplayFormat.BWR, self.BWR_PALETTE
+        if palette:
+            return self._format_for_palette(palette), palette
+        if self._capabilities.monochrome:
+            return DisplayFormat.MONO, None
+        return DisplayFormat.RGB, None
 
     @property
     def format(self) -> DisplayFormat:
-        mode = self.display.color_mode
-        if mode == "mono":
-            return DisplayFormat.MONO
-        if mode == "bwr":
-            return DisplayFormat.BWR
-        if mode == "gray4":
-            return DisplayFormat.GRAY4
-        if mode == "color":
-            return (
-                DisplayFormat.COLOR7
-                if self.display.driver in self.KNOWN_7_COLOR_DRIVERS
-                else DisplayFormat.RGB
-            )
-        # auto: detect two-plane B/W/Red drivers, known 7-colour drivers, else RGB
-        if self.detect_two_plane_driver(self.display.driver):
-            return DisplayFormat.BWR
-        if self.display.driver in self.KNOWN_7_COLOR_DRIVERS:
-            return DisplayFormat.COLOR7
-        return DisplayFormat.RGB
+        return self._format
+
+    @property
+    def palette(self) -> tuple[tuple[int, int, int], ...] | None:
+        return self._palette
 
     def convert(self, image: Image.Image) -> Image.Image:
         """Resize/crop to the panel, apply adjustments and convert to panel colours."""
@@ -353,7 +384,14 @@ class DisplayImageConverter:
         fitted = ImageOps.fit(rgb, size, method=Image.Resampling.LANCZOS, centering=(0.5, 0.5))
         if rgb is not image:
             rgb.close()
+        icc_profile = getattr(image, "_ukk_icc_profile", None) or image.info.get("icc_profile")
+        if icc_profile:
+            converted = icc_to_srgb(fitted, icc_profile)
+            if converted is not fitted:
+                fitted.close()
+                fitted = converted
         adjusted = self.adjustments.apply(fitted)
+        fitted.close()
         target = self.format
         if target is DisplayFormat.MONO:
             return (
@@ -362,11 +400,19 @@ class DisplayImageConverter:
                 .convert("RGB")
             )
         if target is DisplayFormat.BWR:
-            return self._quantize_palette(adjusted, self.BWR_PALETTE)
+            result = quantize_to_palette(adjusted, self.BWR_PALETTE, dither="floyd", metric="rgb")
+            adjusted.close()
+            return result
         if target is DisplayFormat.GRAY4:
-            return self._quantize_palette(adjusted, self.GRAY4_PALETTE)
-        if target is DisplayFormat.COLOR7:
-            return self._quantize_palette(adjusted, self.COLOR7_PALETTE)
+            result = quantize_to_palette(adjusted, self.GRAY4_PALETTE, dither="floyd", metric="rgb")
+            adjusted.close()
+            return result
+        if target in (DisplayFormat.COLOR6, DisplayFormat.COLOR7, DisplayFormat.PALETTE):
+            palette = self._palette or self.COLOR7_PALETTE
+            metric = "e6" if len(palette) <= 6 else "rgb"
+            result = quantize_to_palette(adjusted, palette, dither=self.dither, metric=metric)
+            adjusted.close()
+            return result
         return adjusted
 
     @staticmethod
@@ -385,25 +431,7 @@ class DisplayImageConverter:
     @staticmethod
     def detect_two_plane_driver(driver: str) -> bool:
         """Detect a two-buffer B/W/Red driver from its source without hardware import."""
-        for entry in sys.path:
-            candidate = Path(entry or ".") / "waveshare_epd" / f"{driver}.py"
-            if not candidate.is_file():
-                continue
-            try:
-                tree = ast.parse(candidate.read_text(encoding="utf-8", errors="ignore"))
-            except (OSError, SyntaxError):
-                return False
-            for node in tree.body:
-                if not (isinstance(node, ast.ClassDef) and node.name == "EPD"):
-                    continue
-                for item in node.body:
-                    if (
-                        isinstance(item, (ast.FunctionDef, ast.AsyncFunctionDef))
-                        and item.name == "display"
-                    ):
-                        return len(item.args.args) >= 3  # self + black + red/yellow
-            return False
-        return False
+        return inspect_driver(driver).two_plane
 
 
 @dataclass(frozen=True)
@@ -481,6 +509,7 @@ class PhotoUploader:
         loader: SourceImageLoader | None = None,
         isolate_files: bool = False,
         fresh: bool = False,
+        dither: str = DEFAULT_DITHER,
     ) -> None:
         self.display = display
         self.photos_dir = Path(photos_dir)
@@ -489,8 +518,9 @@ class PhotoUploader:
         self.recursive = recursive
         self.isolate_files = isolate_files
         self.fresh = fresh
+        self.dither = normalize_dither(dither)
         self.loader = loader or SourceImageLoader()
-        self.converter = DisplayImageConverter(display, adjustments)
+        self.converter = DisplayImageConverter(display, adjustments, dither=self.dither)
 
     @classmethod
     def from_config(
@@ -502,6 +532,7 @@ class PhotoUploader:
         recursive: bool = False,
         isolate_files: bool = False,
         fresh: bool = False,
+        dither: str = DEFAULT_DITHER,
     ) -> PhotoUploader:
         return cls(
             display=config.display,
@@ -512,6 +543,7 @@ class PhotoUploader:
             recursive=recursive,
             isolate_files=isolate_files,
             fresh=fresh,
+            dither=dither,
         )
 
     def reset_library(self) -> int:
@@ -622,6 +654,7 @@ class PhotoUploader:
                 "saturation": adjustments.saturation,
             },
             "overwrite": self.overwrite,
+            "dither": self.dither,
         }
 
     def _attempt_file_isolated(self, path: Path) -> UploadedPhoto | UploadSkipped | UploadFailure:
@@ -738,7 +771,7 @@ class PhotoUploader:
         connection = ensure_library(self.db_path, self.photos_dir)
         try:
             target_name = self._choose_target_name(original_name)
-            self._save_png(converted, self.photos_dir / target_name)
+            self._save_bmp(converted, self.photos_dir / target_name)
             inserted = register_photo(connection, target_name)
             photo_id = get_photo_id(connection, target_name)
         finally:
@@ -761,13 +794,13 @@ class PhotoUploader:
 
     def _choose_target_name(self, original_name: str) -> str:
         stem = self._sanitise_stem(original_name)
-        candidate = f"{stem}.png"
+        candidate = f"{stem}.bmp"
         if self.overwrite or not (self.photos_dir / candidate).exists():
             return candidate
         index = 2
-        while (self.photos_dir / f"{stem}_{index}.png").exists():
+        while (self.photos_dir / f"{stem}_{index}.bmp").exists():
             index += 1
-        return f"{stem}_{index}.png"
+        return f"{stem}_{index}.bmp"
 
     @staticmethod
     def _sanitise_stem(filename: str) -> str:
@@ -776,13 +809,14 @@ class PhotoUploader:
         return cleaned[:80] or "photo"
 
     @staticmethod
-    def _save_png(image: Image.Image, target: Path) -> None:
+    def _save_bmp(image: Image.Image, target: Path) -> None:
         target.parent.mkdir(parents=True, exist_ok=True)
-        fd, temp_name = tempfile.mkstemp(dir=target.parent, prefix=".upload-", suffix=".png.tmp")
+        fd, temp_name = tempfile.mkstemp(dir=target.parent, prefix=".upload-", suffix=".bmp.tmp")
         os.close(fd)
         temp_path = Path(temp_name)
         try:
-            image.save(temp_path, format="PNG", optimize=True)
+            # Save as 24-bit RGB BMP, matching Waveshare's photo production workflow.
+            image.convert("RGB").save(temp_path, format="BMP")
             os.replace(temp_path, target)
             target.chmod(0o644)
         finally:
@@ -846,6 +880,7 @@ def _run_worker() -> None:
             db_path=str(payload["db_path"]),
             adjustments=adjustments,
             overwrite=bool(payload.get("overwrite", False)),
+            dither=str(payload.get("dither", DEFAULT_DITHER)),
         )
         try:
             photo = uploader.upload_file(source)
