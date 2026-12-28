@@ -85,7 +85,7 @@ _Last updated: 2026-12-26_
     `_2`/`_3` naming or `--overwrite`, inserts/keeps DB `photos` rows (`register_photo`,
     `get_photo_id`) and reports each photo's DB `id`; CLI output/log lines include
     `id=<n>`. Slideshow `showing` log (with `id`) is emitted **before** updating the
-    display. `install-deps.sh` installs `pillow-heif==1.8.1` + `rawpy==0.28.0` (piwheels fallback for 32-bit ARM) into
+    display. `install-deps.sh` installs `pillow-heif==1.8.1` + `rawpy==0.28.0` (64-bit ARM wheels) into
     `.deps/`; `pyproject.toml` optional extra `formats`.
 - **Rule of thumb:** build only what `requirements.md` lists as confirmed. If the
   user asks for something new, capture it in `requirements.md` first (mark confirmed
@@ -537,7 +537,7 @@ All development code must follow these rules (tracked as `R-CODE-1..5` in
   rename or `--overwrite`; DB row registration returns photo id), CLI class
   `UploadCommand` in `upload.py`, wrapper `scripts/rpi/memorias3-uploader`. Uploads print
   and log `id=<photo id>`; slideshow `showing` log (including id) now emitted before
-  showing photo. `install-deps.sh` installs `pillow-heif==1.8.1` + `rawpy==0.28.0` (piwheels fallback for 32-bit ARM)
+  showing photo. `install-deps.sh` installs `pillow-heif==1.8.1` + `rawpy==0.28.0` (64-bit ARM wheels)
   into `.deps/`; pyproject extra `formats`. Docs updated. **202 tests pass**, lint clean.
 - **2026-12-26 — daily sleep window (uncommitted):** Added `sleep_schedule.py`
   (`SleepSchedule` dataclass: HH:MM validation/fallback, local-time active window incl.
@@ -906,3 +906,8 @@ All development code must follow these rules (tracked as `R-CODE-1..5` in
   try PyPI wheel first then fallback to `https://www.piwheels.org/simple` (`--only-binary`,
   timeout 30/retries 2) which provides cp313 armv6l/armv7l wheels, so Pi Zero can
   convert HEIC/HEIF and RAW/DNG without source builds; still skips cleanly if unavailable.
+- **2026-12-28 — require 64-bit Raspberry Pi OS (Pi Zero 2 W) (uncommitted):**
+  Installer and `install-deps.sh` preflight reject non-`aarch64`/`arm64` architectures
+  with a clear message requiring Raspberry Pi OS 64-bit (Pi Zero 2 W supported; 32-bit
+  OS/Pi Zero 1 not supported). Removed piwheels 32-bit decoder fallback; optional
+  decoder pins 1.8.1/0.28.0 install from PyPI aarch64 wheels. Docs/badges/tests updated.

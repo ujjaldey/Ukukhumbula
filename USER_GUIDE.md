@@ -6,8 +6,11 @@ and settings.
 
 ## What you need
 
-- Raspberry Pi (any model, including Pi Zero) with Raspberry Pi OS (Debian-based;
-  generic Debian works too), SPI enabled, and internet access during installation.
+- **64-bit Raspberry Pi** (including **Pi Zero 2 W**) running **Raspberry Pi OS 64-bit**
+  (`aarch64`; generic 64-bit Debian works too), SPI enabled, and internet access during
+  installation.
+- **Not supported:** 32-bit Raspberry Pi OS / 32-bit-only Pi models (Pi Zero, Pi Zero W)
+  — the installer requires 64-bit Raspberry Pi OS.
 - Waveshare e-Paper display connected to the Raspberry Pi.
 - The latest `memorias3-<version>-rpi.zip` package from GitHub Releases (see
   **Downloading the latest package** below).
@@ -96,8 +99,8 @@ It then:
 1. Checks SPI/group preflight and installs only missing system packages (Python venv,
    Pillow, numpy, spidev, gpiozero, ca-certificates).
 2. Installs the memorias3 wheel, the pinned Waveshare e-Paper driver files (direct
-   download), `qrcode` and optional HEIC/RAW decoder wheels (PyPI first, piwheels
-   fallback for 32-bit Pi Zero; unsupported optional decoders are skipped cleanly).
+   download), `qrcode` and optional HEIC/RAW decoder wheels for 64-bit ARM (if a
+   decoder wheel is unavailable it is skipped cleanly).
 3. Creates `/opt/memorias3` with your generated `config.ini`, an empty `photos/` folder
    and the SQLite database.
 4. Installs the **`memorias3`** systemd service, enables auto-start on boot, and starts

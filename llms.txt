@@ -5,7 +5,7 @@
 > SQLite (`data/ukukhumbula.db`) and a local `photos/` folder; SIGINT/SIGTERM exits fast.
 
 License: Personal Use License (Non-Commercial) — free personal/non-commercial use/modification; commercial use prohibited. Code stays Python 3.9+ compatible (`requires-python = ">=3.9"`, local Python
-3.14, CI 3.14 only). Remote Pi: Raspberry Pi 4 Model B Rev 1.4, Debian 13 trixie,
+3.14, CI 3.14 only). Remote Pi: Raspberry Pi 4 Model B Rev 1.4 / Pi Zero 2 W with Raspberry Pi OS 64-bit, Debian 13 trixie,
 aarch64, Python 3.13.5, SPI enabled; connection details only in local git-ignored
 `deploy.conf`.
 
@@ -81,7 +81,7 @@ aarch64, Python 3.13.5, SPI enabled; connection details only in local git-ignore
   (mono/bwr/gray4/color7; auto detects two-plane BWR drivers), center-crops different resolutions, **skips vertical/portrait photos (height > width) with a message** (no file/DB row), writes PNG to `photos/`
   (collision `_2`/`_3` or overwrite), inserts DB row and reports photo DB `id`.
   Formats: common Pillow (jpg/jpeg/png/webp/bmp/gif/tif/tiff/ppm/tga/pcx/ico/dds/jp2...),
-  HEIC/HEIF/AVIF via `pillow-heif` (pinned 1.8.1 in Pi `.deps`, piwheels fallback for 32-bit ARM), RAW/DNG
+  HEIC/HEIF/AVIF via `pillow-heif` (pinned 1.8.1 in Pi `.deps` (64-bit ARM wheels)), RAW/DNG
   (dng/cr2/cr3/nef/arw/orf/rw2/raf/pef/srw/...) via `rawpy` (pinned 0.28.0 in Pi
   `.deps`; pyproject extra `formats` for dev). Uploaded/slideshow logs include photo
   `id=<n>`; slideshow `showing` log is emitted before showing the photo.

@@ -26,7 +26,16 @@ REQUIRED_MODULES=(
   "gpiozero:python3-gpiozero"
 )
 
-echo "==> Checking system dependencies on $(hostname) with $PYTHON ($("$PYTHON" --version 2>&1))"
+ARCH="$("$PYTHON" -c 'import platform; print(platform.machine())')"
+case "$ARCH" in
+  aarch64|arm64) ;;
+  *)
+    echo "ERROR: unsupported architecture '$ARCH'. Memorias3 requires Raspberry Pi OS 64-bit (aarch64), including Pi Zero 2 W on 64-bit Raspberry Pi OS." >&2
+    exit 1
+    ;;
+esac
+
+echo "==> Checking system dependencies on $(hostname) ($ARCH 64-bit) with $PYTHON ($("$PYTHON" --version 2>&1))"
 
 missing=()
 for entry in "${REQUIRED_MODULES[@]}"; do
@@ -121,11 +130,6 @@ for entry in "${FORMAT_MODULES[@]}"; do
       --index-url https://pypi.org/simple --only-binary=:all: \
       --no-cache-dir --no-deps --target "$DEPS_DIR" "${spec}" >/dev/null 2>&1; then
     echo "--> ${module} installed in $DEPS_DIR"
-  elif PIP_CONFIG_FILE=/dev/null PIP_DISABLE_PIP_VERSION_CHECK=1 "$PYTHON" -m pip install \
-      --index-url https://www.piwheels.org/simple --only-binary=:all: \
-      --timeout 30 --retries 2 --no-cache-dir --no-deps \
-      --target "$DEPS_DIR" "${spec}" >/dev/null 2>&1; then
-    echo "--> ${module} installed in $DEPS_DIR (piwheels 32-bit ARM wheel)"
   else
     echo "--> Optional ${module} decoder unavailable for this platform/Python; skipping"
   fi
