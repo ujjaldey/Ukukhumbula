@@ -297,6 +297,10 @@ def test_pi_installer_prompts_display_installs_service_and_commands() -> None:
     assert 'install_python_deps\ninstall_waveshare_driver "$DRIVER"' in installer
     assert "waveshare_driver_ready" in installer
     assert "install_driver_files" in installer
+    assert "Administrator privileges are required" in installer
+    assert "sudo -v" in installer
+    assert "start_sudo_keepalive" in installer and "stop_sudo_keepalive" in installer
+    assert installer.index("sudo -v") < installer.index("if [[ -t 1 && -t 0")
     assert 'for candidate in "$SCRIPT_DIR/waveshare_epd" "$WHEELS_DIR/waveshare_epd"' in installer
     assert (
         'expected = os.path.realpath(os.path.join(os.environ["PYTHONPATH"], "waveshare_epd"))'
