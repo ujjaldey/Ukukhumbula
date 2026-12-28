@@ -941,3 +941,10 @@ All development code must follow these rules (tracked as `R-CODE-1..5` in
   prints a clean error (no traceback). Success screen now ends with an **Available
   commands** table (service start/stop/restart/status/logs/enable/disable, uploader,
   uninstaller, installer) plus reboot prompt. Docs/tests updated.
+- **2026-12-28 — fix cwd-shadowing driver import check (uncommitted):**
+  `waveshare_driver_ready` now runs from `$INSTALL_DIR` and verifies the imported
+  module's real path is inside `$DEPS_DIR/waveshare_epd` (plus
+  `PYTHONDONTWRITEBYTECODE=1`). Previously running the extracted installer from
+  `/tmp/memorias3-installer` let Python import `waveshare_epd.epd7in3e` from the
+  bundle in the current directory, falsely skipping driver installation and failing at
+  Step 7 once cwd changed to `$INSTALL_DIR`.

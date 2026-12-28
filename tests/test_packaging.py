@@ -209,6 +209,11 @@ def test_pi_installer_prompts_display_installs_service_and_commands() -> None:
     assert "waveshare_driver_ready" in installer
     assert "install_driver_files" in installer
     assert 'for candidate in "$SCRIPT_DIR/waveshare_epd" "$WHEELS_DIR/waveshare_epd"' in installer
+    assert (
+        'expected = os.path.realpath(os.path.join(os.environ["PYTHONPATH"], "waveshare_epd"))'
+        in installer
+    )
+    assert "module_file.startswith(expected + os.sep)" in installer
     assert "cannot import waveshare_epd.{driver}" in installer
     assert "Available commands" in installer
     for command_name in (

@@ -623,15 +623,25 @@ show_progress "Display driver & Python dependencies"
 
 waveshare_driver_ready() {
   local driver="$1"
-  run_as_user env PYTHONPATH="$DEPS_DIR" "$VENV_PY" - "$driver" >/dev/null 2>&1 <<'PY'
+  # Run from INSTALL_DIR and verify the imported module really lives in
+  # DEPS_DIR: otherwise Python's cwd entry lets the extracted installer's
+  # bundled waveshare_epd/ folder masquerade as an installed driver.
+  (
+    cd "$INSTALL_DIR"
+    run_as_user env PYTHONDONTWRITEBYTECODE=1 PYTHONPATH="$DEPS_DIR" \
+      "$VENV_PY" - "$driver" >/dev/null 2>&1 <<'PY'
 import importlib
+import os
 import sys
 
 driver = sys.argv[1]
+expected = os.path.realpath(os.path.join(os.environ["PYTHONPATH"], "waveshare_epd"))
 module = importlib.import_module(f"waveshare_epd.{driver}")
-if not hasattr(module, "EPD"):
+module_file = os.path.realpath(getattr(module, "__file__", "") or "")
+if not module_file.startswith(expected + os.sep) or not hasattr(module, "EPD"):
     raise SystemExit(1)
 PY
+  )
 }
 
 install_driver_files() {
