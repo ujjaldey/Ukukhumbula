@@ -287,6 +287,7 @@ def test_pi_installer_prompts_display_installs_service_and_commands() -> None:
     assert "ukukhumbula.upload" in upload_script and "UKK_CONFIG" in upload_script
     upload_py = _read("src/ukukhumbula/upload.py")
     assert "class _UploaderTui" in upload_py
+    assert "BOX_WIDTH = 116" in upload_py
     assert "progress=tui.progress if tui else None" in upload_py
     assert "MEMORIAS3_DIR:-/opt/memorias3" in upload_script
     uninstall_script = _read("packaging/scripts/memorias3-uninstaller")
@@ -301,6 +302,8 @@ def test_pi_installer_prompts_display_installs_service_and_commands() -> None:
     assert "sudo -v" in installer
     assert "start_sudo_keepalive" in installer and "stop_sudo_keepalive" in installer
     assert installer.index("sudo -v") < installer.index("if [[ -t 1 && -t 0")
+    assert "tui_stop_ticker\n  tui_lock\n  tui_clear" in installer
+    assert 'kill -9 "$pid"' in installer
     assert 'for candidate in "$SCRIPT_DIR/waveshare_epd" "$WHEELS_DIR/waveshare_epd"' in installer
     assert (
         'expected = os.path.realpath(os.path.join(os.environ["PYTHONPATH"], "waveshare_epd"))'
@@ -324,6 +327,7 @@ def test_pi_installer_prompts_display_installs_service_and_commands() -> None:
         assert command_name in installer
     assert "show_progress" in installer
     assert "TUI_ACTIVE" in installer and "tui_draw" in installer
+    assert "TUI_BOX_WIDTH=116" in installer
     assert "RUN_LOG" in installer and "tui_cleanup" in installer
     assert "dpkg -s" in installer and "MISSING_APT" in installer
     for variable in (
@@ -358,6 +362,7 @@ def test_pi_installer_prompts_display_installs_service_and_commands() -> None:
         assert action in command
     assert "Delete config, data, photos and logs as well? [y/N]" in command
     assert "Memorias3 Uninstaller" in command
+    assert "U_BOX_WIDTH=116" in command and "U_BORDER_WIDTH=118" in command
     assert "u_draw" in command
     assert "memorias3.service" in command
     assert "--purge" in command

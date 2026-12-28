@@ -997,3 +997,14 @@ All development code must follow these rules (tracked as `R-CODE-1..5` in
   background keepalive refreshes the sudo timestamp during long installs; fixes hang at
   Step 3 `sudo mkdir -p /opt/memorias3` with a hidden password prompt. **244 tests
   pass**, lint clean.
+- **2026-12-28 — stabilize installer TUI final page (uncommitted):** `tui_stop_ticker`
+  now confirms the ticker process exited (TERM, wait loop, KILL fallback), removes any
+  stale ticker lock, and `tui_ticker` re-checks its timer flag immediately after sleeping
+  before rendering. Final page acquires the TUI render lock after stopping the ticker
+  and holds it through the summary/reboot prompt, preventing any concurrent ticker or
+  draw from interleaving with the success box/commands table. **244 tests pass**, lint
+  clean.
+- **2026-12-28 — widen TUI boxes to 120 columns (uncommitted):** Installer,
+  uninstaller (`packaging/memorias3`), and uploader (`_UploaderTui`) box widths
+  increased from 66 content / 70 total to 116 content / 120 total columns. **244
+  tests pass**, lint clean.

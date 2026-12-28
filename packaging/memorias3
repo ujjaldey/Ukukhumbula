@@ -62,8 +62,8 @@ case "$cmd" in
     U_STATUS="Preparing uninstall"
     U_START_EPOCH="$(date +%s)"
     U_FAIL_REASON=""
-    U_BOX_WIDTH=66
-    U_BORDER_WIDTH=68
+    U_BOX_WIDTH=116
+    U_BORDER_WIDTH=118
 
     u_elapsed() {
       local secs=$(( $(date +%s) - U_START_EPOCH ))
