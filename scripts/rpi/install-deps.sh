@@ -14,8 +14,8 @@ source "$ROOT/scripts/rpi/env.sh"
 # Pinned Waveshare e-Paper repository commit (RaspberryPi_JetsonNano/python library).
 WAVESHARE_EPD_REF="${WAVESHARE_EPD_REF:-d28b3c4cfc78eef1c6cd6e6e3013654e449d2864}"
 QRCODE_VERSION="${QRCODE_VERSION:-8.2}"
-PILLOW_HEIF_VERSION="${PILLOW_HEIF_VERSION:-1.1.1}"
-RAWPY_VERSION="${RAWPY_VERSION:-0.25.1}"
+PILLOW_HEIF_VERSION="${PILLOW_HEIF_VERSION:-1.8.1}"
+RAWPY_VERSION="${RAWPY_VERSION:-0.28.0}"
 DEPS_DIR="$ROOT/.deps"
 
 # module:apt-package pairs checked with the project's Python interpreter.
@@ -121,6 +121,11 @@ for entry in "${FORMAT_MODULES[@]}"; do
       --index-url https://pypi.org/simple --only-binary=:all: \
       --no-cache-dir --no-deps --target "$DEPS_DIR" "${spec}" >/dev/null 2>&1; then
     echo "--> ${module} installed in $DEPS_DIR"
+  elif PIP_CONFIG_FILE=/dev/null PIP_DISABLE_PIP_VERSION_CHECK=1 "$PYTHON" -m pip install \
+      --index-url https://www.piwheels.org/simple --only-binary=:all: \
+      --timeout 30 --retries 2 --no-cache-dir --no-deps \
+      --target "$DEPS_DIR" "${spec}" >/dev/null 2>&1; then
+    echo "--> ${module} installed in $DEPS_DIR (piwheels 32-bit ARM wheel)"
   else
     echo "--> Optional ${module} decoder unavailable for this platform/Python; skipping"
   fi

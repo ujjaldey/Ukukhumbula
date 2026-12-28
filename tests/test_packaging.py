@@ -71,14 +71,20 @@ def test_package_script_builds_wheel_and_zip_layout() -> None:
     assert "uv build --wheel" in script
     assert "memorias3-rpi" in script
     assert 'zip -qr "$ZIP" .' in script
-    assert 'cp "$ROOT/packaging/installer.sh" "$STAGE/installer.sh"' in script
+    assert 'cp "$ROOT/packaging/memorias3-installer" "$STAGE/memorias3-installer"' in script
     assert 'cp "$ROOT/packaging/memorias3"' in script
     assert 'cp "$ROOT/config.ini"' in script
     assert 'cp "$ROOT/USER_GUIDE.md" "$STAGE/README.md"' in script
     assert 'cp "$ROOT/LICENSE" "$STAGE/LICENSE"' in script
-    assert 'cp "$ROOT/packaging/installer.sh" "$STAGE/scripts/installer.sh"' in script
-    assert 'cp "$ROOT/packaging/scripts/uploader.sh" "$STAGE/scripts/uploader.sh"' in script
-    assert 'cp "$ROOT/packaging/scripts/uninstaller.sh" "$STAGE/scripts/uninstaller.sh"' in script
+    assert 'cp "$ROOT/packaging/memorias3-installer" "$STAGE/scripts/memorias3-installer"' in script
+    assert (
+        'cp "$ROOT/packaging/scripts/memorias3-uploader" "$STAGE/scripts/memorias3-uploader"'
+        in script
+    )
+    assert (
+        'cp "$ROOT/packaging/scripts/memorias3-uninstaller" "$STAGE/scripts/memorias3-uninstaller"'
+        in script
+    )
     assert 'RELEASE_VERSION="${RELEASE_VERSION:-${VERSION:-}}"' in script
     assert 'basename "$WHEEL"' in script
     wheel = _read("pyproject.toml")
@@ -92,7 +98,7 @@ def test_user_guide_is_packaged_and_has_service_commands() -> None:
     assert "Personal Use License (Non-Commercial)" in license_text
     assert "Commercial use of any kind" in license_text
     assert "commercial use is prohibited" in guide.lower()
-    assert "cd /tmp/memorias3-installer\ncat README.md\nbash installer.sh\ncd -" in guide
+    assert "cd /tmp/memorias3-installer\nbash memorias3-installer\ncd -" in guide
     assert "unzip memorias3-0.0.6-rpi.zip -d /tmp/memorias3-installer" in guide
     assert "/tmp/memorias3-rpi.zip" not in guide
     assert "cd ~" not in guide
@@ -115,7 +121,7 @@ def test_user_guide_is_packaged_and_has_service_commands() -> None:
 
 
 def test_pi_installer_prompts_display_installs_service_and_commands() -> None:
-    installer = _read("packaging/installer.sh")
+    installer = _read("packaging/memorias3-installer")
     assert "read -rp" in installer
     assert "epd5in65f" in installer and "epd7in5_V2" in installer
     assert 'DRIVER="epd7in3e"; WIDTH=800; HEIGHT=480' in installer
@@ -136,6 +142,9 @@ def test_pi_installer_prompts_display_installs_service_and_commands() -> None:
     assert "PIP_CONFIG_FILE=/dev/null" in installer
     assert "--index-url https://pypi.org/simple" in installer
     assert "--only-binary=:all:" in installer
+    assert "https://www.piwheels.org/simple" in installer
+    assert 'PILLOW_HEIF_VERSION="${PILLOW_HEIF_VERSION:-1.8.1}"' in installer
+    assert 'RAWPY_VERSION="${RAWPY_VERSION:-0.28.0}"' in installer
     assert "GIT_TERMINAL_PROMPT=0" not in installer
     assert "ukukhumbula.init_library" in installer
     assert "/etc/systemd/system/$SERVICE_NAME" in installer
@@ -168,25 +177,29 @@ def test_pi_installer_prompts_display_installs_service_and_commands() -> None:
     assert 'cp -f "$SCRIPT_DIR/README.md" "$INSTALL_DIR/README.md"' in installer
     assert 'cp -f "$SCRIPT_DIR/LICENSE" "$INSTALL_DIR/LICENSE"' in installer
     assert 'SCRIPTS_DIR="/usr/local/lib/memorias3/scripts"' in installer
-    assert "$SCRIPTS_DIR/installer.sh" in installer
+    assert "$SCRIPTS_DIR/memorias3-installer" in installer
     assert "commands: memorias3-installer | memorias3-uploader | memorias3-uninstaller" in installer
-    assert 'INSTALLER_SRC="$SCRIPT_DIR/installer.sh"' in installer
-    assert "$SCRIPTS_DIR/uploader.sh" in installer
-    assert "$SCRIPTS_DIR/uninstaller.sh" in installer
-    assert 'sudo ln -sfn "$SCRIPTS_DIR/uploader.sh" /usr/local/bin/memorias3-uploader' in installer
+    assert 'INSTALLER_SRC="$SCRIPT_DIR/memorias3-installer"' in installer
+    assert "$SCRIPTS_DIR/memorias3-uploader" in installer
+    assert "$SCRIPTS_DIR/memorias3-uninstaller" in installer
     assert (
-        'sudo ln -sfn "$SCRIPTS_DIR/installer.sh" /usr/local/bin/memorias3-installer' in installer
+        'sudo ln -sfn "$SCRIPTS_DIR/memorias3-uploader" /usr/local/bin/memorias3-uploader'
+        in installer
     )
     assert (
-        'sudo ln -sfn "$SCRIPTS_DIR/uninstaller.sh" /usr/local/bin/memorias3-uninstaller'
+        'sudo ln -sfn "$SCRIPTS_DIR/memorias3-installer" /usr/local/bin/memorias3-installer'
+        in installer
+    )
+    assert (
+        'sudo ln -sfn "$SCRIPTS_DIR/memorias3-uninstaller" /usr/local/bin/memorias3-uninstaller'
         in installer
     )
     assert 'find "$INSTALL_DIR/wheels"' in installer
     assert 'rm -rf "$INSTALL_DIR/scripts"' in installer
-    upload_script = _read("packaging/scripts/uploader.sh")
+    upload_script = _read("packaging/scripts/memorias3-uploader")
     assert "ukukhumbula.upload" in upload_script and "UKK_CONFIG" in upload_script
     assert "MEMORIAS3_DIR:-/opt/memorias3" in upload_script
-    uninstall_script = _read("packaging/scripts/uninstaller.sh")
+    uninstall_script = _read("packaging/scripts/memorias3-uninstaller")
     assert "memorias3 uninstall" in uninstall_script
     assert "force-reinstall" in installer
     assert "install_python_deps" in installer
@@ -216,6 +229,7 @@ def test_pi_installer_prompts_display_installs_service_and_commands() -> None:
     assert "waveshare/e-Paper.git" not in deps
     assert "PIP_CONFIG_FILE=/dev/null" in deps
     assert "--only-binary=:all:" in deps
+    assert "https://www.piwheels.org/simple" in deps
     assert 'rm -rf -- "$EXTRACT_DIR"' in installer
     assert "install -m 0755" in installer and "/usr/local/bin/memorias3" in installer
 

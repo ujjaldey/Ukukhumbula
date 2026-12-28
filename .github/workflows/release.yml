@@ -76,8 +76,7 @@ jobs:
              \`\`\`bash
              unzip memorias3-${VERSION}-rpi.zip -d /tmp/memorias3-installer
              cd /tmp/memorias3-installer
-             cat README.md
-             bash installer.sh
+             bash memorias3-installer
              cd -
              rm -rf /tmp/memorias3-installer memorias3-${VERSION}-rpi.zip
              \`\`\`

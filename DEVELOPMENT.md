@@ -652,8 +652,8 @@ config.ini          app config: [display] driver, width, height, color_mode; [sl
 logs/               runtime running log (git-ignored, not synced)
 scripts/
   deploy.sh         rsync to Pi + bootstrap
-  package_release.sh Build wheel + Raspberry Pi zip package (installer.sh, wheel, memorias3 CLI, config.ini)
-  packaging/         installer.sh (interactive display prompt + dependency/service install), memorias3 CLI
+  package_release.sh Build wheel + Raspberry Pi zip package (memorias3-installer, wheel, memorias3 CLI, config.ini)
+  packaging/         memorias3-installer (interactive display prompt + dependency/service install), memorias3 CLI
   remote.sh         laptop-side commands (run, script, python, install-deps, debug, logs, service-install, ssh, ...)
   doctor.sh         read-only health check (includes e-Paper deps, driver, SPI)
   rpi/              scripts that run on the Pi:
@@ -662,7 +662,7 @@ scripts/
     run.sh          python.sh -m ukukhumbula
     debug.sh        python.sh under debugpy
     install-deps.sh reads config.ini, installs pinned Waveshare driver + qrcode==8.2 + pillow-heif/rawpy into .deps/ if needed, verifies driver + resolution, initializes empty photos dir + DB
-    uploader.sh runs `python -m ukukhumbula.upload` (photo upload/convert tool)
+    memorias3-uploader runs `python -m ukukhumbula.upload` (photo upload/convert tool)
     bootstrap.sh    creates the venv, prints the interpreter
     install-service.sh  renders and installs the systemd unit
 .deps/              Pi-only installed Python deps (Waveshare library, qrcode, pillow-heif, rawpy; git-ignored, not synced)
@@ -767,13 +767,13 @@ persisted across restarts.
 - Local: `make package` (or `RELEASE_VERSION=0.0.20 bash scripts/package_release.sh`)
   creates `dist/ukukhumbula-<version>-py3-none-any.whl` and
   `dist/memorias3-<version>-rpi.zip`.
-- The zip contains `installer.sh` (styled progress; prompts all config values on fresh
+- The zip contains `memorias3-installer` (styled progress; prompts all config values on fresh
   install and re-prompts with existing `config.ini` values pre-filled on reinstall;
   installs apt deps + pinned Waveshare driver files/decoders + wheel; initializes
   library; installs/enables `memorias3.service` with `CAP_NET_BIND_SERVICE` for ports
   like 80; removes legacy capability drop-in; `/etc/sudoers.d/memorias3` NOPASSWD
   systemctl rules), `memorias3` CLI, `config.ini`, wheel, `README.md` copied from
-  `USER_GUIDE.md`, and `scripts/installer.sh`, `scripts/uploader.sh`, `scripts/uninstaller.sh`. Installed
+  `USER_GUIDE.md`, and `scripts/memorias3-installer`, `scripts/memorias3-uploader`, `scripts/memorias3-uninstaller`. Installed
   helper scripts go to `/usr/local/lib/memorias3/scripts/` with PATH links
   `memorias3-installer`, `memorias3-uploader`, `memorias3-uninstaller`.
 - Service commands on the Pi: `memorias3 start|stop|restart|status|logs|enable|disable`

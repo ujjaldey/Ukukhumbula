@@ -57,8 +57,7 @@ Extract the downloaded package to a temporary directory under `/tmp` (so
 ```bash
 unzip memorias3-0.0.6-rpi.zip -d /tmp/memorias3-installer   # replace with your version
 cd /tmp/memorias3-installer
-cat README.md
-bash installer.sh
+bash memorias3-installer
 cd -
 rm -rf /tmp/memorias3-installer memorias3-0.0.6-rpi.zip
 ```
@@ -97,8 +96,8 @@ It then:
 1. Checks SPI/group preflight and installs only missing system packages (Python venv,
    Pillow, numpy, spidev, gpiozero, ca-certificates).
 2. Installs the memorias3 wheel, the pinned Waveshare e-Paper driver files (direct
-   download), `qrcode` and optional HEIC/RAW decoder wheels when supported by the
-   Pi/Python platform (unsupported optional decoders are skipped cleanly).
+   download), `qrcode` and optional HEIC/RAW decoder wheels (PyPI first, piwheels
+   fallback for 32-bit Pi Zero; unsupported optional decoders are skipped cleanly).
 3. Creates `/opt/memorias3` with your generated `config.ini`, an empty `photos/` folder
    and the SQLite database.
 4. Installs the **`memorias3`** systemd service, enables auto-start on boot, and starts
@@ -194,7 +193,7 @@ journalctl -u memorias3 -f
 | `/opt/memorias3/README.md` | Installed user guide (copy of this document) |
 | `/opt/memorias3/version.txt` | Installed version (`x.y.z`) |
 | `/opt/memorias3/wheels/` | Installed wheel file (`ukukhumbula-<version>-py3-none-any.whl`) |
-| `/usr/local/lib/memorias3/scripts/` | Installed helper scripts: `installer.sh`, `uninstaller.sh`, `uploader.sh` |
+| `/usr/local/lib/memorias3/scripts/` | Installed helper scripts: `memorias3-installer`, `memorias3-uninstaller`, `memorias3-uploader` |
 | `/usr/local/bin/memorias3-installer`, `memorias3-uploader`, `memorias3-uninstaller` | Convenience commands for the helper scripts |
 | `/opt/memorias3/config.ini` | App config: display driver/size/color mode, photo folder, database path, web host/port/hostname, heartbeat LED |
 | `/opt/memorias3/photos/` | Uploaded/display-ready photos |
@@ -212,7 +211,7 @@ memorias3 restart
 ```
 
 Note: edits to a source checkout's `config.ini` do not change the installed service;
-the installed service always reads `/opt/memorias3/config.ini`. Re-running `installer.sh`
+the installed service always reads `/opt/memorias3/config.ini`. Re-running `memorias3-installer`
 prompts for the config values again with **your existing `/opt/memorias3/config.ini`
 values pre-filled as defaults** — press Enter to keep each current value, or type a
 new one to change it.
