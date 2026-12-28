@@ -112,8 +112,7 @@ It then:
 
 ## Installed scripts
 
-Scripts live in `/usr/local/lib/memorias3/scripts/` (outside `/opt`) and are available
-on PATH:
+Helper commands live directly in `/usr/local/bin/` (available on PATH):
 
 ```bash
 memorias3-uploader /path/to/photo.jpg   # upload/convert photos
@@ -193,8 +192,7 @@ journalctl -u memorias3 -f
 | `/opt/memorias3/README.md` | Installed user guide (copy of this document) |
 | `/opt/memorias3/version.txt` | Installed version (`x.y.z`) |
 | `/opt/memorias3/wheels/` | Installed wheel file (`ukukhumbula-<version>-py3-none-any.whl`) |
-| `/usr/local/lib/memorias3/scripts/` | Installed helper scripts: `memorias3-installer`, `memorias3-uninstaller`, `memorias3-uploader` |
-| `/usr/local/bin/memorias3-installer`, `memorias3-uploader`, `memorias3-uninstaller` | Convenience commands for the helper scripts |
+| `/usr/local/bin/memorias3-installer`, `memorias3-uploader`, `memorias3-uninstaller` | Installed helper commands |
 | `/opt/memorias3/config.ini` | App config: display driver/size/color mode, photo folder, database path, web host/port/hostname, heartbeat LED |
 | `/opt/memorias3/photos/` | Uploaded/display-ready photos |
 | `/opt/memorias3/data/ukukhumbula.db` | Photo metadata and user settings |

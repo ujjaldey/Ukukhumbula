@@ -773,8 +773,8 @@ persisted across restarts.
   library; installs/enables `memorias3.service` with `CAP_NET_BIND_SERVICE` for ports
   like 80; removes legacy capability drop-in; `/etc/sudoers.d/memorias3` NOPASSWD
   systemctl rules), `memorias3` CLI, `config.ini`, wheel, `README.md` copied from
-  `USER_GUIDE.md`, and `scripts/memorias3-installer`, `scripts/memorias3-uploader`, `scripts/memorias3-uninstaller`. Installed
-  helper scripts go to `/usr/local/lib/memorias3/scripts/` with PATH links
+  `USER_GUIDE.md`, and `scripts/memorias3-uploader`, `scripts/memorias3-uninstaller`.
+  Installed helper commands go directly to `/usr/local/bin/` with the same names:
   `memorias3-installer`, `memorias3-uploader`, `memorias3-uninstaller`.
 - Service commands on the Pi: `memorias3 start|stop|restart|status|logs|enable|disable`
   (installed to `/usr/local/bin/memorias3`).

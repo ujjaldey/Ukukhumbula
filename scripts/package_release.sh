@@ -59,12 +59,10 @@ cp "$ROOT/config.ini" "$STAGE/config.ini"
 cp "$ROOT/USER_GUIDE.md" "$STAGE/README.md"
 cp "$ROOT/LICENSE" "$STAGE/LICENSE"
 mkdir -p "$STAGE/scripts"
-cp "$ROOT/packaging/memorias3-installer" "$STAGE/scripts/memorias3-installer"
 cp "$ROOT/packaging/scripts/memorias3-uploader" "$STAGE/scripts/memorias3-uploader"
 cp "$ROOT/packaging/scripts/memorias3-uninstaller" "$STAGE/scripts/memorias3-uninstaller"
 chmod +x "$STAGE/memorias3-installer" "$STAGE/memorias3" \
-  "$STAGE/scripts/memorias3-installer" "$STAGE/scripts/memorias3-uploader" \
-  "$STAGE/scripts/memorias3-uninstaller"
+  "$STAGE/scripts/memorias3-uploader" "$STAGE/scripts/memorias3-uninstaller"
 ZIP="$ROOT/dist/memorias3-${VERSION}-rpi.zip"
 (cd "$STAGE" && zip -qr "$ZIP" .)
 rm -rf "$STAGE"

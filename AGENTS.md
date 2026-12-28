@@ -378,8 +378,8 @@ All development code must follow these rules (tracked as `R-CODE-1..5` in
   `packaging/memorias3` — release zip installer (styled progress, prompts all config
   values with existing defaults on reinstall, installs deps/wheel, enables
   `memorias3.service`, installs CLI `memorias3 start|stop|restart|status|logs` plus
-  `/usr/local/lib/memorias3/scripts/memorias3-installer`, `memorias3-uploader`, `memorias3-uninstaller` and PATH links
-  `memorias3-installer`, `memorias3-uploader`, `memorias3-uninstaller`).
+  helper commands directly in `/usr/local/bin/`: `memorias3-installer`,
+  `memorias3-uploader`, `memorias3-uninstaller`).
 - `scripts/package_release.sh` — builds wheel (`uv build --wheel`) + zip package.
 - `.github/workflows/release.yml` — on push/PR to `release/**`, lint/test + wheel/zip
   build + artifact upload.
@@ -873,15 +873,15 @@ All development code must follow these rules (tracked as `R-CODE-1..5` in
   `.deps` and `/opt/memorias3/config.ini` via `UKK_CONFIG`; `memorias3-uninstaller` delegates to
   `memorias3 uninstall`. Docs/tests updated.
 - **2026-12-28 — scripts outside /opt (uncommitted):** Installed helper scripts moved
-  to `/usr/local/lib/memorias3/scripts/` (not `/opt`) with PATH commands
+  to `/usr/local/bin/` (not `/opt`) with PATH commands
   `/usr/local/bin/memorias3-installer`, `memorias3-uploader`, `memorias3-uninstaller`;
   uninstall removes scripts/commands; installer cleans legacy `/opt/memorias3/scripts`.
   `memorias3-uploader` uses `MEMORIAS3_DIR` default `/opt/memorias3`; installed
   `memorias3-installer` finds wheel in `$INSTALL_DIR/wheels`.
 - **2026-12-28 — rename installed scripts (uncommitted):** Installed scripts are now
-  `/usr/local/lib/memorias3/scripts/memorias3-installer`, `memorias3-uploader`, `memorias3-uninstaller`
+  `/usr/local/bin/memorias3-installer`, `memorias3-uploader`, `memorias3-uninstaller`
   with PATH links `memorias3-installer`, `memorias3-uploader`, `memorias3-uninstaller`;
-  release zip `scripts/` includes all three; old names cleaned on install/uninstall.
+  release zip `scripts/` includes uploader/uninstaller; root `memorias3-installer` installs all three into `/usr/local/bin/`.
 - **2026-12-28 — reinstall prompts use existing config defaults (uncommitted):**
   Installer reads all existing `config.ini` values and pre-fills them as prompt defaults
   (display menu choice derived from existing driver/size, color/web/heartbeat/pin/paths),
@@ -900,7 +900,7 @@ All development code must follow these rules (tracked as `R-CODE-1..5` in
   `memorias3-uninstaller` (root release installer renamed `install.sh` -> `memorias3-installer`,
   source `packaging/memorias3-installer`), with PATH commands `memorias3-installer`,
   `memorias3-uploader`, `memorias3-uninstaller`; installed under
-  `/usr/local/lib/memorias3/scripts/`. Docs/release notes/tests updated.
+  `/usr/local/bin/`. Docs/release notes/tests updated.
 - **2026-12-28 — 32-bit Pi HEIC/RAW wheel fallback (uncommitted):** Updated optional
   decoder pins to `pillow-heif==1.8.1` + `rawpy==0.28.0`; installer and `install-deps.sh`
   try PyPI wheel first then fallback to `https://www.piwheels.org/simple` (`--only-binary`,

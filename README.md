@@ -77,8 +77,8 @@ make service-install  # install/update the memorias3 systemd unit
     both assets and the fresh-Pi installation instructions.
 - **Release zip contents:** `memorias3-installer`, `wheel/ukukhumbula-<version>-...whl`,
   `memorias3` service CLI, `config.ini`, `LICENSE`, `README.md` copied from
-  `USER_GUIDE.md`, and `scripts/memorias3-installer`, `scripts/memorias3-uploader`, `scripts/memorias3-uninstaller`.
-  Installation copies these helpers to `/usr/local/lib/memorias3/scripts/` and links
+  `USER_GUIDE.md`, and `scripts/memorias3-uploader`, `scripts/memorias3-uninstaller`.
+  Installation copies these helpers to `/usr/local/bin/` and links
   `memorias3-installer`, `memorias3-uploader`, `memorias3-uninstaller` in
   `/usr/local/bin/`.
 - **Installer behavior:** styled progress bar/steps (`show_progress`) and colored

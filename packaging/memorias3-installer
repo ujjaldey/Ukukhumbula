@@ -80,7 +80,7 @@ run_as_user() {
 
 WHEEL="$(find "$SCRIPT_DIR/wheel" -maxdepth 1 -name 'ukukhumbula-*.whl' -print -quit 2>/dev/null || true)"
 if [[ -z "$WHEEL" || ! -f "$WHEEL" ]]; then
-  # Installed layout: /usr/local/lib/memorias3/scripts/memorias3-installer -> /opt/memorias3/wheels/
+  # Installed layout: /usr/local/bin/memorias3-installer -> /opt/memorias3/wheels/
   WHEEL="$(find "$INSTALL_DIR/wheels" -maxdepth 1 -name 'ukukhumbula-*.whl' -print -quit 2>/dev/null || true)"
 fi
 if [[ -z "$WHEEL" || ! -f "$WHEEL" ]]; then
@@ -344,14 +344,9 @@ fi
 if [[ -f "$SCRIPT_DIR/LICENSE" ]]; then
   run_as_user cp -f "$SCRIPT_DIR/LICENSE" "$INSTALL_DIR/LICENSE"
 fi
-# Install helper scripts outside /opt under /usr/local, with commands on PATH.
-SCRIPTS_DIR="/usr/local/lib/memorias3/scripts"
-sudo rm -rf "$INSTALL_DIR/scripts"  # remove legacy copies from older installs
-sudo mkdir -p "$SCRIPTS_DIR"
+# Install helper commands directly in /usr/local/bin (single scripts folder on PATH).
+sudo rm -rf "$INSTALL_DIR/scripts" /usr/local/lib/memorias3  # remove legacy copies
 INSTALLER_SRC="$SCRIPT_DIR/memorias3-installer"
-if [[ ! -f "$INSTALLER_SRC" ]]; then
-  INSTALLER_SRC="$SCRIPT_DIR/scripts/memorias3-installer"
-fi
 UPLOADER_SRC="$SCRIPT_DIR/scripts/memorias3-uploader"
 if [[ ! -f "$UPLOADER_SRC" ]]; then
   UPLOADER_SRC="$SCRIPT_DIR/memorias3-uploader"
@@ -360,25 +355,17 @@ UNINSTALLER_SRC="$SCRIPT_DIR/scripts/memorias3-uninstaller"
 if [[ ! -f "$UNINSTALLER_SRC" ]]; then
   UNINSTALLER_SRC="$SCRIPT_DIR/memorias3-uninstaller"
 fi
-sudo install -m 0755 "$INSTALLER_SRC" "$SCRIPTS_DIR/memorias3-installer"
-sudo install -m 0755 "$SCRIPT_DIR/memorias3" "$SCRIPTS_DIR/memorias3"
-sudo install -m 0644 "$SCRIPT_DIR/config.ini" "$SCRIPTS_DIR/config.ini"
-if [[ -f "$SCRIPT_DIR/README.md" ]]; then
-  sudo install -m 0644 "$SCRIPT_DIR/README.md" "$SCRIPTS_DIR/README.md"
+if [[ "$SOURCE_REAL" != "/usr/local/bin/memorias3-installer" ]]; then
+  sudo install -m 0755 "$INSTALLER_SRC" /usr/local/bin/memorias3-installer
 fi
-if [[ -f "$SCRIPT_DIR/LICENSE" ]]; then
-  sudo install -m 0644 "$SCRIPT_DIR/LICENSE" "$SCRIPTS_DIR/LICENSE"
+sudo install -m 0755 "$SCRIPT_DIR/memorias3" /usr/local/bin/memorias3
+if [[ -f "$UPLOADER_SRC" && "$UPLOADER_SRC" != "/usr/local/bin/memorias3-uploader" ]]; then
+  sudo install -m 0755 "$UPLOADER_SRC" /usr/local/bin/memorias3-uploader
 fi
-if [[ -f "$UPLOADER_SRC" ]]; then
-  sudo install -m 0755 "$UPLOADER_SRC" "$SCRIPTS_DIR/memorias3-uploader"
+if [[ -f "$UNINSTALLER_SRC" && "$UNINSTALLER_SRC" != "/usr/local/bin/memorias3-uninstaller" ]]; then
+  sudo install -m 0755 "$UNINSTALLER_SRC" /usr/local/bin/memorias3-uninstaller
 fi
-if [[ -f "$UNINSTALLER_SRC" ]]; then
-  sudo install -m 0755 "$UNINSTALLER_SRC" "$SCRIPTS_DIR/memorias3-uninstaller"
-fi
-sudo ln -sfn "$SCRIPTS_DIR/memorias3-uploader" /usr/local/bin/memorias3-uploader
-sudo ln -sfn "$SCRIPTS_DIR/memorias3-installer" /usr/local/bin/memorias3-installer
-sudo ln -sfn "$SCRIPTS_DIR/memorias3-uninstaller" /usr/local/bin/memorias3-uninstaller
-ok "Scripts installed ($SCRIPTS_DIR; commands: memorias3-installer | memorias3-uploader | memorias3-uninstaller)"
+ok "Commands installed in /usr/local/bin (memorias3-installer | memorias3-uploader | memorias3-uninstaller)"
 
 # ---------------------------------------------------------------------------
 # Step 5: Waveshare driver + Python dependencies

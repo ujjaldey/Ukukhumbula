@@ -76,7 +76,6 @@ def test_package_script_builds_wheel_and_zip_layout() -> None:
     assert 'cp "$ROOT/config.ini"' in script
     assert 'cp "$ROOT/USER_GUIDE.md" "$STAGE/README.md"' in script
     assert 'cp "$ROOT/LICENSE" "$STAGE/LICENSE"' in script
-    assert 'cp "$ROOT/packaging/memorias3-installer" "$STAGE/scripts/memorias3-installer"' in script
     assert (
         'cp "$ROOT/packaging/scripts/memorias3-uploader" "$STAGE/scripts/memorias3-uploader"'
         in script
@@ -176,24 +175,15 @@ def test_pi_installer_prompts_display_installs_service_and_commands() -> None:
     assert "version.txt" in installer and 'WHEELS_DIR="$INSTALL_DIR/wheels"' in installer
     assert 'cp -f "$SCRIPT_DIR/README.md" "$INSTALL_DIR/README.md"' in installer
     assert 'cp -f "$SCRIPT_DIR/LICENSE" "$INSTALL_DIR/LICENSE"' in installer
-    assert 'SCRIPTS_DIR="/usr/local/lib/memorias3/scripts"' in installer
-    assert "$SCRIPTS_DIR/memorias3-installer" in installer
-    assert "commands: memorias3-installer | memorias3-uploader | memorias3-uninstaller" in installer
+    assert "/usr/local/bin/memorias3-installer" in installer
+    assert "/usr/local/bin/memorias3-uploader" in installer
+    assert "/usr/local/bin/memorias3-uninstaller" in installer
+    assert (
+        "Commands installed in /usr/local/bin "
+        "(memorias3-installer | memorias3-uploader | memorias3-uninstaller)" in installer
+    )
     assert 'INSTALLER_SRC="$SCRIPT_DIR/memorias3-installer"' in installer
-    assert "$SCRIPTS_DIR/memorias3-uploader" in installer
-    assert "$SCRIPTS_DIR/memorias3-uninstaller" in installer
-    assert (
-        'sudo ln -sfn "$SCRIPTS_DIR/memorias3-uploader" /usr/local/bin/memorias3-uploader'
-        in installer
-    )
-    assert (
-        'sudo ln -sfn "$SCRIPTS_DIR/memorias3-installer" /usr/local/bin/memorias3-installer'
-        in installer
-    )
-    assert (
-        'sudo ln -sfn "$SCRIPTS_DIR/memorias3-uninstaller" /usr/local/bin/memorias3-uninstaller'
-        in installer
-    )
+    assert 'sudo rm -rf "$INSTALL_DIR/scripts" /usr/local/lib/memorias3' in installer
     assert 'find "$INSTALL_DIR/wheels"' in installer
     assert 'rm -rf "$INSTALL_DIR/scripts"' in installer
     upload_script = _read("packaging/scripts/memorias3-uploader")
