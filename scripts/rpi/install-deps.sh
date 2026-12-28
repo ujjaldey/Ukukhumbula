@@ -87,24 +87,51 @@ echo "==> Selected display from config.ini: $SELECTED_DRIVER (${SELECTED_WIDTH}x
 if "$PYTHON" -c "import waveshare_epd.${SELECTED_DRIVER}" >/dev/null 2>&1; then
   echo "--> Waveshare driver library already installed in $DEPS_DIR (skipping download)"
 else
-  echo "==> Downloading Waveshare e-Paper driver waveshare_epd.${SELECTED_DRIVER} into $DEPS_DIR (ref ${WAVESHARE_EPD_REF:0:12})"
-  "$PYTHON" - "$DEPS_DIR" "$WAVESHARE_EPD_REF" "$SELECTED_DRIVER" <<'PY'
+  BUNDLED_DIR="$ROOT/packaging/waveshare_epd"
+  if [[ -f "$BUNDLED_DIR/${SELECTED_DRIVER}.py" && -f "$BUNDLED_DIR/epdconfig.py" ]]; then
+    echo "==> Installing bundled Waveshare driver waveshare_epd.${SELECTED_DRIVER} into $DEPS_DIR"
+    mkdir -p "$DEPS_DIR/waveshare_epd"
+    cp -f "$BUNDLED_DIR/__init__.py" "$BUNDLED_DIR/epdconfig.py" \
+      "$BUNDLED_DIR/${SELECTED_DRIVER}.py" "$DEPS_DIR/waveshare_epd/"
+  else
+    echo "==> Downloading Waveshare e-Paper driver waveshare_epd.${SELECTED_DRIVER} into $DEPS_DIR (ref ${WAVESHARE_EPD_REF:0:12})"
+    "$PYTHON" - "$DEPS_DIR" "$WAVESHARE_EPD_REF" "$SELECTED_DRIVER" <<'PY'
 import pathlib
 import sys
+import time
 import urllib.request
 
 deps_dir, ref, driver = sys.argv[1], sys.argv[2], sys.argv[3]
-base = (
-    "https://raw.githubusercontent.com/waveshareteam/e-Paper/"
-    f"{ref}/RaspberryPi_JetsonNano/python/lib/waveshare_epd"
-)
+path = "RaspberryPi_JetsonNano/python/lib/waveshare_epd"
+bases = [
+    f"https://raw.githubusercontent.com/waveshareteam/e-Paper/{ref}/{path}",
+    f"https://cdn.jsdelivr.net/gh/waveshareteam/e-Paper@{ref}/{path}",
+]
 target = pathlib.Path(deps_dir) / "waveshare_epd"
 target.mkdir(parents=True, exist_ok=True)
 for name in ("__init__.py", "epdconfig.py", f"{driver}.py"):
-    with urllib.request.urlopen(f"{base}/{name}", timeout=60) as response:
-        target.joinpath(name).write_bytes(response.read())
-    print(f"--> downloaded waveshare_epd/{name}")
+    print(f"--> fetching waveshare_epd/{name}", flush=True)
+    last_error = None
+    downloaded = False
+    for base in bases:
+        for attempt in range(1, 4):
+            try:
+                with urllib.request.urlopen(f"{base}/{name}", timeout=20) as response:
+                    data = response.read()
+                target.joinpath(name).write_bytes(data)
+                print(f"--> downloaded waveshare_epd/{name}", flush=True)
+                downloaded = True
+                break
+            except Exception as exc:
+                last_error = exc
+                print(f"--> attempt {attempt} failed: {exc}", flush=True)
+                time.sleep(1)
+        if downloaded:
+            break
+    if not downloaded:
+        raise SystemExit(f"ERROR: could not fetch waveshare_epd/{name}: {last_error}")
 PY
+  fi
 fi
 
 if "$PYTHON" -c "import qrcode" >/dev/null 2>&1; then

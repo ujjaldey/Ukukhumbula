@@ -389,23 +389,51 @@ install_waveshare_driver() {
     ok "waveshare_epd.${driver} already installed (skipping download)"
     return
   fi
+  local bundled_dir="$SCRIPT_DIR/waveshare_epd"
+  if [[ -f "$bundled_dir/${driver}.py" && -f "$bundled_dir/epdconfig.py" ]]; then
+    info "Installing bundled Waveshare driver waveshare_epd.${driver}"
+    run_as_user mkdir -p "$DEPS_DIR/waveshare_epd"
+    run_as_user cp -f "$bundled_dir/__init__.py" "$bundled_dir/epdconfig.py" \
+      "$bundled_dir/${driver}.py" "$DEPS_DIR/waveshare_epd/"
+    ok "waveshare_epd.${driver} installed from bundled release files"
+    return
+  fi
   info "Downloading Waveshare driver waveshare_epd.${driver} (pinned commit)"
   run_as_user "$VENV_PY" - "$DEPS_DIR" "$WAVESHARE_EPD_REF" "$driver" <<'PY'
 import pathlib
 import sys
+import time
 import urllib.request
 
 deps_dir, ref, driver = sys.argv[1], sys.argv[2], sys.argv[3]
-base = (
-    "https://raw.githubusercontent.com/waveshareteam/e-Paper/"
-    f"{ref}/RaspberryPi_JetsonNano/python/lib/waveshare_epd"
-)
+path = "RaspberryPi_JetsonNano/python/lib/waveshare_epd"
+bases = [
+    f"https://raw.githubusercontent.com/waveshareteam/e-Paper/{ref}/{path}",
+    f"https://cdn.jsdelivr.net/gh/waveshareteam/e-Paper@{ref}/{path}",
+]
 target = pathlib.Path(deps_dir) / "waveshare_epd"
 target.mkdir(parents=True, exist_ok=True)
 for name in ("__init__.py", "epdconfig.py", f"{driver}.py"):
-    with urllib.request.urlopen(f"{base}/{name}", timeout=60) as response:
-        target.joinpath(name).write_bytes(response.read())
-    print(f"  \u2714 downloaded waveshare_epd/{name}")
+    print(f"  ... fetching waveshare_epd/{name}", flush=True)
+    last_error = None
+    downloaded = False
+    for base in bases:
+        for attempt in range(1, 4):
+            try:
+                with urllib.request.urlopen(f"{base}/{name}", timeout=20) as response:
+                    data = response.read()
+                target.joinpath(name).write_bytes(data)
+                print(f"  \u2714 downloaded waveshare_epd/{name}", flush=True)
+                downloaded = True
+                break
+            except Exception as exc:
+                last_error = exc
+                print(f"  ! attempt {attempt} failed: {exc}", flush=True)
+                time.sleep(1)
+        if downloaded:
+            break
+    if not downloaded:
+        raise SystemExit(f"ERROR: could not fetch waveshare_epd/{name}: {last_error}")
 PY
 }
 

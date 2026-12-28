@@ -63,6 +63,7 @@ pythonpath = ["src"]
 [tool.ruff]
 line-length = 100
 target-version = "py39"
+extend-exclude = ["packaging/waveshare_epd"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B", "SIM"]

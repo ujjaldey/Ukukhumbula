@@ -74,6 +74,10 @@ def test_package_script_builds_wheel_and_zip_layout() -> None:
     assert 'cp "$ROOT/packaging/memorias3-installer" "$STAGE/memorias3-installer"' in script
     assert 'cp "$ROOT/packaging/memorias3"' in script
     assert 'cp "$ROOT/config.ini"' in script
+    assert 'cp -R "$ROOT/packaging/waveshare_epd" "$STAGE/waveshare_epd"' in script
+    assert (ROOT / "packaging/waveshare_epd/epdconfig.py").is_file()
+    assert (ROOT / "packaging/waveshare_epd/epd7in3e.py").is_file()
+    assert (ROOT / "packaging/waveshare_epd/epd5in65f.py").is_file()
     assert 'cp "$ROOT/USER_GUIDE.md" "$STAGE/README.md"' in script
     assert 'cp "$ROOT/LICENSE" "$STAGE/LICENSE"' in script
     assert (
@@ -134,6 +138,8 @@ def test_pi_installer_prompts_display_installs_service_and_commands() -> None:
     assert "pillow-heif" in installer and "rawpy" in installer
     assert "qrcode" in installer
     assert "raw.githubusercontent.com/waveshareteam/e-Paper" in installer
+    assert "cdn.jsdelivr.net/gh/waveshareteam/e-Paper" in installer
+    assert "bundled_dir=" in installer
     assert "epdconfig.py" in installer
     assert "waveshare/e-Paper.git" not in installer
     assert "pip install" in installer and "ukukhumbula-*.whl" in installer
