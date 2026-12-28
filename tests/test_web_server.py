@@ -183,6 +183,15 @@ def test_web_server_starts_on_ephemeral_port_and_serves_ui(web) -> None:
     assert '" · Paused"' in html
     assert '" (Active)"' in html
     assert "upload-actions" in html and "overwrite-row" in html
+    assert 'id="upload-output-dir"' in html
+    assert 'id="upload-mode-append"' in html and 'value="append"' in html
+    assert 'id="upload-mode-overwrite"' in html and 'value="overwrite"' in html
+    assert 'id="upload-mode-fresh"' in html and 'value="fresh"' in html
+    assert 'id="upload-mode-append" value="append" checked' in html
+    assert 'id="fresh-upload-modal"' in html and 'id="btn-confirm-fresh-upload"' in html
+    assert "/api/library/reset" in html
+    assert "uploadModeHints" in html and "askFreshUploadConfirm" in html
+    assert "Finished: " in html and " uploaded, " in html and " skipped, " in html
     assert "Memorias3 (Ukukhumbula). All rights reserved. © Ujjal Dey." in html
     assert "footer-year" in html and "footer-version" in html
     assert "renderFooterVersion(status.version)" in html
@@ -517,6 +526,35 @@ def test_web_upload_skips_vertical_and_rejects_bad_inputs(web) -> None:
         _png_bytes(),
     )
     assert status == 400 and "brightness" in json.loads(data.decode())["error"]
+
+
+def test_web_reset_photo_library_clears_photos_and_rows(web) -> None:
+    config, control, server = web
+    from ukukhumbula.photo_library import get_setting, open_library, set_setting
+    from ukukhumbula.uploader import PhotoUploader
+
+    uploader = PhotoUploader.from_config(config)
+    uploader.upload_image(Image.new("RGB", (60, 40), "red"), "one")
+    uploader.upload_image(Image.new("RGB", (60, 40), "green"), "two")
+    connection = open_library(config.slideshow.db_path)
+    set_setting(connection, "interval_minutes", "4")
+    connection.close()
+
+    status, data, _ = _request(server, "POST", "/api/library/reset")
+    payload = json.loads(data.decode("utf-8"))
+    assert status == 200
+    assert payload == {"ok": True, "removed_files": 2, "removed_rows": 2}
+    assert list(Path(config.slideshow.photos_dir).iterdir()) == []
+    connection = open_library(config.slideshow.db_path)
+    try:
+        assert list_photos(connection) == []
+        assert get_setting(connection, "interval_minutes") == "4"
+    finally:
+        connection.close()
+    status, status_payload = _json(server, "GET", "/api/status")
+    assert status == 200
+    assert status_payload["photos_dir"] == config.slideshow.photos_dir
+    assert status_payload["photos_count"] == 0
 
 
 def test_web_not_found_and_method_routes(web) -> None:

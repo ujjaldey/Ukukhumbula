@@ -982,3 +982,13 @@ All development code must follow these rules (tracked as `R-CODE-1..5` in
   (resets photo ID sequence, preserves `settings`) after confirmation; cancelling keeps
   existing data. TUI header/final summary show Output, Display, Mode. Docs updated
   everywhere. **243 tests pass**, lint clean.
+- **2026-12-28 — sync web uploader options + show all TUI inputs (uncommitted):**
+  Upload TUI header/final summary now also displays Recursive and Brightness/Contrast/
+  Sharpness/Saturation values (plus plain output lines). Web Upload Photos card synced
+  with CLI: Output folder displayed from `/api/status.photos_dir`; four adjustment
+  sliders; Upload mode radio group Append (default) / Overwrite / Fresh start; fresh
+  confirmation modal calls `POST /api/library/reset` once before batch to clear all
+  photo files + DB rows (keeps settings, clears image cache/history); progress summary
+  counts uploaded/skipped/failed. `test_config` shipped-config assertion allows local
+  user port edits (checks valid range + default `WebConfig().port == 80`). Docs updated
+  everywhere. **244 tests pass**, lint clean.

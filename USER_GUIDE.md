@@ -140,7 +140,9 @@ wizard that asks for:
 - **Brightness / Contrast / Sharpness / Saturation** factors (default `1.0`)
 
 The setup screen and upload TUI show the **Output** folder (default
-`/opt/memorias3/photos` from the installed config). Relative `photos_dir` / `db_path`
+`/opt/memorias3/photos` from the installed config); the upload header/summary also
+show Source, Display, Mode, Recursive and the selected Brightness/Contrast/Sharpness/
+Saturation values. Relative `photos_dir` / `db_path`
 values in `config.ini` are resolved relative to the config file's directory, so running
 `memorias3-uploader` from anywhere always writes to `/opt/memorias3/photos` and
 `/opt/memorias3/data/ukukhumbula.db`.
@@ -201,10 +203,15 @@ journalctl -u memorias3 -f
   killed/out-of-memory or failed image is reported and the batch continues with the
   remaining photos. Non-interactive usage supports `--recursive`, `--overwrite`,
   `--fresh`, and the four image adjustment flags.
-- **Upload Photos:** drag/drop or choose photos, adjust brightness/contrast/
-  sharpness/saturation, choose overwrite behavior, and upload. Supported formats
-  include JPG, PNG, WEBP, HEIC/HEIF and RAW/DNG. Vertical photos are skipped with a
-  message.
+- **Upload Photos:** drag/drop or choose photos; the same options as the uploader CLI
+  are available: Brightness / Contrast / Sharpness / Saturation sliders, upload mode
+  **Append** (default, keeps existing photos and adds `_2`/`_3` on collisions),
+  **Overwrite** (replaces matching filenames), or **Fresh start** (confirmation modal,
+  then deletes all existing photos and DB photo entries before uploading; settings are
+  preserved). The upload card shows the Output folder (`/opt/memorias3/photos` on the
+  Pi) and the final progress text summarizes uploaded/skipped/failed counts. Supported
+  formats include JPG, PNG, WEBP, HEIC/HEIF and RAW/DNG. Vertical photos are skipped
+  with a message.
 - **List Photos:** search/paginate photos (up to 60 per page in a responsive 3/4/6-column
   grid), open a photo for details, mark favorites, hide/unhide photos, or click
   **Show now**.

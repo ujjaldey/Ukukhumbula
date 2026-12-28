@@ -43,6 +43,8 @@ class _UploaderTui:
         self.output_dir = ""
         self.display_label = ""
         self.mode_label = "append"
+        self.recursive_label = "no"
+        self.adjustments_label = "Brightness 1.00  Contrast 1.00  Sharpness 1.00  Saturation 1.00"
         self.index = 0
         self.total = 0
         self.current_name = ""
@@ -76,7 +78,8 @@ class _UploaderTui:
             self._line(f"Source: {self.source}", "\x1b[2m"),
             self._line(f"Output: {self.output_dir}", "\x1b[2m"),
             self._line(f"Display: {self.display_label}", "\x1b[2m"),
-            self._line(f"Mode: {self.mode_label}", "\x1b[2m"),
+            self._line(f"Mode: {self.mode_label}   Recursive: {self.recursive_label}", "\x1b[2m"),
+            self._line(self.adjustments_label, "\x1b[2m"),
             f"\x1b[34m{border}\x1b[0m",
             self._line(progress, "\x1b[1;32m"),
             self._line(self.status, "\x1b[36m"),
@@ -101,12 +104,23 @@ class _UploaderTui:
         self.stdout.flush()
 
     def start_screen(
-        self, source: str, display_label: str, output_dir: str, mode_label: str
+        self,
+        source: str,
+        display_label: str,
+        output_dir: str,
+        mode_label: str,
+        recursive: bool,
+        adjustments: ImageAdjustments,
     ) -> None:
         self.source = source
         self.output_dir = output_dir
         self.display_label = display_label
         self.mode_label = mode_label
+        self.recursive_label = "yes" if recursive else "no"
+        self.adjustments_label = (
+            f"Brightness {adjustments.brightness:.2f}  Contrast {adjustments.contrast:.2f}  "
+            f"Sharpness {adjustments.sharpness:.2f}  Saturation {adjustments.saturation:.2f}"
+        )
         self.stdout.write("\x1b[2J\x1b[H")
         self._draw()
 
@@ -148,8 +162,11 @@ class _UploaderTui:
             self._line(f"Source: {self.source}", "\x1b[2m"),
             self._line(f"Output: {self.output_dir}", "\x1b[2m"),
             self._line(
-                f"Mode: {self.mode_label}   Elapsed: {self._elapsed(self.start)}", "\x1b[2m"
+                f"Mode: {self.mode_label}   Recursive: {self.recursive_label}   "
+                f"Elapsed: {self._elapsed(self.start)}",
+                "\x1b[2m",
             ),
+            self._line(self.adjustments_label, "\x1b[2m"),
         ]
         for skipped in report.skipped[:3]:
             lines.append(self._line(f"Skipped: {skipped.source}: {skipped.reason}", "\x1b[33m"))
@@ -461,7 +478,12 @@ class UploadCommand:
         mode_label = self._mode_label(args.overwrite, args.fresh)
         if tui is not None:
             tui.start_screen(
-                str(args.source), display_label, str(config.slideshow.photos_dir), mode_label
+                str(args.source),
+                display_label,
+                str(config.slideshow.photos_dir),
+                mode_label,
+                bool(args.recursive),
+                adjustments,
             )
         else:
             print(
@@ -472,6 +494,13 @@ class UploadCommand:
             )
             print(f"Photos folder: {config.slideshow.photos_dir}", file=self.stdout)
             print(f"Mode: {mode_label}", file=self.stdout)
+            print(f"Recursive: {'yes' if args.recursive else 'no'}", file=self.stdout)
+            print(
+                f"Adjustments: brightness={adjustments.brightness:g} "
+                f"contrast={adjustments.contrast:g} sharpness={adjustments.sharpness:g} "
+                f"saturation={adjustments.saturation:g}",
+                file=self.stdout,
+            )
         try:
             report = uploader.upload_path(args.source, progress=tui.progress if tui else None)
         except UploadSourceError as exc:

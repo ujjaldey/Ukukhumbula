@@ -457,6 +457,11 @@ def test_upload_cli_wizard_fresh_cleanup_and_prompts(tmp_path: Path) -> None:
         "Saturation",
         str(photos_dir),
         "fresh start",
+        "Recursive: no",
+        "Brightness 1.20",
+        "Contrast 1.00",
+        "Sharpness 1.00",
+        "Saturation 0.50",
     ):
         assert expected in output
     assert sorted(path.name for path in photos_dir.iterdir()) == ["new_photo.png"]
@@ -499,6 +504,7 @@ def test_upload_cli_wizard_recursive_append_mode(tmp_path: Path) -> None:
 
     assert code == 0
     assert "Mode: append" in stdout.getvalue()
+    assert "Recursive: yes" in stdout.getvalue()
     assert sorted(path.name for path in photos_dir.iterdir()) == [
         "deep.png",
         "top.png",

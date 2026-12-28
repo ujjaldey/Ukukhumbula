@@ -385,8 +385,8 @@ before exiting cleanly.
 - **Uploader CLI (`memorias3-uploader`):** no positional path on a terminal launches the
   bordered setup wizard: input path, recursive toggle, mode (`Append`/`Overwrite`/
   `Fresh`), and brightness/contrast/sharpness/saturation prompts; it displays the
-  resolved output folder (installed default `/opt/memorias3/photos`), display format
-  and mode in the setup/upload/final boxes. Relative `photos_dir`/`db_path` from
+  resolved output folder (installed default `/opt/memorias3/photos`), display format,
+  mode, recursive flag and adjustment values in the setup/upload/final boxes. Relative `photos_dir`/`db_path` from
   `config.ini` resolve relative to the config file's directory (so running from any cwd
   writes to `/opt/memorias3/photos` and `/opt/memorias3/data/ukukhumbula.db`). CLI
   `--fresh`/`Fresh` mode calls `reset_photo_library`: deletes all files in `photos_dir`
@@ -438,8 +438,11 @@ before exiting cleanly.
   `/api/photos/<id>/preview`; `POST /api/settings`, `/api/control`
   (`pause`/`resume`/`toggle_pause`/`next`/`previous`/`show_now`/`show_history`/
   `sleep_now`/`wake_now`),
-  `/api/upload?filename=&brightness=…`
-  (raw body -> `PhotoUploader.upload_bytes`); `PATCH /api/photos/<id>`
+  `/api/upload?filename=&brightness=…&contrast=…&sharpness=…&saturation=…&overwrite=0|1`
+  (raw body -> `PhotoUploader.upload_bytes`; same adjustments/overwrite as CLI),
+  `POST /api/library/reset` (web Fresh-start upload: clears all photo files + DB rows,
+  keeps settings, clears image cache/history), `/api/status` includes `photos_dir`;
+  `PATCH /api/photos/<id>`
   (`visible`/`favorite` flags via `update_photo_metadata`). Browser UI uses Bootstrap 5
   dark theme + Font Awesome (CDN) with primary-blue/neutral accent (no yellow default),
   mobile-first responsive CSS, menus Status / Upload Photos / List Photos / Settings;
@@ -470,9 +473,11 @@ before exiting cleanly.
   overlay, one-line filename; responsive 3/4/6-column grid, max 60 photos per page with
   pagination controls, no page-size selector)
   + click modal with preview, Visible/Favorite/Display count
-  as pill badges, Show now + visible/favorite toggles; Upload overwrite checkbox checked
-  by default (unchecked -> `_2`, `_3` names + new DB rows), selected previews and results
-  with thumbnails; Settings are full-width group cards (Startup banner / Sleep schedule
+  as pill badges, Show now + visible/favorite toggles; Upload Photos shows Output folder
+  (`status.photos_dir`), four adjustment sliders, Upload mode radio group Append
+  (default, `_2`/`_3` on collisions) / Overwrite / Fresh start (confirmation modal
+  calling `/api/library/reset` once before batch), progress summary counts
+  uploaded/skipped/failed, selected previews and results with thumbnails; Settings are full-width group cards (Startup banner / Sleep schedule
   / Slideshow) with fields inside in a responsive 3-column row (blank+disabled
   when toggled off). Control guide/help texts were
   removed. The single right-aligned
