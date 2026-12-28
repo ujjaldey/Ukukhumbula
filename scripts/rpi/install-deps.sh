@@ -13,7 +13,6 @@ source "$ROOT/scripts/rpi/env.sh"
 
 # Pinned Waveshare e-Paper repository commit (RaspberryPi_JetsonNano/python library).
 WAVESHARE_EPD_REF="${WAVESHARE_EPD_REF:-d28b3c4cfc78eef1c6cd6e6e3013654e449d2864}"
-WAVESHARE_EPD_SRC="git+https://github.com/waveshare/e-Paper.git@${WAVESHARE_EPD_REF}#subdirectory=RaspberryPi_JetsonNano/python"
 QRCODE_VERSION="${QRCODE_VERSION:-8.2}"
 PILLOW_HEIF_VERSION="${PILLOW_HEIF_VERSION:-1.1.1}"
 RAWPY_VERSION="${RAWPY_VERSION:-0.25.1}"
@@ -44,12 +43,6 @@ if ((${#missing[@]} > 0)); then
   echo "--> Installing missing apt packages: ${missing[*]} (sudo may ask for your password)"
   sudo apt-get update -qq
   sudo apt-get install -y -qq "${missing[@]}"
-fi
-
-if ! command -v git >/dev/null 2>&1; then
-  echo "--> Installing git (needed to fetch the Waveshare driver; sudo may ask for your password)"
-  sudo apt-get update -qq
-  sudo apt-get install -y -qq git
 fi
 
 if [[ ! -e /dev/spidev0.0 ]]; then
@@ -85,15 +78,24 @@ echo "==> Selected display from config.ini: $SELECTED_DRIVER (${SELECTED_WIDTH}x
 if "$PYTHON" -c "import waveshare_epd.${SELECTED_DRIVER}" >/dev/null 2>&1; then
   echo "--> Waveshare driver library already installed in $DEPS_DIR (skipping download)"
 else
-  echo "==> Installing Waveshare e-Paper library into $DEPS_DIR (ref ${WAVESHARE_EPD_REF:0:12})"
-  tmp_dir="$ROOT/.deps.tmp.$$"
-  rm -rf "$tmp_dir"
-  trap 'rm -rf "$tmp_dir"' EXIT
-  PIP_DISABLE_PIP_VERSION_CHECK=1 "$PYTHON" -m pip install \
-    --quiet --no-cache-dir --no-deps --target "$tmp_dir" "$WAVESHARE_EPD_SRC"
-  rm -rf "$DEPS_DIR"
-  mv "$tmp_dir" "$DEPS_DIR"
-  trap - EXIT
+  echo "==> Downloading Waveshare e-Paper driver waveshare_epd.${SELECTED_DRIVER} into $DEPS_DIR (ref ${WAVESHARE_EPD_REF:0:12})"
+  "$PYTHON" - "$DEPS_DIR" "$WAVESHARE_EPD_REF" "$SELECTED_DRIVER" <<'PY'
+import pathlib
+import sys
+import urllib.request
+
+deps_dir, ref, driver = sys.argv[1], sys.argv[2], sys.argv[3]
+base = (
+    "https://raw.githubusercontent.com/waveshareteam/e-Paper/"
+    f"{ref}/RaspberryPi_JetsonNano/python/lib/waveshare_epd"
+)
+target = pathlib.Path(deps_dir) / "waveshare_epd"
+target.mkdir(parents=True, exist_ok=True)
+for name in ("__init__.py", "epdconfig.py", f"{driver}.py"):
+    with urllib.request.urlopen(f"{base}/{name}", timeout=60) as response:
+        target.joinpath(name).write_bytes(response.read())
+    print(f"--> downloaded waveshare_epd/{name}")
+PY
 fi
 
 if "$PYTHON" -c "import qrcode" >/dev/null 2>&1; then

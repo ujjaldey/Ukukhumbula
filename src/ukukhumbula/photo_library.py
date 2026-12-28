@@ -86,6 +86,15 @@ class PhotoItem:
     updated_at: str = ""
 
 
+@dataclass(frozen=True)
+class PhotoCounts:
+    """Aggregate photo counts for status/UI (no full table load)."""
+
+    total: int
+    visible: int
+    favorite: int
+
+
 def _row_to_photo(row: sqlite3.Row) -> PhotoItem:
     return PhotoItem(
         id=int(row["id"]),
@@ -322,6 +331,66 @@ def list_photos(connection: sqlite3.Connection) -> list[PhotoItem]:
         "FROM photos ORDER BY filename"
     ).fetchall()
     return [_row_to_photo(row) for row in rows]
+
+
+def count_photos(connection: sqlite3.Connection) -> PhotoCounts:
+    """Return total/visible/favorite photo counts via SQL aggregates."""
+    row = connection.execute(
+        "SELECT COUNT(*) AS total, "
+        "COALESCE(SUM(visible), 0) AS visible, "
+        "COALESCE(SUM(favorite), 0) AS favorite FROM photos"
+    ).fetchone()
+    return PhotoCounts(
+        total=int(row["total"]),
+        visible=int(row["visible"]),
+        favorite=int(row["favorite"]),
+    )
+
+
+def has_visible_favorite(connection: sqlite3.Connection) -> bool:
+    """True if at least one visible favorite photo exists."""
+    row = connection.execute(
+        "SELECT 1 FROM photos WHERE visible = 1 AND favorite = 1 LIMIT 1"
+    ).fetchone()
+    return row is not None
+
+
+def list_photos_page(
+    connection: sqlite3.Connection,
+    *,
+    search: str = "",
+    photo_filter: str = "all",
+    page: int = 1,
+    page_size: int = 60,
+) -> tuple[list[PhotoItem], int, int]:
+    """Return (items, clamped_page, total) for filtered/searched paginated photos.
+
+    Filtering, search, ordering and LIMIT/OFFSET are done in SQL so large libraries
+    don't need to be loaded into Python. `photo_filter` is `all`, `hidden` or `favorite`.
+    Search matches filename substring (case-insensitive ASCII) or exact DB id.
+    """
+    clauses: list[str] = []
+    params: list[object] = []
+    if photo_filter == "hidden":
+        clauses.append("visible = 0")
+    elif photo_filter == "favorite":
+        clauses.append("favorite = 1")
+    needle = search.strip()
+    if needle:
+        clauses.append("(instr(lower(filename), lower(?)) > 0 OR CAST(id AS TEXT) = ?)")
+        params.extend([needle, needle])
+    where = (" WHERE " + " AND ".join(clauses)) if clauses else ""
+    total = int(connection.execute(f"SELECT COUNT(*) FROM photos{where}", params).fetchone()[0])
+    page_size = max(1, int(page_size))
+    total_pages = max(1, (total + page_size - 1) // page_size)
+    page = max(1, min(int(page), total_pages))
+    offset = (page - 1) * page_size
+    rows = connection.execute(
+        "SELECT id, filename, visible, favorite, display_count, created_at, updated_at "
+        f"FROM photos{where} ORDER BY filename LIMIT ? OFFSET ?",
+        [*params, page_size, offset],
+    ).fetchall()
+    return [_row_to_photo(row) for row in rows], page, total
 
 
 def pick_next_photo(

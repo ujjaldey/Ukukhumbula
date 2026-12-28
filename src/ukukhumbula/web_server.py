@@ -13,9 +13,11 @@ import logging
 import math
 import re
 import shutil
+import sqlite3
 import subprocess
 import threading
 import time
+from collections import OrderedDict
 from collections.abc import Sequence
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -30,6 +32,7 @@ from .photo_history import PhotoHistory
 from .photo_library import (
     SLIDESHOW_ORDERS,
     PhotoSelectionError,
+    count_photos,
     ensure_library,
     get_banner_seconds,
     get_favorites_only_hours,
@@ -39,7 +42,8 @@ from .photo_library import (
     get_show_banner,
     get_sleep_schedule,
     get_slideshow_order,
-    list_photos,
+    has_visible_favorite,
+    list_photos_page,
     open_library,
     resolve_photo,
     set_setting,
@@ -63,6 +67,7 @@ FAVICON_FILE = Path(__file__).with_name("favicon.svg")
 THUMBNAIL_SIZE = (160, 120)
 DEFAULT_PHOTOS_PAGE_SIZE = 60
 MAX_PHOTOS_PAGE_SIZE = 60
+MAX_IMAGE_CACHE_ENTRIES = 128
 _PHOTO_THUMBNAIL_RE = re.compile(r"^/api/photos/(\d+)/thumbnail$")
 _PHOTO_PREVIEW_RE = re.compile(r"^/api/photos/(\d+)/preview$")
 _PHOTO_ITEM_RE = re.compile(r"^/api/photos/(\d+)$")
@@ -89,8 +94,10 @@ class SettingsService:
     def __init__(self, config: Config) -> None:
         self.config = config
 
-    def current(self) -> dict[str, Any]:
-        connection = open_library(self.config.slideshow.db_path)
+    def current(self, connection: sqlite3.Connection | None = None) -> dict[str, Any]:
+        owns_connection = connection is None
+        if connection is None:
+            connection = open_library(self.config.slideshow.db_path)
         try:
             schedule = get_sleep_schedule(connection)
             return {
@@ -105,7 +112,8 @@ class SettingsService:
                 "slideshow_order": get_slideshow_order(connection),
             }
         finally:
-            connection.close()
+            if owns_connection:
+                connection.close()
 
     @staticmethod
     def _parse_positive_float(key: str, value: object) -> float:
@@ -199,6 +207,8 @@ class WebServer:
         self._httpd: ThreadingHTTPServer | None = None
         self._thread: threading.Thread | None = None
         self._started_at = time.monotonic()
+        self._image_cache: OrderedDict[tuple[int, tuple[int, int], int, int], bytes] = OrderedDict()
+        self._image_cache_lock = threading.Lock()
 
     @property
     def uptime_seconds(self) -> int:
@@ -280,6 +290,8 @@ class WebServer:
         httpd.server_close()
         if thread is not None:
             thread.join(timeout=5.0)
+        with self._image_cache_lock:
+            self._image_cache.clear()
         log.info("web: UI stopped")
 
 
@@ -476,13 +488,11 @@ class WebRequestHandler(BaseHTTPRequestHandler):
         elif action == "favorites_only":
             connection = open_library(self.app.config.slideshow.db_path)
             try:
-                has_visible_favorite = any(
-                    item.visible and item.favorite for item in list_photos(connection)
-                )
+                has_favorite = has_visible_favorite(connection)
                 hours = get_favorites_only_hours(connection)
             finally:
                 connection.close()
-            if not has_visible_favorite:
+            if not has_favorite:
                 raise ValueError(
                     "no visible favorite photos; mark at least one photo as favorite first"
                 )
@@ -616,13 +626,17 @@ class WebRequestHandler(BaseHTTPRequestHandler):
         return payload
 
     def _status_payload(self) -> dict[str, Any]:
-        settings = self.app.settings.current()
+        connection = open_library(self.app.config.slideshow.db_path)
+        try:
+            settings = self.app.settings.current(connection)
+            counts = count_photos(connection)
+        finally:
+            connection.close()
         schedule = SleepSchedule.from_settings(
             bool(settings["sleep_enabled"]),
             str(settings["sleep_start"]),
             str(settings["sleep_end"]),
         )
-        photos = self._all_photos_payload()
         return {
             "display": {
                 "driver": self.app.config.display.driver,
@@ -640,9 +654,9 @@ class WebRequestHandler(BaseHTTPRequestHandler):
                 "active_now": self.app.control.status().get("mode") == "sleep",
             },
             "settings": settings,
-            "photos_count": len(photos),
-            "visible_count": sum(1 for photo in photos if photo["visible"]),
-            "favorite_count": sum(1 for photo in photos if photo["favorite"]),
+            "photos_count": counts.total,
+            "visible_count": counts.visible,
+            "favorite_count": counts.favorite,
             "history_index": self.app.history.current_index(),
             "history": self._history_payload(),
         }
@@ -675,13 +689,6 @@ class WebRequestHandler(BaseHTTPRequestHandler):
             "thumbnail_url": f"/api/photos/{item.id}/thumbnail",
         }
 
-    def _all_photos_payload(self) -> list[dict[str, Any]]:
-        connection = open_library(self.app.config.slideshow.db_path)
-        try:
-            return [self._photo_dict(item) for item in list_photos(connection)]
-        finally:
-            connection.close()
-
     def _photos_page_payload(self) -> dict[str, Any]:
         parsed = urlsplit(self.path)
         query = parse_qs(parsed.query)
@@ -700,24 +707,20 @@ class WebRequestHandler(BaseHTTPRequestHandler):
         except ValueError:
             page_size = DEFAULT_PHOTOS_PAGE_SIZE
         page_size = max(1, min(MAX_PHOTOS_PAGE_SIZE, page_size))
-        photos = self._all_photos_payload()
-        if photo_filter == "hidden":
-            photos = [photo for photo in photos if not photo["visible"]]
-        elif photo_filter == "favorite":
-            photos = [photo for photo in photos if photo["favorite"]]
-        if search:
-            needle = search.casefold()
-            photos = [
-                photo
-                for photo in photos
-                if needle in str(photo["filename"]).casefold() or needle == str(photo["id"])
-            ]
-        total = len(photos)
+        connection = open_library(self.app.config.slideshow.db_path)
+        try:
+            items, page, total = list_photos_page(
+                connection,
+                search=search,
+                photo_filter=photo_filter,
+                page=page,
+                page_size=page_size,
+            )
+        finally:
+            connection.close()
         total_pages = max(1, math.ceil(total / page_size))
-        page = min(page, total_pages)
-        start = (page - 1) * page_size
         return {
-            "photos": photos[start : start + page_size],
+            "photos": [self._photo_dict(item) for item in items],
             "page": page,
             "page_size": page_size,
             "total": total,
@@ -740,12 +743,39 @@ class WebRequestHandler(BaseHTTPRequestHandler):
             self._send_json(HTTPStatus.NOT_FOUND, {"error": f"photo file missing: {item.filename}"})
             return
         try:
-            with Image.open(path) as source:
-                image = ImageOps.exif_transpose(source).convert("RGB")
-            image.thumbnail(max_size)
-            buffer = io.BytesIO()
-            image.save(buffer, format="JPEG", quality=85, optimize=True)
-            self._send_bytes(HTTPStatus.OK, buffer.getvalue(), "image/jpeg")
+            stat = path.stat()
+            key = (photo_id, max_size, stat.st_mtime_ns, stat.st_size)
+            etag = f'"{photo_id}-{max_size[0]}x{max_size[1]}-{stat.st_mtime_ns}-{stat.st_size}"'
+            if self.headers.get("If-None-Match") == etag:
+                self.send_response(HTTPStatus.NOT_MODIFIED)
+                self.send_header("ETag", etag)
+                self.send_header("Cache-Control", "private, max-age=3600")
+                self.end_headers()
+                return
+            with self.app._image_cache_lock:
+                body = self.app._image_cache.get(key)
+                if body is not None:
+                    self.app._image_cache.move_to_end(key)
+            if body is None:
+                with Image.open(path) as source:
+                    image = ImageOps.exif_transpose(source).convert("RGB")
+                image.thumbnail(max_size)
+                buffer = io.BytesIO()
+                image.save(buffer, format="JPEG", quality=85)
+                body = buffer.getvalue()
+                with self.app._image_cache_lock:
+                    self.app._image_cache[key] = body
+                    self.app._image_cache.move_to_end(key)
+                    while len(self.app._image_cache) > MAX_IMAGE_CACHE_ENTRIES:
+                        self.app._image_cache.popitem(last=False)
+            self.send_response(HTTPStatus.OK)
+            self.send_header("Content-Type", "image/jpeg")
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "private, max-age=3600")
+            self.send_header("ETag", etag)
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.end_headers()
+            self.wfile.write(body)
         except Exception as exc:
             log.warning("web: image preview failed for %s: %s", path, exc)
             self._send_json(HTTPStatus.NOT_FOUND, {"error": "image unavailable"})

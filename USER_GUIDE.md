@@ -75,16 +75,28 @@ cd -
 rm -rf /tmp/memorias3-installer memorias3-0.0.6-rpi.zip
 ```
 
-The installer asks you to select your **Waveshare display type** (default
-`epd7in3e` 800×480; common panels including `epd5in65f` 600×448 are listed, or choose
-Custom to enter a driver name and resolution). It then:
+The installer shows styled progress steps and asks for your configuration on a fresh
+install (press Enter to accept defaults):
 
-1. Installs required system packages (Python venv, Pillow, numpy, spidev, gpiozero,
-   git).
-2. Installs the memorias3 wheel, the Waveshare e-Paper driver and optional HEIC/RAW
-   decoders.
-3. Creates `/opt/memorias3` with `config.ini`, an empty `photos/` folder and the
-   SQLite database.
+- **Waveshare display type** (default `epd7in3e` 800×480; common panels including
+  `epd5in65f` 600×448, or Custom driver/resolution — custom prompts default to
+  `epd7in3e`, 800, 480)
+- **Color mode** (default `auto`; `auto`/`mono`/`bwr`/`color`/`gray4`)
+- **Web UI bind host** (`0.0.0.0`), **port** (`80`), **hostname**
+  (default blank = auto `<hostname>.local`, shown in the prompt)
+- **Heartbeat status LED** (default enabled `Y`) and GPIO pin (`22`)
+- **Photos folder** (`photos`) and **database path** (`data/ukukhumbula.db`)
+
+Every prompt shows its default in brackets; pressing Enter accepts it.
+
+It then:
+
+1. Checks SPI/group preflight and installs only missing system packages (Python venv,
+   Pillow, numpy, spidev, gpiozero, ca-certificates).
+2. Installs the memorias3 wheel, the pinned Waveshare e-Paper driver files (direct
+   download) and HEIC/RAW decoder dependencies.
+3. Creates `/opt/memorias3` with your generated `config.ini`, an empty `photos/` folder
+   and the SQLite database.
 4. Installs the **`memorias3`** systemd service, enables auto-start on boot, and starts
    it.
 5. Installs the `memorias3` command for managing the service, removes the extracted

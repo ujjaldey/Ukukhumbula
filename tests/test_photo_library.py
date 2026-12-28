@@ -18,6 +18,8 @@ from ukukhumbula.photo_library import (
     SETTING_SLEEP_ENABLED,
     SETTING_SLEEP_END,
     SETTING_SLEEP_START,
+    PhotoCounts,
+    count_photos,
     ensure_library,
     get_banner_seconds,
     get_favorites_only_hours,
@@ -27,8 +29,10 @@ from ukukhumbula.photo_library import (
     get_sleep_enabled,
     get_sleep_schedule,
     get_slideshow_order,
+    has_visible_favorite,
     increment_display_count,
     list_photos,
+    list_photos_page,
     open_library,
     pick_next_photo,
     set_setting,
@@ -363,3 +367,44 @@ def test_pick_next_photo_none_when_no_visible(tmp_path: Path) -> None:
     with connection:
         connection.execute("INSERT INTO photos (filename, visible) VALUES ('hidden.png', 0)")
     assert pick_next_photo(connection, rng=random.Random(1)) is None
+
+
+def test_photo_counts_and_sql_pagination_search_filters(tmp_path: Path) -> None:
+    connection = open_library(tmp_path / "lib.db")
+    with connection:
+        connection.executemany(
+            "INSERT INTO photos (filename, visible, favorite) VALUES (?, ?, ?)",
+            [
+                ("beach_1.png", 1, 0),
+                ("beach_2.png", 1, 1),
+                ("mountain.png", 1, 0),
+                ("hidden.png", 0, 1),
+            ],
+        )
+    assert count_photos(connection) == PhotoCounts(total=4, visible=3, favorite=2)
+    assert has_visible_favorite(connection) is True
+
+    items, page, total = list_photos_page(connection, page=1, page_size=2)
+    assert [item.filename for item in items] == ["beach_1.png", "beach_2.png"]
+    assert page == 1 and total == 4
+
+    items, page, total = list_photos_page(connection, page=99, page_size=2)
+    assert [item.filename for item in items] == ["hidden.png", "mountain.png"]
+    assert page == 2 and total == 4
+
+    items, page, total = list_photos_page(connection, search="BEACH")
+    assert [item.filename for item in items] == ["beach_1.png", "beach_2.png"]
+    assert total == 2
+
+    items, page, total = list_photos_page(connection, search="4")
+    assert [item.filename for item in items] == ["hidden.png"]
+
+    items, page, total = list_photos_page(connection, photo_filter="hidden")
+    assert [item.filename for item in items] == ["hidden.png"]
+
+    items, page, total = list_photos_page(connection, photo_filter="favorite")
+    assert [item.filename for item in items] == ["beach_2.png", "hidden.png"]
+
+    with connection:
+        connection.execute("UPDATE photos SET favorite = 0")
+    assert has_visible_favorite(connection) is False

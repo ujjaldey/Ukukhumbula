@@ -2,7 +2,7 @@
 
 <p align="center">
   <a href="https://github.com/ujjaldey/Ukukhumbula/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/ujjaldey/Ukukhumbula/ci.yml?branch=develop&label=build" alt="Build passing"></a>
-  <a href="https://github.com/ujjaldey/Ukukhumbula/actions/workflows/ci.yml"><img src="https://img.shields.io/badge/tests-230%20passed-brightgreen" alt="Tests passing"></a>
+  <a href="https://github.com/ujjaldey/Ukukhumbula/actions/workflows/ci.yml"><img src="https://img.shields.io/badge/tests-231%20passed-brightgreen" alt="Tests passing"></a>
   <a href="https://github.com/ujjaldey/Ukukhumbula/actions/workflows/release.yml"><img src="https://img.shields.io/github/actions/workflow/status/ujjaldey/Ukukhumbula/release.yml?label=release%20build" alt="Release build"></a>
   <a href="https://github.com/ujjaldey/Ukukhumbula/releases/latest"><img src="https://img.shields.io/github/v/release/ujjaldey/Ukukhumbula?display_name=tag&label=release" alt="Release tag"></a>
   <a href="https://github.com/ujjaldey/Ukukhumbula/releases"><img src="https://img.shields.io/github/downloads/ujjaldey/Ukukhumbula/total?label=downloads" alt="Release downloads"></a>
@@ -76,12 +76,15 @@ make service-install  # install/update the memorias3 systemd unit
     both assets and the fresh-Pi installation instructions.
 - **Release zip contents:** `install.sh`, `wheel/ukukhumbula-<version>-...whl`,
   `memorias3` service CLI, `config.ini`, and `README.md` copied from `USER_GUIDE.md`.
-- **Installer behavior:** fixes a missing `/etc/hosts` hostname entry first if needed
-  (removes the `sudo: unable to resolve host` warning), stops a running `memorias3`
-  service first (releasing
-  GPIO/SPI so driver verification cannot hit `GPIO busy`), prompts for the Waveshare
-  display type on a fresh install, installs apt packages + pinned Waveshare
-  driver/decoders + wheel, initializes the
+- **Installer behavior:** styled progress bar/steps (`show_progress`) and colored
+  status output; fixes a missing `/etc/hosts` hostname entry first if needed (removes
+  the `sudo: unable to resolve host` warning), stops a running `memorias3` service
+  first (releasing GPIO/SPI so driver verification cannot hit `GPIO busy`). Fresh
+  install prompts for all `config.ini` values (display driver/size, color mode, web
+  host/port/hostname, heartbeat LED/pin, photos folder, DB path) with validated defaults
+  and writes them into `config.ini` preserving comments. Installs only missing apt
+  packages (no `git`), downloads pinned Waveshare driver files directly (no full repo
+  clone), installs decoder packages in one pip call, installs the wheel, initializes the
   photo library, installs/enables `memorias3.service` with `CAP_NET_BIND_SERVICE`
   (without a capability bounding set so `sudo`/Restart App works; removes any legacy
   `memorias3.service.d/port80.conf` drop-in) and sudoers restart permissions, writes

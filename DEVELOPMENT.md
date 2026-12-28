@@ -427,8 +427,10 @@ before exiting cleanly.
   dark theme + Font Awesome (CDN) with primary-blue/neutral accent (no yellow default),
   mobile-first responsive CSS, menus Status / Upload Photos / List Photos / Settings;
   Status shows six equal-height responsive 3/2/1 cards, first Current photo with
-  compact 92px thumbnail + name + id, then Slideshow, Photos, Display, Sleep window, Uptime from
-  `uptime_seconds`, live slideshow countdown
+  compact 92px thumbnail + name + id, then Slideshow, Photos, Display, Sleep window,
+  Uptime from `uptime_seconds`; `/api/status` uses SQL aggregate counts
+  (`count_photos`), `/api/photos` filters/searches/paginates in SQL (`list_photos_page`),
+  live slideshow countdown
   (`phase` from `SlideshowControl`: initiating/loading/displaying/sleeping/terminating;
   loading covers photo load + e-ink refresh, displaying covers shown photo/wait/paused,
   sleeping is sleep mode only, offline when API unreachable; `next_change_in_seconds`
