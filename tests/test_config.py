@@ -29,12 +29,15 @@ def _write_config(tmp_path: Path, text: str) -> Path:
 def test_shipped_config_selects_dev_panel_and_slideshow_defaults() -> None:
     cfg = load_config(PROJECT_ROOT / "config.ini")
     assert (cfg.display.driver, cfg.display.width, cfg.display.height) == (
-        "epd5in65f",
-        600,
-        448,
+        "epd7in3e",
+        800,
+        480,
     )
     assert cfg.display.color_mode == "auto"
-    assert cfg.display.module == "waveshare_epd.epd5in65f"
+    assert cfg.display.module == "waveshare_epd.epd7in3e"
+    assert DisplayConfig() == DisplayConfig(
+        driver="epd7in3e", width=800, height=480, color_mode="auto"
+    )
     assert cfg.slideshow == SlideshowConfig(photos_dir="photos", db_path="data/ukukhumbula.db")
     assert WebConfig().port == 80
     assert cfg.web.host == "0.0.0.0" and cfg.web.hostname == ""

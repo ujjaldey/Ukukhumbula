@@ -150,9 +150,9 @@ def test_show_banner_full_duration_cleans_up(
     assert completed is True
     assert recording_display.calls == ["open", "clear", "show", "close"]
     shown = recording_display.images[0]
-    assert shown.size == (600, 448)
+    assert shown.size == (800, 480)
     assert shown.mode == "RGB"
-    assert "banner: showing for 0.02s on epd5in65f" in caplog.text
+    assert "banner: showing for 0.02s on epd7in3e" in caplog.text
     assert "banner: done; cleaning up display" in caplog.text
 
 

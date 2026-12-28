@@ -28,13 +28,12 @@ except ImportError:  # pragma: no cover - Pillow normally includes ImageCms
 
 log = logging.getLogger("ukukhumbula.epaper")
 
-# Recommended e-ink photo defaults (the e-ink gamut is muted; slight over-saturation
-# on screen looks closer to the final panel photo; these match the earlier
-# Memorias image processor and PhotoPainter E6 recommendations).
-DEFAULT_BRIGHTNESS = 1.0
-DEFAULT_CONTRAST = 1.2
-DEFAULT_SATURATION = 1.3
-DEFAULT_SHARPNESS = 1.3
+# Recommended photo enhancement factors for the muted e-ink panel
+# (1.0 = unchanged; e.g. 1.1 = +10%, 0.9 = -10%).
+DEFAULT_BRIGHTNESS = 1.10
+DEFAULT_CONTRAST = 1.20
+DEFAULT_SHARPNESS = 1.30
+DEFAULT_SATURATION = 1.30
 DEFAULT_DITHER = "atkinson"
 
 

@@ -7,6 +7,7 @@ The same `PhotoUploader` service used by the CLI handles uploaded files, and
 
 from __future__ import annotations
 
+import contextlib
 import io
 import json
 import logging
@@ -32,10 +33,8 @@ from .config import Config
 from .epaper import (
     DEFAULT_BRIGHTNESS,
     DEFAULT_CONTRAST,
-    DEFAULT_DITHER,
     DEFAULT_SATURATION,
     DEFAULT_SHARPNESS,
-    normalize_dither,
 )
 from .photo_history import PhotoHistory
 from .photo_library import (
@@ -64,6 +63,7 @@ from .slideshow_control import SlideshowControl
 from .uploader import (
     ImageAdjustments,
     ImageLoadError,
+    ImageTooSmallError,
     PhotoUploader,
     UploadError,
     VerticalPhotoError,
@@ -417,8 +417,8 @@ class WebRequestHandler(BaseHTTPRequestHandler):
         self._send_json(HTTPStatus.ACCEPTED, {"ok": True, "restarting": True})
         self.app.schedule_restart()
 
-    def _handle_library_reset(self) -> None:
-        """Delete all photos + DB photo rows (web fresh-start upload mode)."""
+    def _reset_photo_library(self) -> tuple[int, int]:
+        """Clear all photo files/DB rows and in-memory app caches; return (files, rows)."""
         config = self.app.config
         connection = open_library(config.slideshow.db_path)
         try:
@@ -429,6 +429,11 @@ class WebRequestHandler(BaseHTTPRequestHandler):
         with self.app._image_cache_lock:
             self.app._image_cache.clear()
         self.app.history.clear()
+        return removed_files, removed_rows
+
+    def _handle_library_reset(self) -> None:
+        """Delete all photos + DB photo rows (web fresh-start upload mode)."""
+        removed_files, removed_rows = self._reset_photo_library()
         log.info(
             "web: reset photo library (removed %d file(s), %d row(s))",
             removed_files,
@@ -580,12 +585,8 @@ class WebRequestHandler(BaseHTTPRequestHandler):
             adjustments.validate()
         except ValueError as exc:
             raise ValueError(f"invalid image adjustment: {exc}") from exc
-        dither_raw = (query.get("dither") or [DEFAULT_DITHER])[0].strip() or DEFAULT_DITHER
-        try:
-            dither = normalize_dither(dither_raw)
-        except ValueError as exc:
-            raise ValueError(str(exc)) from exc
         overwrite = self._query_bool(query, "overwrite", False)
+        fresh = self._query_bool(query, "fresh", False)
         length_header = self.headers.get("Content-Length")
         if length_header is None:
             raise ValueError("Content-Length header is required")
@@ -602,12 +603,22 @@ class WebRequestHandler(BaseHTTPRequestHandler):
             )
             return
         data = self.rfile.read(length)
+        if fresh:
+            removed_files, removed_rows = self._reset_photo_library()
+            log.info(
+                "web: fresh upload reset (removed %d file(s), %d row(s))",
+                removed_files,
+                removed_rows,
+            )
         uploader = PhotoUploader.from_config(
-            self.app.config, adjustments=adjustments, overwrite=overwrite, dither=dither
+            self.app.config,
+            adjustments=adjustments,
+            overwrite=overwrite,
+            isolate_files=True,
         )
         try:
             photo = uploader.upload_bytes(data, filename)
-        except VerticalPhotoError as exc:
+        except (VerticalPhotoError, ImageTooSmallError) as exc:
             self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc), "skipped": True})
             return
         except (ImageLoadError, UploadError) as exc:
@@ -795,7 +806,7 @@ class WebRequestHandler(BaseHTTPRequestHandler):
             if self.headers.get("If-None-Match") == etag:
                 self.send_response(HTTPStatus.NOT_MODIFIED)
                 self.send_header("ETag", etag)
-                self.send_header("Cache-Control", "private, max-age=3600")
+                self.send_header("Cache-Control", "private, no-cache")
                 self.end_headers()
                 return
             with self.app._image_cache_lock:
@@ -817,14 +828,19 @@ class WebRequestHandler(BaseHTTPRequestHandler):
             self.send_response(HTTPStatus.OK)
             self.send_header("Content-Type", "image/jpeg")
             self.send_header("Content-Length", str(len(body)))
-            self.send_header("Cache-Control", "private, max-age=3600")
+            self.send_header("Cache-Control", "private, no-cache")
             self.send_header("ETag", etag)
             self.send_header("X-Content-Type-Options", "nosniff")
             self.end_headers()
-            self.wfile.write(body)
+            self._write_body(body)
         except Exception as exc:
             log.warning("web: image preview failed for %s: %s", path, exc)
             self._send_json(HTTPStatus.NOT_FOUND, {"error": "image unavailable"})
+
+    def _write_body(self, body: bytes) -> None:
+        # Browser cancelled/closed the request (e.g. cancelled an upload).
+        with contextlib.suppress(BrokenPipeError, ConnectionResetError):
+            self.wfile.write(body)
 
     def _send_html(self, html: str) -> None:
         body = html.encode("utf-8")
@@ -834,7 +850,7 @@ class WebRequestHandler(BaseHTTPRequestHandler):
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
         self.end_headers()
-        self.wfile.write(body)
+        self._write_body(body)
 
     def _send_bytes(self, status: HTTPStatus, body: bytes, content_type: str) -> None:
         self.send_response(status)
@@ -843,7 +859,7 @@ class WebRequestHandler(BaseHTTPRequestHandler):
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
         self.end_headers()
-        self.wfile.write(body)
+        self._write_body(body)
 
     def _send_json(self, status: HTTPStatus, payload: dict[str, Any]) -> None:
         body = json.dumps(payload).encode("utf-8")
@@ -853,7 +869,7 @@ class WebRequestHandler(BaseHTTPRequestHandler):
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
         self.end_headers()
-        self.wfile.write(body)
+        self._write_body(body)
 
     def _send_empty(self, status: HTTPStatus) -> None:
         self.send_response(status)

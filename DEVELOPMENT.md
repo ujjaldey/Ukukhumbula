@@ -119,11 +119,11 @@ The panel is configured in **`config.ini`** at the project root:
 
 ```ini
 [display]
-# Waveshare driver module under `waveshare_epd` (e.g. epd5in65f, epd7in5_V2, epd7in5b_V2)
-driver = epd5in65f
+# Waveshare driver module under `waveshare_epd` (e.g. epd7in3e, epd5in65f, epd7in5_V2)
+driver = epd7in3e
 # Panel resolution in pixels (from the Waveshare wiki / driver)
-width = 600
-height = 448
+width = 800
+height = 480
 # How images are prepared for this panel (see "Colour handling" below):
 # auto | mono | bwr | color | gray4
 color_mode = auto
@@ -136,7 +136,7 @@ photos_dir = photos
 db_path = data/ukukhumbula.db
 ```
 
-- The default (development) panel is **`epd5in65f`**, 600×448.
+- The default development panel is **`epd7in3e`**, 800×480 (6-colour E Ink Spectra 6 / E6).
 - `config.ini` holds only app-level configuration. Everything a user may change at
   runtime lives in the SQLite `settings` table: `interval_minutes`, `banner_seconds`
   and `show_banner` (see [Slideshow & photo library](#slideshow--photo-library)).
@@ -384,9 +384,11 @@ before exiting cleanly.
   center-cropped to fill the panel (`ImageOps.fit(..., centering=(0.5, 0.5))`).
 - **Uploader CLI (`memorias3-uploader`):** no positional path on a terminal launches the
   bordered setup wizard: input path, recursive toggle, mode (`Append`/`Overwrite`/
-  `Fresh`), and brightness/contrast/sharpness/saturation prompts; it displays the
-  resolved output folder (installed default `/opt/memorias3/photos`), display format,
-  mode, recursive flag, dithering and adjustment values in the setup/upload/final boxes. Relative `photos_dir`/`db_path` from
+  `Fresh`), and brightness/contrast/sharpness/saturation prompts (defaults Brightness
+  `1.10` / Contrast `1.20` / Sharpness `1.30` / Saturation `1.30`, up to two decimals;
+  `1.00` = unchanged); it displays the resolved output folder (installed default
+  `/opt/memorias3/photos`), display format, mode, recursive flag and adjustment values
+  in the setup/upload/final boxes. Relative `photos_dir`/`db_path` from
   `config.ini` resolve relative to the config file's directory (so running from any cwd
   writes to `/opt/memorias3/photos` and `/opt/memorias3/data/ukukhumbula.db`). CLI
   `--fresh`/`Fresh` mode calls `reset_photo_library`: deletes all files in `photos_dir`
@@ -395,24 +397,39 @@ before exiting cleanly.
   Each file is uploaded through an isolated worker subprocess (`isolate_files=True`,
   300 s timeout); worker kills (SIGKILL/OOM) and unexpected exceptions become per-file
   `UploadFailure`s and the batch continues. Final TUI and plain reports show counts plus
-  all failed filenames/reasons.
+  all failed filenames/reasons. SIGINT/SIGTERM set a shared stop event; the active worker
+  subprocess is terminated/waited, the batch returns `UploadReport(cancelled=True)`, keeps
+  completed files, shows an interrupted TUI/plain summary, and exits code 0. Web UI
+  Cancel upload aborts the current fetch via `AbortController`, stops the batch loop,
+  keeps completed files/selection, and resets controls; server `_write_body` ignores
+  BrokenPipe/ConnectionReset from cancelled requests. Web `POST /api/upload` uses the
+  same `PhotoUploader` options as the CLI: `brightness`/`contrast`/`sharpness`/
+  `saturation` default `1.10`/`1.20`/`1.30`/`1.30`, `overwrite=0|1`, and `fresh=1` (resets the library once
+  before that upload via shared `_reset_photo_library`, clearing files/rows/image
+  cache/history); it runs `isolate_files=True` so each web file is converted in the
+  same isolated worker subprocess with the same 300s timeout/OOM/kill error reporting
+  as the CLI batch. The web UI fresh batch still confirms and calls
+  `POST /api/library/reset` once before uploading all selected files.
 - **Generic panel detection (`panel.py`):** `inspect_driver()` parses the selected
   driver's `waveshare_epd/<driver>.py` source (any installed/custom driver) for
   `putpalette` (exact RGB palette), two-buffer `display(black, red)`, `getbuffer_4Gray`,
   or `convert('1')` mono conversion; known bundled panels have fallbacks if source isn't
-  on `sys.path`. Uploader picks MONO / BWR / GRAY4 / COLOR6 / COLOR7 / generic PALETTE /
-  RGB automatically; no extra install-time palette question needed (config `color_mode`
-  still allows explicit overrides).
-- **Photo quality pipeline (`epaper.py`):** EPD7IN3E is E Ink Spectra 6 (6 colours);
-  correct Waveshare sheet is `6-color.act` (black, white, yellow, red, blue, green),
-  not the 7-colour `N-color.act`. Pipeline: ICC profile → sRGB (Display P3 iPhones),
-  LANCZOS fit/crop, defaults brightness 1.0/contrast 1.2/sharpness 1.3/saturation 1.3
-  (user-adjustable; sharpness applied), dithering to exact palette RGB values, then
-  24-bit RGB BMP output. Default dither is Atkinson forward-only (cleaner, less noise);
-  `--dither floyd` is Pillow Floyd–Steinberg (Waveshare manual recommendation) and
-  `none` posterizes. `DisplayFormat.COLOR6` for `epd7in3e` (E6); exact palette output
-  ensures display driver quantization is a no-op (no double-dither). Web upload options
-  mirror CLI defaults + `dither` select; `/api/upload?...&dither=atkinson|floyd|none`.
+  on `sys.path`. The detected format labels the configured display (MONO / BWR / GRAY4 /
+  COLOR6 / COLOR7 / generic PALETTE / RGB); no extra install-time palette question is
+  needed (config `color_mode` still allows explicit overrides). Uploads themselves are
+  full-colour JPEGs and the display layer/driver quantizes to the panel palette or
+  dithers to B/W/BWR when showing.
+- **Photo pipeline (matches original ImageProcessor):** ICC profile → sRGB (Display P3
+  iPhones), center-crop/LANCZOS fit to panel resolution, optional adjustments in order
+  saturation/colour → brightness → contrast → sharpness where each CLI/Web/API value is
+  a Pillow enhancement factor directly (`1.00` = unchanged, `1.10` = +10%, `0.90` = -10%,
+  displayed up to two decimals; defaults Brightness `1.10` / Contrast `1.20` / Sharpness
+  `1.30` / Saturation `1.30`; `0` = black/flat/gray where applicable), then save as
+  **full-colour JPEG** (`.jpg`, quality 95) — no uploader-side palette quantization or
+  dithering. The old `epaper.py` palette/dithering helpers stay available for direct
+  utility tests/experiments, but photo files are JPEG and the panel driver applies its
+  own ink palette at display time. Web upload options mirror CLI defaults (sliders at
+  `1.10`/`1.20`/`1.30`/`1.30`, two-decimal step `0.01`, no dither select).
 - **Empty library / no photos screen:** if there are no visible photos, after the
   banner (if enabled) the app shows a simple plain message **"No photos found" /
   "Add photos to get started"** (plain centered regular-weight Alkatra text, panel
@@ -667,7 +684,7 @@ src/ukukhumbula/
   init_library.py   `python -m ukukhumbula.init_library` CLI used by install-deps (empty photos dir + DB settings)
   epaper.py         6-color.act / N-color palettes, ICC->sRGB, Atkinson/Floyd-Steinberg dithering
   panel.py          generic driver-source inspection (palette/B&W/BWR/gray4 capabilities)
-  uploader.py       generic uploader (formats/HEIC/RAW loader, adjustments, palette/BMP conversion, DB rows, isolated worker, fresh reset)
+  uploader.py       generic uploader (formats/HEIC/RAW loader, full-colour JPEG conversion, adjustments, DB rows, isolated worker, fresh reset)
   upload.py         `python -m ukukhumbula.upload` CLI TUI/wizard, modes (append/overwrite/fresh), path resolving, failure summary
   slideshow.py      slideshow loop (DB interval, display show/sleep, sleep screen/forced sleep, single-photo mode, no-photos message 300s then clear+exit, cleanup)
   logging_setup.py  console + daily rotating file log, ISO-8601 UTC format, 7-day retention
@@ -684,7 +701,7 @@ tests/
   test_photos.py    photo scanning/loading tests
   test_photo_library.py  schema, empty/init sync, timestamps, settings, selection/count tests
   test_init_library.py  install-time empty library CLI tests
-  test_upload.py    uploader formats/adjustments/palettes/collisions/DB ids + upload CLI tests
+  test_upload.py    uploader formats/full-colour JPEG/adjustments/collisions/DB ids + upload CLI tests
   test_slideshow.py slideshow loop, DB interval, no-photos 300s message/exit, error handling, cleanup tests
   test_logging_setup.py  format, rotation settings, 7-day pruning, handler replacement
 config.ini          app config: [display] driver, width, height, color_mode; [slideshow] photos_dir, db_path

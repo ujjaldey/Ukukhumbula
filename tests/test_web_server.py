@@ -115,10 +115,13 @@ def test_web_server_starts_on_ephemeral_port_and_serves_ui(web) -> None:
     assert "<title>Memorias3</title>" in html
     assert "Ukukhumbula — Photo Frame" not in html
     assert "refreshPhotoLive" in html
-    assert "showHistoryEntry" in html
-    assert "status.history_index === target.historyIndex" in html
+    assert "showHistoryEntry" not in html
+    assert "openHistoryPhotoModal" in html
+    assert 'card.addEventListener("click", () => openHistoryPhotoModal(entry))' in html
     assert "modal-display-count" in html
     assert 'state.activeSection === "photos") refreshPhotoLive()' in html
+    assert 'photo-modal").addEventListener("shown.bs.modal", () => { refreshStatus(); })' in html
+    assert 'refreshStatus();\n    if (state.activeSection === "photos") refreshPhotoLive();' in html
     assert 'id="btn-favorites-only"' in html
     assert 'id="set-favorites-hours" name="favorites_only_hours"' in html
     assert 'id="set-order" name="slideshow_order"' in html
@@ -184,10 +187,22 @@ def test_web_server_starts_on_ephemeral_port_and_serves_ui(web) -> None:
     assert '" (Active)"' in html
     assert "upload-actions" in html and "overwrite-row" in html
     assert 'id="upload-output-dir"' in html
-    assert 'id="dither"' in html and 'value="atkinson" selected' in html
-    assert 'id="contrast" min="0" max="2" step="0.05" value="1.2"' in html
-    assert 'id="sharpness" min="0" max="2" step="0.05" value="1.3"' in html
-    assert 'id="saturation" min="0" max="2" step="0.05" value="1.3"' in html
+    assert 'id="dither"' not in html
+    assert "upload-preview-fallback" in html
+    assert "canPreviewInBrowser" in html
+    assert '["jpg", "jpeg", "png", "webp", "gif", "bmp", "avif"].includes(ext)' in html
+    assert 'img.alt = ""' in html
+    assert 'id="brightness" min="0" max="2" step="0.01" value="1.1"' in html
+    assert 'id="contrast" min="0" max="2" step="0.01" value="1.2"' in html
+    assert 'id="sharpness" min="0" max="2" step="0.01" value="1.3"' in html
+    assert 'id="saturation" min="0" max="2" step="0.01" value="1.3"' in html
+    assert 'id="val-brightness">1.10<' in html
+    assert 'id="val-contrast">1.20<' in html
+    assert 'id="val-sharpness">1.30<' in html
+    assert 'id="val-saturation">1.30<' in html
+    assert 'id="btn-cancel-upload"' in html and "Cancelling…" in html
+    assert "AbortController" in html and "uploadCancelled" in html
+    assert "Cancelled: " in html
     assert 'id="upload-mode-append"' in html and 'value="append"' in html
     assert 'id="upload-mode-overwrite"' in html and 'value="overwrite"' in html
     assert 'id="upload-mode-fresh"' in html and 'value="fresh"' in html
@@ -279,8 +294,11 @@ def test_web_server_starts_on_ephemeral_port_and_serves_ui(web) -> None:
     assert "async function openCurrentPhotoModal()" in html
     assert 'api("/api/photos/" + photoId)' in html
     assert "renderPhotoModal(data.photo, { currentOnly: true })" in html
-    assert '"btn-show-now": slideshow && !state.modalCurrentOnly' in html
+    assert '"btn-show-now": slideshow && !state.modalCurrentOnly && !modalShowingCurrent' in html
     assert "modalCurrentOnly: false" in html
+    assert "modalShowingCurrent" in html
+    assert "state.modalPhotoId = photo.id" in html
+    assert "renderPhotoModal(data.photo, { currentOnly: entry.current === true })" in html
     assert "bootstrap" in html.lower()
     assert "font-awesome" in html.lower()
     assert 'name="viewport"' in html
@@ -292,7 +310,7 @@ def test_web_status_settings_and_photos_endpoints(web) -> None:
     status, payload = _json(server, "GET", "/api/status")
     assert status == 200
     assert payload["version"] == server.version
-    assert payload["display"]["driver"] == "epd5in65f"
+    assert payload["display"]["driver"] == "epd7in3e"
     assert payload["display"]["width"] == 40
     assert payload["display"]["color_mode"] == "color"
     assert payload["slideshow"]["mode"] == "idle"
@@ -475,30 +493,31 @@ def test_web_upload_converts_photo_and_inserts_db_row(web) -> None:
     status, response, _ = _request(
         server,
         "POST",
-        "/api/upload?filename=web_photo.png&brightness=1.1&contrast=1.0"
-        "&sharpness=1.0&saturation=1.0",
+        "/api/upload?filename=web_photo.png&brightness=1.1&contrast=1.0&sharpness=1.0&saturation=1.0",
         data,
         {"Content-Type": "application/octet-stream"},
     )
     payload = json.loads(response.decode("utf-8"))
     assert status == 201, payload
     assert payload["photo"]["id"] == 1
-    assert payload["photo"]["filename"] == "web_photo.bmp"
+    assert payload["photo"]["filename"] == "web_photo.jpg"
     assert payload["photo"]["thumbnail_url"] == "/api/photos/1/thumbnail"
     assert payload["photo"]["preview_url"] == "/api/photos/1/preview"
-    out_path = Path(config.slideshow.photos_dir) / "web_photo.bmp"
+    out_path = Path(config.slideshow.photos_dir) / "web_photo.jpg"
     assert out_path.is_file()
     with Image.open(out_path) as image:
+        assert image.format == "JPEG"
+        assert image.mode == "RGB"
         assert image.size == (40, 30)
     connection = open_library(config.slideshow.db_path)
     try:
         items = list_photos(connection)
     finally:
         connection.close()
-    assert [(item.id, item.filename) for item in items] == [(1, "web_photo.bmp")]
+    assert [(item.id, item.filename) for item in items] == [(1, "web_photo.jpg")]
 
     status, error = _json(server, "GET", "/api/photos")
-    assert status == 200 and error["photos"][0]["filename"] == "web_photo.bmp"
+    assert status == 200 and error["photos"][0]["filename"] == "web_photo.jpg"
     assert error["photos"][0]["thumbnail_url"] == "/api/photos/1/thumbnail"
 
 
@@ -515,7 +534,7 @@ def test_web_upload_skips_vertical_and_rejects_bad_inputs(web) -> None:
     assert status == 400
     assert payload["skipped"] is True
     assert "vertical photo skipped" in payload["error"]
-    assert not (Path(config.slideshow.photos_dir) / "vertical.bmp").exists()
+    assert not (Path(config.slideshow.photos_dir) / "vertical.jpg").exists()
 
     status, data, _ = _request(server, "POST", "/api/upload?filename=bad.png", b"not an image")
     assert status == 400 and "cannot decode" in json.loads(data.decode())["error"]
@@ -534,10 +553,14 @@ def test_web_upload_skips_vertical_and_rejects_bad_inputs(web) -> None:
     status, data, _ = _request(
         server,
         "POST",
-        "/api/upload?filename=bad.png&dither=bogus",
-        _png_bytes(),
+        "/api/upload?filename=small.png",
+        _png_bytes("green", (20, 15)),
+        {"Content-Type": "application/octet-stream"},
     )
-    assert status == 400 and "dither" in json.loads(data.decode())["error"]
+    small = json.loads(data.decode())
+    assert status == 400
+    assert small["skipped"] is True
+    assert "dimensions too small" in small["error"]
 
 
 def test_web_reset_photo_library_clears_photos_and_rows(web) -> None:
@@ -551,6 +574,9 @@ def test_web_reset_photo_library_clears_photos_and_rows(web) -> None:
     connection = open_library(config.slideshow.db_path)
     set_setting(connection, "interval_minutes", "4")
     connection.close()
+    status, old_thumb, old_headers = _request(server, "GET", "/api/photos/1/thumbnail")
+    assert status == 200 and old_headers["Cache-Control"] == "private, no-cache"
+    old_etag = old_headers["ETag"]
 
     status, data, _ = _request(server, "POST", "/api/library/reset")
     payload = json.loads(data.decode("utf-8"))
@@ -563,10 +589,37 @@ def test_web_reset_photo_library_clears_photos_and_rows(web) -> None:
         assert get_setting(connection, "interval_minutes") == "4"
     finally:
         connection.close()
+    # Fresh upload reuses photo id=1; revalidation must return the new image, not
+    # a browser-cached thumbnail/preview from the old library. The web endpoint
+    # supports the same fresh flag as the CLI script (isolated worker included).
+    status, response, _ = _request(
+        server,
+        "POST",
+        "/api/upload?filename=one.png&fresh=1",
+        _png_bytes("blue", (60, 40)),
+        {"Content-Type": "application/octet-stream"},
+    )
+    assert status == 201, response
+    uploaded = json.loads(response.decode("utf-8"))
+    assert uploaded["photo"]["id"] == 1
+    assert uploaded["photo"]["filename"] == "one.jpg"
+    status, new_thumb, new_headers = _request(
+        server,
+        "GET",
+        "/api/photos/1/thumbnail",
+        headers={"If-None-Match": old_etag},
+    )
+    assert status == 200
+    assert new_headers["ETag"] != old_etag
+    assert new_headers["Cache-Control"] == "private, no-cache"
+    assert new_thumb != old_thumb
+    with Image.open(io.BytesIO(new_thumb)) as thumb:
+        r, g, b = thumb.convert("RGB").getpixel((10, 10))
+    assert b > r and b > g
     status, status_payload = _json(server, "GET", "/api/status")
     assert status == 200
     assert status_payload["photos_dir"] == config.slideshow.photos_dir
-    assert status_payload["photos_count"] == 0
+    assert status_payload["photos_count"] == 1
 
 
 def test_web_not_found_and_method_routes(web) -> None:
@@ -609,7 +662,7 @@ def test_web_photos_pagination_search_and_thumbnails(web) -> None:
 
     status, payload = _json(server, "GET", "/api/photos?search=beach")
     assert payload["total"] == 2
-    assert [p["filename"] for p in payload["photos"]] == ["beach_1.bmp", "beach_2.bmp"]
+    assert [p["filename"] for p in payload["photos"]] == ["beach_1.jpg", "beach_2.jpg"]
 
     status, payload = _json(server, "GET", "/api/photos/1")
     assert status == 200 and payload["photo"]["id"] == 1
@@ -618,7 +671,7 @@ def test_web_photos_pagination_search_and_thumbnails(web) -> None:
     assert status == 404 and "photo not found" in error["error"]
 
     status, payload = _json(server, "GET", "/api/photos?search=3")
-    assert payload["total"] == 1 and payload["photos"][0]["filename"] == "mountain.bmp"
+    assert payload["total"] == 1 and payload["photos"][0]["filename"] == "mountain.jpg"
 
     status, payload = _json(server, "GET", "/api/photos?page=99&page_size=2")
     assert payload["page"] == 3
@@ -629,7 +682,7 @@ def test_web_photos_pagination_search_and_thumbnails(web) -> None:
     status, data, headers = _request(server, "GET", "/api/photos/1/thumbnail")
     assert status == 200
     assert headers["Content-Type"] == "image/jpeg"
-    assert headers["Cache-Control"] == "private, max-age=3600"
+    assert headers["Cache-Control"] == "private, no-cache"
     etag = headers["ETag"]
     assert etag
     with Image.open(io.BytesIO(data)) as thumb:
@@ -650,10 +703,10 @@ def test_web_photos_pagination_search_and_thumbnails(web) -> None:
     assert status == 200 and payload["total"] == 5 and payload["filter"] == "all"
     status, payload = _json(server, "GET", "/api/photos?filter=hidden")
     assert status == 200 and payload["total"] == 1 and payload["filter"] == "hidden"
-    assert [p["filename"] for p in payload["photos"]] == ["beach_1.bmp"]
+    assert [p["filename"] for p in payload["photos"]] == ["beach_1.jpg"]
     status, payload = _json(server, "GET", "/api/photos?filter=favorite")
     assert status == 200 and payload["total"] == 2 and payload["filter"] == "favorite"
-    assert [p["filename"] for p in payload["photos"]] == ["beach_1.bmp", "beach_2.bmp"]
+    assert [p["filename"] for p in payload["photos"]] == ["beach_1.jpg", "beach_2.jpg"]
     status, payload = _json(server, "GET", "/api/photos?filter=hidden&search=beach")
     assert payload["total"] == 1
     status, payload = _json(server, "GET", "/api/photos?filter=unknown")

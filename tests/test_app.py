@@ -85,9 +85,9 @@ def test_run_shows_db_banner_then_slideshow_and_cleans_up(
     assert result is None
     assert "Hello, Pi!" in caplog.text
     assert f"host={platform.node()}" in caplog.text
-    assert "display=epd5in65f size=32x16 color_mode=auto" in caplog.text
+    assert "display=epd7in3e size=32x16 color_mode=auto" in caplog.text
     assert "banner: enabled for 0.01s" in caplog.text
-    assert "banner: showing for 0.01s on epd5in65f" in caplog.text
+    assert "banner: showing for 0.01s on epd7in3e" in caplog.text
     assert "banner: done; cleaning up display" in caplog.text
     assert (
         "slideshow: showing a.png (id=" in caplog.text

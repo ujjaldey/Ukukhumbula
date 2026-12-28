@@ -16,13 +16,13 @@ _Last updated: 2026-12-26_
   RST=GPIO17, BUSY=GPIO24; DIN/MOSI pin 19, CLK pin 23, CS pin 24), driver
   `waveshare_epd.epd5in65f` (`EPD`, methods `init/Clear/getbuffer/display/sleep`).
   The panel is selectable in **`config.ini`** (`[display] driver`, `width`, `height`;
-  default dev panel `epd5in65f` 600×448) so any Waveshare e-Paper panel can be used;
+  default dev panel `epd7in3e` 800×480) so any Waveshare e-Paper panel can be used;
   the installer, doctor and app read that config.
 - **Current phase:** Phase 1 in progress — display hardware, configurable display
   selection, dependencies, the **banner screen** and the **photo slideshow + SQLite
   photo library** are implemented. Hardware/banner were verified on the Pi earlier
   (Pi 4 Model B Rev 1.4, Debian 13 trixie, Python 3.13.5, SPI enabled, user in
-  `spi`/`gpio` groups); slideshow/library/no-photos/uploader changes are covered by **252 local tests**
+  `spi`/`gpio` groups); slideshow/library/no-photos/uploader changes are covered by **255 local tests**
   and need a final Pi run.
   - **Banner** (only shown when DB setting `show_banner` is true; first-run seed is
     currently false for now though intended seed is true): centred single-column in
@@ -78,18 +78,19 @@ _Last updated: 2026-12-26_
     `UploadCommand` in `upload.py`; Pi wrapper `scripts/rpi/memorias3-uploader`.
     Converts supported inputs (`jpg/jpeg/png/webp/bmp/gif/tiff/ppm/tga/pcx/ico/dds/jp2`,
     HEIC/HEIF/AVIF via optional `pillow-heif`, RAW/DNG via optional `rawpy`) to
-    display-ready 24-bit RGB BMPs at configured width×height + panel format (`mono`,
-    `bwr`, `gray4`, `color6` exact Waveshare `6-color.act` E6 palette for `epd7in3e`,
-    `color7` for `epd5in65f`/`epd7in3f`/`epd4in01f`; `auto` detects two-plane BWR
-    drivers; unknown `color`/`auto` keeps RGB), ICC→sRGB colour management, center-crops
-    to panel resolution, **skips vertical/portrait images with a message**, applies
-    `--brightness/--contrast/--sharpness/--saturation` (CLI/Web defaults 1.0/1.2/1.3/1.3),
-    dithers (`--dither atkinson` default / `floyd` Waveshare FS / `none`) via `epaper.py`,
-    writes 24-bit BMP to `photos/` with collision `_2`/`_3` naming or `--overwrite`, inserts/keeps DB `photos` rows (`register_photo`,
-    `get_photo_id`) and reports each photo's DB `id`; CLI output/log lines include
-    `id=<n>`. Slideshow `showing` log (with `id`) is emitted **before** updating the
-    display. CLI uploader has a bordered setup wizard when run with no path (input,
-    recursive, Append/Overwrite/Fresh modes, brightness/contrast/sharpness/saturation, dithering),
+    display-sized **full-colour JPEG** files matching the original ImageProcessor logic
+    (ICC→sRGB, center-crop/LANCZOS fit to panel width×height; adjustments in order
+    saturation/colour -> brightness -> contrast -> optional sharpness as factors with
+    defaults **Brightness 1.10 / Contrast 1.20 / Sharpness 1.30 / Saturation 1.30**
+    (up to two decimals; `1.00` = unchanged); no uploader-side
+    palette/BMP conversion), **skips
+    vertical/portrait and too-small (both dimensions) images with a message**, writes
+    `.jpg` to `photos/` with collision `_2`/`_3` naming or `--overwrite`, inserts/keeps
+    DB `photos` rows (`register_photo`, `get_photo_id`) and reports each photo's DB `id`;
+    CLI output/log lines include `id=<n>`. Slideshow `showing` log (with `id`) is emitted
+    **before** updating the display. CLI uploader has a bordered setup wizard when run
+    with no path (input, recursive, Append/Overwrite/Fresh modes,
+    brightness/contrast/sharpness/saturation),
     displays resolved output folder (installed `/opt/memorias3/photos`), resolves config
     relative paths from config dir, isolates each file in a worker subprocess with
     per-file error/OOM reporting and full failed-filename summary; Fresh mode clears all
@@ -345,15 +346,15 @@ All development code must follow these rules (tracked as `R-CODE-1..5` in
 - `src/ukukhumbula/sleep_schedule.py` — `SleepSchedule` dataclass: HH:MM parsing/validation, local window activity incl. overnight, `next_end(now)`, `seconds_until_end(now)`.
 - `src/ukukhumbula/epaper.py` — Waveshare `6-color.act`/`N-color` palettes, ICC→sRGB conversion, recommended e-ink enhancement defaults, Atkinson/Floyd–Steinberg/none dithering to exact palette RGB.
 - `src/ukukhumbula/panel.py` — generic driver-source inspection (`putpalette` RGB palette, two-plane BWR, 4-gray, mono `convert('1')`) with bundled-panel fallbacks; selecting display in installer/config is the single source of truth.
-- `src/ukukhumbula/uploader.py` — generic class-based photo uploader service (formats loader with EXIF-based early vertical skip/lower-memory decoding, ICC/colour adjustments, palette/BMP conversion, DB registration, isolated per-file CLI worker mode, `fresh` reset via `reset_photo_library`).
-- `src/ukukhumbula/upload.py` — `UploadCommand` CLI (`python -m ukukhumbula.upload`): bordered TUI with setup wizard (input path, recursion, Append/Overwrite/Fresh mode, brightness/contrast/sharpness/saturation, dithering, Output folder shown), worker progress/failure summary listing all failed filenames, config-dir-relative output paths.
+- `src/ukukhumbula/uploader.py` — generic class-based photo uploader service (formats loader with EXIF-based early vertical skip/lower-memory decoding, ICC/colour adjustments, full-colour JPEG conversion, DB registration, isolated per-file CLI worker mode, `fresh` reset via `reset_photo_library`).
+- `src/ukukhumbula/upload.py` — `UploadCommand` CLI (`python -m ukukhumbula.upload`): bordered TUI with setup wizard (input path, recursion, Append/Overwrite/Fresh mode, brightness/contrast/sharpness/saturation defaults 1.10/1.20/1.30/1.30, two decimals), Output folder shown), worker progress/failure summary listing all failed filenames, config-dir-relative output paths.
 - `scripts/rpi/memorias3-uploader` — Pi wrapper for the upload tool.
 - `src/ukukhumbula/logging_setup.py` — `setup_logging()`, `prune_old_logs()`,
   `log_file_from_env()`, `IsoUtcFormatter`, `LOG_FORMAT`, `LOG_RETENTION_DAYS = 7`
   (`backupCount = 6` daily backups), `UKK_LOG_FILE` / `UKK_LOG_DIR`.
-- `config.ini` — app config; `[display] driver = epd5in65f`, `width = 600`,
-  `height = 448`, `color_mode = auto`, `[web] host/port/hostname`, `[heartbeat] enabled/pin`; banner defaults 5 s/show_banner true;
-  default dev panel Waveshare 5.65" F; change for any Waveshare panel).
+- `config.ini` — app config; `[display] driver = epd7in3e`, `width = 800`,
+  `height = 480`, `color_mode = auto`, `[web] host/port/hostname`, `[heartbeat] enabled/pin`; banner defaults 5 s/show_banner true;
+  default dev panel Waveshare 7.3" E (`epd7in3e`); change for any Waveshare panel).
 - `assets/fonts/` — single bundled OFL font: `Alkatra.ttf` (variable 400–700) +
   `Alkatra-OFL.txt`. No other fonts in the app.
 - `tests/conftest.py` — autouse logging-handler cleanup fixture + `RecordingDisplay`
@@ -423,7 +424,7 @@ All development code must follow these rules (tracked as `R-CODE-1..5` in
   docs assertions.
 - Display selection lives only in `config.ini` `[display]` (`driver`, `width`,
   `height`), parsed by `config.py`; don't hardcode a panel/driver in app logic. The
-  dev default is `epd5in65f` 600×448. Any Waveshare `waveshare_epd` driver can be
+  dev default is `epd7in3e` 800×480. Any Waveshare `waveshare_epd` driver can be
   selected; after changing it, run `make install-deps` + `make doctor` and update
   README/tests/config docs. Never hardcode panel dimensions in the install script.
 - **Git:** never commit unless the user explicitly asks; ask before every commit.
@@ -1031,17 +1032,85 @@ All development code must follow these rules (tracked as `R-CODE-1..5` in
   BWR (epd7in5b_V2), COLOR6 (epd7in3e), COLOR7 (epd5in65f), generic PALETTE for other
   palette drivers, RGB fallback. Installer/config still only asks display
   driver/size/color_mode (no redundant palette prompt); tested all bundled panels +
-  custom fake drivers. **252 tests pass**, lint clean.
+  custom fake drivers. **254 tests pass**, lint clean.
 - **2026-12-28 — all bundled displays verified through uploader (uncommitted):**
   Integration test covers all five installer-menu panels end-to-end through
   `PhotoUploader` (epd7in3e->COLOR6 6-color BMP, epd5in65f->COLOR7 7-color BMP,
   epd7in5_V2/epd2in13_V3->MONO 1-bit BMP, epd7in5b_V2->BWR 3-color BMP), each valid
-  24-bit BMP at configured dimensions with exact palette colors. **252 tests pass**,
+  24-bit BMP at configured dimensions with exact palette colors. **254 tests pass**,
   lint clean.
-- **2026-12-28 — calibrated panel palettes for dithering (uncommitted):** Added
+- **2026-12-28 — calibrated panel palettes for dithering (committed 785f726):** Added
   measured-appearance target palettes (`E6_CALIBRATED_PALETTE` from
   epdoptimize `aitjcize-spectra6`; `ACEP_CALIBRATED_PALETTE` from `acep`) used for
   dithering/matching while exporting pure device palette colors for BMP/driver
   (`quantize_to_device_palette`). Fixes washed/inaccurate colors caused by dithering
-  against ideal RGB rather than actual muted e-ink colors. **252 tests pass**, lint
+  against ideal RGB rather than actual muted e-ink colors. **254 tests pass**, lint
   clean.
+- **2026-12-28 — uploader/web interruption + 1.0 defaults (uncommitted):** All
+  brightness/contrast/sharpness/saturation defaults are 1.0 in CLI, wizard, Web UI and
+  server. CLI handles SIGINT/SIGTERM via shared stop event: worker subprocess is
+  terminated/waited, already-completed files kept, `UploadReport(cancelled=True)`,
+  interrupted TUI/plain summary, exit code 0. TUI cancelled screen uses yellow warning.
+  Web UI adds **Cancel upload** button (AbortController aborts current request, stops
+  loop, keeps completed files/selection, resets buttons); server write path ignores
+  BrokenPipe/ConnectionReset from cancelled browser requests. **254 tests pass**, lint
+  clean.
+- **2026-12-28 — uploader matches ImageProcessor (JPEG), zero defaults, CI fix
+  (uncommitted):** Reworked `uploader.py`/`upload.py`/`web_server.py`/`web_ui.html` to
+  match the original Memorias ImageProcessor: center-crop/resize to panel, enhancements
+  in saturation→brightness→contrast (optional sharpness) order, skip too-small photos,
+  write full-colour **JPEG** `.jpg` files (no upload-time palette/dither/BMP); display
+  driver applies panel palette at display time. All adjustment defaults are 0.0
+  (0 = unchanged; Pillow factor 1 + offset); CLI/wizard/TUI/Web sliders and docs
+  updated, dither controls removed from upload UI/CLI. Fixed CI flake: `cli.py` signal
+  handler no longer logs (avoids logging-lock deadlock) and logs received signal after
+  cleanup; fixed ruff SIM105 in upload/web. **255 tests pass**, lint clean.
+- **2026-12-28 — HEIC upload preview placeholder (uncommitted):** Web upload selected-file
+  previews now only use browser `blob:` thumbnails for browser-decodable formats
+  (jpg/jpeg/png/webp/gif/bmp/avif); HEIC/HEIF/RAW/TIFF and failed image loads show a
+  Font Awesome placeholder icon with `alt=""`, so the filename no longer renders twice
+  as broken-image alt text + caption. Upload result thumbnails still use the converted
+  server JPEG.
+- **2026-12-28 — adjustment factors back to 1.0 / one decimal (uncommitted):**
+  Brightness/contrast/sharpness/saturation are Pillow ImageEnhance factors directly,
+  default `1.0` (1.0 = unchanged, 1.1 = +10%, 0.9 = -10%; validation finite >= 0),
+  displayed with one decimal in CLI help/wizard/TUI/plain output and Web UI sliders
+  (min 0, max 2, step 0.1, value 1, labels 1.0). Docs/tests updated. **255 tests pass**,
+  lint clean.
+- **2026-12-28 — adjustment factors allow two decimals (uncommitted):** Defaults and
+  display values now use two decimals (`1.00`) in CLI help/wizard/TUI/plain output and
+  Web UI sliders (min 0, max 2, step 0.01, value 1, labels 1.00, JS toFixed(2));
+  inputs like `1.05` / `0.95` are supported. **255 tests pass**, lint clean.
+- **2026-12-28 — fix modal buttons stuck disabled (uncommitted):** Photos page now
+  refreshes `/api/status` every 3 s (alongside `refreshPhotoLive`) and refreshes status
+  whenever the photo modal opens, so stale `phase: loading` no longer keeps all modal
+  buttons (Show now, favorite, visibility) disabled until a hard refresh. **255 tests
+  pass**, lint clean.
+- **2026-12-28 — fix stale thumbnails/previews after Fresh upload (uncommitted):**
+  Thumbnail/preview responses now use `Cache-Control: private, no-cache` (keeping
+  ETag/If-None-Match 304 and the server-side bounded image cache) instead of
+  `max-age=3600`. Fresh uploads reset photo ids to 1, so browsers could reuse a
+  previously cached `/api/photos/1/thumbnail` or `/preview` for an hour, making the
+  list thumbnail differ from the new actual photo/modal preview. Now browsers
+  revalidate every image request (fast 304 when unchanged; new bytes when the file
+  changes via Fresh or Overwrite). Regression test covers reset + new blue photo id=1
+  with old ETag returning new thumbnail bytes. **255 tests pass**, lint clean.
+- **2026-12-28 — CLI/web upload parity (uncommitted):** Web uploads now run each file
+  through the same isolated worker subprocess/timeout/OOM error path as the CLI
+  (`PhotoUploader` refactored into shared `_run_worker`/`_worker_outcome`, new
+  `_upload_bytes_isolated`), and `/api/upload` accepts `fresh=1` resetting the library
+  once via shared `_reset_photo_library` (clears files/rows/image cache/history). The
+  web UI still resets once per Fresh batch through `/api/library/reset`; both paths
+  share the same converter, defaults (1.00), skip rules, naming/overwrite, DB
+  registration, and cancellation behavior. Docs updated. **255 tests pass**, lint clean.
+- **2026-12-28 — photo history opens detail modal (uncommitted):** Clicking/keyboard
+  activating a history thumbnail now opens the same photo-details modal as List Photos
+  (Show now, Favorite, Visibility) after fetching `/api/photos/<id>` instead of
+  immediately calling `show_history`; current photo's Show now is disabled via
+  `modalPhotoId`/`modalShowingCurrent` (also any modal opened for currently displayed
+  photo). Docs/tests updated. **255 tests pass**, lint clean.
+- **2026-12-28 — recommended upload defaults (uncommitted):** All uploaders now default
+  to Brightness `1.10`, Contrast `1.20`, Sharpness `1.30`, Saturation `1.30` (CLI
+  parser/wizard/TUI, `ImageAdjustments`, Web UI sliders, Web server defaults) while
+  still allowing two-decimal factors and `1.00` = unchanged. Docs/tests updated.
+  **255 tests pass**, lint clean.

@@ -139,6 +139,7 @@
   .upload-previews { display: grid; grid-template-columns: repeat(auto-fill, minmax(105px, 1fr)); gap: .6rem; margin-top: .85rem; }
   .upload-preview { background: #11151c; border: 1px solid #262c38; border-radius: .55rem; overflow: hidden; min-width: 0; }
   .upload-preview img { width: 100%; height: 76px; object-fit: cover; display: block; }
+  .upload-preview-fallback { width: 100%; height: 76px; display: flex; align-items: center; justify-content: center; font-size: 1.8rem; color: #64748b; background: #11151c; }
   .upload-preview .name { padding: .35rem .45rem; font-size: .68rem; color: #cbd5e1; }
   .upload-result-row { display: flex; align-items: center; gap: .6rem; min-width: 0; }
   .upload-result-row img { width: 44px; height: 34px; object-fit: cover; border: 1px solid #3b4a5e; border-radius: 0.5rem; flex: 0 0 auto; background: #0b0e13; }
@@ -276,24 +277,16 @@
           <input type="file" id="file-input" multiple accept="image/*,.heic,.heif,.avif,.dng,.cr2,.cr3,.nef,.arw,.orf,.rw2,.raf,.pef,.srw">
           <i class="fa-solid fa-cloud-arrow-up fa-2x text-primary mb-2"></i>
           <div><strong>Choose photos</strong> or drop files here</div>
-          <div class="small text-secondary mt-1">JPG, PNG, WEBP, HEIC/HEIF, RAW/DNG etc. → 24-bit BMP (6-color E6 palette)</div>
+          <div class="small text-secondary mt-1">JPG, PNG, WEBP, HEIC/HEIF, RAW/DNG etc. → full-colour JPEG sized for the panel</div>
           <div class="small text-info mt-2" id="upload-file-count"></div>
         </div>
         <div class="upload-previews" id="upload-previews"></div>
 
         <div class="row g-3 mt-2">
-          <div class="col-12 col-sm-6 col-lg-3"><label class="slider-label">Brightness <span id="val-brightness">1.00</span></label><input class="form-range" type="range" id="brightness" min="0" max="2" step="0.05" value="1"></div>
-          <div class="col-12 col-sm-6 col-lg-3"><label class="slider-label">Contrast <span id="val-contrast">1.20</span></label><input class="form-range" type="range" id="contrast" min="0" max="2" step="0.05" value="1.2"></div>
-          <div class="col-12 col-sm-6 col-lg-3"><label class="slider-label">Sharpness <span id="val-sharpness">1.30</span></label><input class="form-range" type="range" id="sharpness" min="0" max="2" step="0.05" value="1.3"></div>
-          <div class="col-12 col-sm-6 col-lg-3"><label class="slider-label">Saturation <span id="val-saturation">1.30</span></label><input class="form-range" type="range" id="saturation" min="0" max="2" step="0.05" value="1.3"></div>
-          <div class="col-12 col-sm-6 col-lg-3">
-            <label class="slider-label" for="dither">Dithering</label>
-            <select class="form-select form-select-sm" id="dither">
-              <option value="atkinson" selected>Atkinson (cleaner photos)</option>
-              <option value="floyd">Floyd–Steinberg (Waveshare manual)</option>
-              <option value="none">None (posterized)</option>
-            </select>
-          </div>
+          <div class="col-12 col-sm-6 col-lg-3"><label class="slider-label">Brightness <span id="val-brightness">1.10</span></label><input class="form-range" type="range" id="brightness" min="0" max="2" step="0.01" value="1.1"></div>
+          <div class="col-12 col-sm-6 col-lg-3"><label class="slider-label">Contrast <span id="val-contrast">1.20</span></label><input class="form-range" type="range" id="contrast" min="0" max="2" step="0.01" value="1.2"></div>
+          <div class="col-12 col-sm-6 col-lg-3"><label class="slider-label">Sharpness <span id="val-sharpness">1.30</span></label><input class="form-range" type="range" id="sharpness" min="0" max="2" step="0.01" value="1.3"></div>
+          <div class="col-12 col-sm-6 col-lg-3"><label class="slider-label">Saturation <span id="val-saturation">1.30</span></label><input class="form-range" type="range" id="saturation" min="0" max="2" step="0.01" value="1.3"></div>
         </div>
 
         <div class="mt-3 overwrite-row">
@@ -310,6 +303,7 @@
         </div>
         <div class="d-flex flex-wrap align-items-center gap-3 mt-2 upload-actions">
           <button class="btn btn-primary fw-semibold" id="btn-upload"><i class="fa-solid fa-upload me-2"></i>Upload selected photos</button>
+          <button class="btn btn-outline-warning fw-semibold" id="btn-cancel-upload" disabled><i class="fa-solid fa-stop me-2"></i>Cancel upload</button>
           <span class="small text-secondary" id="upload-progress"></span>
         </div>
         <ul class="list-group upload-results mt-3" id="upload-results"></ul>
@@ -526,6 +520,8 @@
     status: null,
     settingsLoaded: false,
     uploading: false,
+    uploadAbort: null,
+    uploadCancelled: false,
     actionBusy: false,
     busyAction: null,
     refreshingPage: false,
@@ -536,6 +532,7 @@
     nextChangeAt: null,
     nextChangeRemaining: null,
     modalCurrentOnly: false,
+    modalPhotoId: null,
     photos: { page: 1, pageSize: 60, search: "", filter: "all", totalPages: 1, total: 0 },
     activeSection: "status"
   };
@@ -593,13 +590,12 @@
       card.className = "history-item" + (isCurrent ? " current" : "");
       card.tabIndex = 0;
       card.setAttribute("role", "button");
-      card.setAttribute("aria-label", "Show history photo " + entry.filename);
-      const historyIndex = items.length - 1 - index;
-      card.addEventListener("click", () => showHistoryEntry(entry, historyIndex, index));
+      card.setAttribute("aria-label", "Open history photo " + entry.filename);
+      card.addEventListener("click", () => openHistoryPhotoModal(entry));
       card.addEventListener("keydown", (event) => {
         if (event.key === "Enter" || event.key === " ") {
           event.preventDefault();
-          showHistoryEntry(entry, historyIndex, index);
+          openHistoryPhotoModal(entry);
         }
       });
       const img = document.createElement("img");
@@ -634,6 +630,10 @@
     const paused = !!slide && !!slide.paused;
     const slideshow = mode === "slideshow";
     const hasHistory = !!(state.status && state.status.history && state.status.history.length);
+    const currentId = slide && slide.current_photo_id != null ? Number(slide.current_photo_id) : null;
+    const modalShowingCurrent = state.modalPhotoId != null
+      && currentId != null
+      && Number(state.modalPhotoId) === currentId;
     const enabled = {
       "btn-prev": slideshow && hasHistory && !paused,
       "btn-pause": slideshow,
@@ -641,7 +641,7 @@
       "btn-sleep-now": slideshow,
       "btn-wake-now": sleeping,
       "btn-favorites-only": slideshow,
-      "btn-show-now": slideshow && !state.modalCurrentOnly
+      "btn-show-now": slideshow && !state.modalCurrentOnly && !modalShowingCurrent
     };
     for (const id of ACTION_BUTTON_IDS) {
       const btn = $(id);
@@ -1021,42 +1021,14 @@
     catch (err) { toast(err.message, true); }
   }
 
-  async function showHistoryEntry(entry, historyIndex, listIndex) {
-    if (state.actionBusy || !state.status) return;
-    const slide = state.status.slideshow || {};
-    if (slide.mode === "sleep") {
-      toast("Wake up first to browse history", true);
-      return;
-    }
-    if (entry.current === true) return;
-    startAction("show_history", null);
-    const status = state.status;
-    status.slideshow.mode = "slideshow";
-    status.slideshow.current_photo_id = entry.id;
-    status.slideshow.current_filename = entry.filename;
-    status.history = (status.history || []).map((item, index) => ({
-      ...item, current: index === listIndex
-    }));
-    status.history_index = historyIndex;
-    renderStatus(status);
+  async function openHistoryPhotoModal(entry) {
     try {
-      await api("/api/control", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "show_history", index: historyIndex })
-      });
-      await waitForStatus(
-        (data) => data.slideshow.mode === "slideshow"
-          && data.slideshow.current_photo_id === entry.id
-          && data.history_index === historyIndex,
-        30000
-      );
-      toast("Showing photo #" + entry.id);
+      const data = await api("/api/photos/" + entry.id);
+      if (!data.photo) return;
+      renderPhotoModal(data.photo, { currentOnly: entry.current === true });
+      photoModal.show();
     } catch (err) {
       toast(err.message, true);
-      await refreshStatus();
-    } finally {
-      finishAction();
     }
   }
 
@@ -1206,20 +1178,41 @@
     previewUrls = [];
     $("upload-previews").innerHTML = "";
   }
+  function uploadPreviewFallback() {
+    const holder = document.createElement("div");
+    holder.className = "upload-preview-fallback";
+    const icon = document.createElement("i");
+    icon.className = "fa-regular fa-file-image";
+    holder.appendChild(icon);
+    return holder;
+  }
+  function canPreviewInBrowser(file) {
+    const name = (file.name || "").toLowerCase();
+    const ext = name.includes(".") ? name.slice(name.lastIndexOf(".") + 1) : "";
+    return ["jpg", "jpeg", "png", "webp", "gif", "bmp", "avif"].includes(ext);
+  }
   function renderUploadPreviews() {
     const files = Array.from(fileInput.files || []);
     $("upload-file-count").textContent = files.length ? (files.length + " file(s) selected") : "";
     clearUploadPreviews();
     for (const file of files) {
-      const url = URL.createObjectURL(file);
-      previewUrls.push(url);
       const card = document.createElement("div");
       card.className = "upload-preview";
-      const img = document.createElement("img");
-      img.src = url; img.alt = file.name; img.loading = "lazy";
+      if (canPreviewInBrowser(file)) {
+        const url = URL.createObjectURL(file);
+        previewUrls.push(url);
+        const img = document.createElement("img");
+        img.src = url; img.alt = ""; img.loading = "lazy";
+        img.addEventListener("error", () => { img.replaceWith(uploadPreviewFallback()); });
+        card.appendChild(img);
+      } else {
+        // HEIC/HEIF/RAW/TIFF cannot be decoded by browsers; show an icon instead
+        // of a broken image whose alt text duplicates the filename caption.
+        card.appendChild(uploadPreviewFallback());
+      }
       const name = document.createElement("div");
       name.className = "name one-line"; name.textContent = trimImageName(file.name); name.title = file.name;
-      card.append(img, name);
+      card.appendChild(name);
       $("upload-previews").appendChild(card);
     }
   }
@@ -1303,35 +1296,44 @@
       if (!confirmed) return;
     }
     state.uploading = true;
+    state.uploadCancelled = false;
     $("btn-upload").disabled = true;
+    $("btn-cancel-upload").disabled = false;
     let uploaded = 0;
     let skippedCount = 0;
     let failed = 0;
     const base = {
       brightness: $("brightness").value, contrast: $("contrast").value,
       sharpness: $("sharpness").value, saturation: $("saturation").value,
-      overwrite: mode === "overwrite" ? "1" : "0",
-      dither: $("dither").value
+      overwrite: mode === "overwrite" ? "1" : "0"
     };
     try {
       if (mode === "fresh") {
+        const controller = new AbortController();
+        state.uploadAbort = controller;
         try {
-          await api("/api/library/reset", { method: "POST" });
+          await api("/api/library/reset", { method: "POST", signal: controller.signal });
         } catch (err) {
-          failed++;
-          uploadResult("Fresh cleanup failed: " + err.message, "err", null, "Fresh cleanup failed: " + err.message);
-          $("upload-progress").textContent = "Fresh cleanup failed";
-          toast("Fresh cleanup failed", true);
-          return;
+          if (state.uploadCancelled || err.name === "AbortError") {
+            state.uploadCancelled = true;
+          } else {
+            failed++;
+            uploadResult("Fresh cleanup failed: " + err.message, "err", null, "Fresh cleanup failed: " + err.message);
+            $("upload-progress").textContent = "Fresh cleanup failed";
+            toast("Fresh cleanup failed", true);
+            return;
+          }
         }
       }
-      for (let i = 0; i < files.length; i++) {
+      for (let i = 0; i < files.length && !state.uploadCancelled; i++) {
         const file = files[i];
         $("upload-progress").textContent = "Uploading " + (i + 1) + " / " + files.length + "…";
         const params = new URLSearchParams({ filename: file.name, ...base });
+        const controller = new AbortController();
+        state.uploadAbort = controller;
         try {
           const result = await api("/api/upload?" + params.toString(), {
-            method: "POST", headers: { "Content-Type": "application/octet-stream" }, body: file
+            method: "POST", headers: { "Content-Type": "application/octet-stream" }, body: file, signal: controller.signal
           });
           const p = result.photo || {};
           uploaded++;
@@ -1341,6 +1343,7 @@
             "id=" + p.id + " · " + file.name + " → " + p.filename
           );
         } catch (err) {
+          if (state.uploadCancelled || err.name === "AbortError") break;
           const skipped = err.payload && err.payload.skipped;
           if (skipped) skippedCount++; else failed++;
           uploadResult(
@@ -1351,20 +1354,37 @@
           );
         }
       }
-      fileInput.value = ""; renderUploadPreviews();
-      $("upload-progress").textContent = "Finished: " + uploaded + " uploaded, " + skippedCount + " skipped, " + failed + " failed";
-      toast(failed ? "Upload finished with errors" : "Upload finished", failed > 0);
-      await refreshStatus();
-      if (state.activeSection === "photos") await loadPhotos();
+      if (state.uploadCancelled) {
+        $("upload-progress").textContent = "Cancelled: " + uploaded + " uploaded, " + skippedCount + " skipped, " + failed + " failed";
+        toast("Upload cancelled");
+      } else {
+        fileInput.value = ""; renderUploadPreviews();
+        $("upload-progress").textContent = "Finished: " + uploaded + " uploaded, " + skippedCount + " skipped, " + failed + " failed";
+        toast(failed ? "Upload finished with errors" : "Upload finished", failed > 0);
+        await refreshStatus();
+        if (state.activeSection === "photos") await loadPhotos();
+      }
     } finally {
-      state.uploading = false; $("btn-upload").disabled = false;
+      state.uploadAbort = null;
+      state.uploadCancelled = false;
+      state.uploading = false;
+      $("btn-upload").disabled = false;
+      $("btn-cancel-upload").disabled = true;
     }
   }
   $("btn-upload").addEventListener("click", uploadSelected);
+  $("btn-cancel-upload").addEventListener("click", () => {
+    if (!state.uploading) return;
+    state.uploadCancelled = true;
+    if (state.uploadAbort) state.uploadAbort.abort();
+    $("btn-cancel-upload").disabled = true;
+    $("upload-progress").textContent = "Cancelling…";
+  });
 
   // Photos list (paginated + searchable + thumbnails)
   let activePhoto = null;
   const photoModal = new bootstrap.Modal($("photo-modal"));
+  $("photo-modal").addEventListener("shown.bs.modal", () => { refreshStatus(); });
   function metaRow(dl, label, value) {
     const dt = document.createElement("dt");
     dt.className = "col-5";
@@ -1376,6 +1396,7 @@
   }
   function renderPhotoModal(photo, options) {
     activePhoto = photo;
+    state.modalPhotoId = photo.id;
     state.modalCurrentOnly = !!(options && options.currentOnly);
     $("modal-title").textContent = "#" + photo.id + " · " + trimImageName(photo.filename);
     $("modal-title").title = photo.filename;
@@ -1747,8 +1768,8 @@
   setInterval(updateSlideshowStatusDisplay, 1000);
   setInterval(() => {
     if (document.hidden || state.actionBusy) return;
+    refreshStatus();
     if (state.activeSection === "photos") refreshPhotoLive();
-    else refreshStatus();
   }, 3000);
 })();
 </script>
