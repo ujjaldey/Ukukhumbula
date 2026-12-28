@@ -33,6 +33,7 @@ from .epaper import (
     SIX_COLOR_PALETTE,
     icc_to_srgb,
     normalize_dither,
+    quantize_to_device_palette,
     quantize_to_palette,
 )
 from .panel import BWR_PALETTE as _PANEL_BWR_PALETTE
@@ -410,7 +411,9 @@ class DisplayImageConverter:
         if target in (DisplayFormat.COLOR6, DisplayFormat.COLOR7, DisplayFormat.PALETTE):
             palette = self._palette or self.COLOR7_PALETTE
             metric = "e6" if len(palette) <= 6 else "rgb"
-            result = quantize_to_palette(adjusted, palette, dither=self.dither, metric=metric)
+            result = quantize_to_device_palette(
+                adjusted, palette, dither=self.dither, metric=metric
+            )
             adjusted.close()
             return result
         return adjusted

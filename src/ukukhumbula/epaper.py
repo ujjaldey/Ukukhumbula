@@ -77,6 +77,28 @@ SEVEN_COLOR_PALETTE: tuple[tuple[int, int, int], ...] = (
     (255, 128, 0),  # orange
 )
 
+# Measured display appearance used as the dithering/color-matching targets;
+# exported pixels are still the pure device colours above. Based on epdoptimize's
+# measured Spectra 6 (`aitjcize-spectra6`) and ACeP/Gallery (`acep`) palettes.
+E6_CALIBRATED_PALETTE: tuple[tuple[int, int, int], ...] = (
+    (2, 2, 2),  # black   #020202
+    (190, 200, 200),  # white   #BEC8C8
+    (205, 202, 0),  # yellow  #CDCA00
+    (135, 19, 0),  # red     #871300
+    (5, 64, 158),  # blue    #05409E
+    (39, 102, 60),  # green   #27663C
+)
+
+ACEP_CALIBRATED_PALETTE: tuple[tuple[int, int, int], ...] = (
+    (25, 30, 33),  # black   #191E21
+    (241, 241, 241),  # white   #F1F1F1
+    (83, 164, 40),  # green   #53A428
+    (49, 49, 143),  # blue    #31318F
+    (210, 14, 19),  # red     #D20E13
+    (243, 207, 17),  # yellow  #F3CF11
+    (184, 94, 28),  # orange  #B85E1C
+)
+
 DITHER_METHODS = ("atkinson", "floyd", "none")
 
 
@@ -228,3 +250,55 @@ def quantize_to_palette(
     if method == "floyd":
         return floyd_steinberg_dither(image, palette)
     return atkinson_dither(image, palette, metric=metric)
+
+
+def calibrated_palette(
+    device_palette: tuple[tuple[int, int, int], ...],
+) -> tuple[tuple[int, int, int], ...] | None:
+    """Return measured-appearance colours matching a known device palette order."""
+    if set(device_palette) == set(SIX_COLOR_PALETTE):
+        mapping = dict(zip(SIX_COLOR_PALETTE, E6_CALIBRATED_PALETTE, strict=True))
+        return tuple(mapping[color] for color in device_palette)
+    if set(device_palette) == set(SEVEN_COLOR_PALETTE):
+        mapping = dict(zip(SEVEN_COLOR_PALETTE, ACEP_CALIBRATED_PALETTE, strict=True))
+        return tuple(mapping[color] for color in device_palette)
+    return None
+
+
+def remap_palette_colors(
+    image: Image.Image,
+    source_palette: tuple[tuple[int, int, int], ...],
+    device_palette: tuple[tuple[int, int, int], ...],
+) -> Image.Image:
+    """Map exact source-palette colours to the corresponding native device colours."""
+    if source_palette == device_palette:
+        return image
+    arr = np.asarray(image.convert("RGB"), dtype=np.uint8)
+    keys = (
+        (arr[:, :, 0].astype(np.int32) << 16)
+        | (arr[:, :, 1].astype(np.int32) << 8)
+        | arr[:, :, 2].astype(np.int32)
+    )
+    out = np.zeros_like(arr)
+    for source, device in zip(source_palette, device_palette, strict=True):
+        source_key = (source[0] << 16) | (source[1] << 8) | source[2]
+        mask = keys == source_key
+        out[mask] = device
+    return Image.fromarray(out, "RGB")
+
+
+def quantize_to_device_palette(
+    image: Image.Image,
+    device_palette: tuple[tuple[int, int, int], ...],
+    *,
+    dither: str = "atkinson",
+    metric: str = "rgb",
+) -> Image.Image:
+    """Dither against measured panel colours, then export native device colours."""
+    calibrated = calibrated_palette(device_palette)
+    target = calibrated or device_palette
+    matching_metric = "rgb" if calibrated is not None else metric
+    result = quantize_to_palette(image, target, dither=dither, metric=matching_metric)
+    if calibrated is not None:
+        result = remap_palette_colors(result, target, device_palette)
+    return result

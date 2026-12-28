@@ -2,7 +2,7 @@
 
 <p align="center">
   <a href="https://github.com/ujjaldey/Ukukhumbula/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/ujjaldey/Ukukhumbula/ci.yml?branch=develop&label=build" alt="Build passing"></a>
-  <a href="https://github.com/ujjaldey/Ukukhumbula/actions/workflows/ci.yml"><img src="https://img.shields.io/badge/tests-251%20passed-brightgreen" alt="Tests passing"></a>
+  <a href="https://github.com/ujjaldey/Ukukhumbula/actions/workflows/ci.yml"><img src="https://img.shields.io/badge/tests-252%20passed-brightgreen" alt="Tests passing"></a>
   <a href="https://github.com/ujjaldey/Ukukhumbula/actions/workflows/release.yml"><img src="https://img.shields.io/github/actions/workflow/status/ujjaldey/Ukukhumbula/release.yml?label=release%20build" alt="Release build"></a>
   <a href="https://github.com/ujjaldey/Ukukhumbula/releases/latest"><img src="https://img.shields.io/github/v/release/ujjaldey/Ukukhumbula?display_name=tag&label=release" alt="Release tag"></a>
   <a href="https://github.com/ujjaldey/Ukukhumbula/releases"><img src="https://img.shields.io/github/downloads/ujjaldey/Ukukhumbula/total?label=downloads" alt="Release downloads"></a>
@@ -136,8 +136,9 @@ make service-install  # install/update the memorias3 systemd unit
 - **Photo quality pipeline (EPD7IN3E / E6 6-colour):** converts embedded ICC profiles
   (e.g. iPhone Display P3) to sRGB, center-crops/resizes (LANCZOS) to panel resolution,
   applies photo-optimised defaults (brightness 1.0, contrast 1.2, sharpness 1.3,
-  saturation 1.3), then dithers to exact **Waveshare `6-color.act`** colours (black,
-  white, yellow, red, blue, green) and writes a **24-bit RGB BMP** (Photoshop/Waveshare
+  saturation 1.3), then dithers toward measured/calibrated panel appearance colours (matching
+  the muted e-ink gamut) before exporting exact **Waveshare `6-color.act`** device
+  colours (black, white, yellow, red, blue, green) into a **24-bit RGB BMP** (Photoshop/Waveshare
   workflow). Default dithering is Atkinson (cleaner, less speckled); Floyd–Steinberg is
   available for the Waveshare manual workflow and `none` for posterized output.
   Converted BMPs use exact palette RGB values so the display driver requantizes to the

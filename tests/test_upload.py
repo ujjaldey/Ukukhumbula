@@ -1040,3 +1040,25 @@ def test_uploader_works_for_every_bundled_display(
             assert saved.size == (40, 24)
             colors = {c for _, c in saved.convert("RGB").getcolors(1 << 20)}
         assert colors <= palette
+
+
+def test_calibrated_display_palette_matches_and_exports_device_colors() -> None:
+    from ukukhumbula.epaper import (
+        E6_CALIBRATED_PALETTE,
+        SEVEN_COLOR_PALETTE,
+        SIX_COLOR_PALETTE,
+        calibrated_palette,
+        quantize_to_device_palette,
+    )
+
+    assert calibrated_palette(SIX_COLOR_PALETTE) == E6_CALIBRATED_PALETTE
+    assert calibrated_palette(SEVEN_COLOR_PALETTE) is not None
+    image = Image.new("RGB", (80, 48))
+    pixels = image.load()
+    for x in range(80):
+        for y in range(48):
+            pixels[x, y] = (x * 3 % 256, y * 5 % 256, (x + y) % 256)
+    for palette in (SIX_COLOR_PALETTE, SEVEN_COLOR_PALETTE):
+        out = quantize_to_device_palette(image, palette, dither="atkinson")
+        colors = {color for _, color in out.getcolors(maxcolors=1 << 20)}
+        assert colors <= set(palette)
