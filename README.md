@@ -84,8 +84,10 @@ make service-install  # install/update the memorias3 systemd unit
   host/port/hostname, heartbeat LED/pin, photos folder, DB path) with validated defaults
   and writes them into `config.ini` preserving comments. Installs only missing apt
   packages (no `git`), downloads pinned Waveshare driver files directly (no full repo
-  clone), installs decoder packages in one pip call, installs the wheel, initializes the
-  photo library, installs/enables `memorias3.service` with `CAP_NET_BIND_SERVICE`
+  clone), installs `qrcode` from PyPI directly (ignoring piwheels timeout) and installs
+  optional HEIC/RAW decoder wheels only when available for the platform (cleanly skips
+  unsupported ones), installs the wheel, initializes the photo library,
+  installs/enables `memorias3.service` with `CAP_NET_BIND_SERVICE`
   (without a capability bounding set so `sudo`/Restart App works; removes any legacy
   `memorias3.service.d/port80.conf` drop-in) and sudoers restart permissions, writes
   `/opt/memorias3/version.txt`, stores the wheel in
