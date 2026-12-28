@@ -76,7 +76,9 @@ make service-install  # install/update the memorias3 systemd unit
     both assets and the fresh-Pi installation instructions.
 - **Release zip contents:** `install.sh`, `wheel/ukukhumbula-<version>-...whl`,
   `memorias3` service CLI, `config.ini`, and `README.md` copied from `USER_GUIDE.md`.
-- **Installer behavior:** stops a running `memorias3` service first (releasing
+- **Installer behavior:** fixes a missing `/etc/hosts` hostname entry first if needed
+  (removes the `sudo: unable to resolve host` warning), stops a running `memorias3`
+  service first (releasing
   GPIO/SPI so driver verification cannot hit `GPIO busy`), prompts for the Waveshare
   display type on a fresh install, installs apt packages + pinned Waveshare
   driver/decoders + wheel, initializes the

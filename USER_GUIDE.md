@@ -185,6 +185,9 @@ display prompt and does not rewrite any values).
 
 ## Troubleshooting
 
+- **`sudo: unable to resolve host <hostname>`:** the installer adds
+  `127.0.1.1 <hostname>` to `/etc/hosts` automatically. To fix manually:
+  `echo "127.0.1.1 $(hostname)" | sudo tee -a /etc/hosts`.
 - **`/dev/spidev0.0` not found:** enable SPI with `sudo raspi-config` and reboot.
 - **No photos / "No photos found":** upload photos through the web UI or copy
   display-ready PNGs into `/opt/memorias3/photos/`.

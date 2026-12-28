@@ -44,6 +44,14 @@ echo "==> Memorias3 installer (version $WHEEL_VERSION)"
 echo "    Install directory: $INSTALL_DIR"
 echo "    Service user:      $RUN_USER"
 echo
+# Ensure the Pi hostname resolves via /etc/hosts (avoids sudo's
+# "unable to resolve host ...: Name or service not known" warning).
+HOST_NAME="$(hostname 2>/dev/null || true)"
+if [[ -n "$HOST_NAME" ]] && ! getent hosts "$HOST_NAME" >/dev/null 2>&1; then
+  echo "==> Mapping hostname '$HOST_NAME' to 127.0.1.1 in /etc/hosts"
+  echo "    (sudo may print one hostname warning for this step)"
+  sudo sh -c 'sed -i "/^127\.0\.1\.1[[:space:]]/d" /etc/hosts; printf "127.0.1.1\t%s\n" "$1" >> /etc/hosts' _ "$HOST_NAME"
+fi
 if command -v systemctl >/dev/null 2>&1 && systemctl is-active "$SERVICE_NAME" >/dev/null 2>&1; then
   echo "==> Stopping running $SERVICE_NAME before installation (releases GPIO/SPI)"
   sudo systemctl stop "$SERVICE_NAME"

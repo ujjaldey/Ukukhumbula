@@ -127,6 +127,8 @@ def test_pi_installer_prompts_display_installs_service_and_commands() -> None:
     assert "/etc/systemd/system/$SERVICE_NAME" in installer
     assert "systemctl enable" in installer and "systemctl restart" in installer
     assert "AmbientCapabilities=CAP_NET_BIND_SERVICE" in installer
+    assert 'getent hosts "$HOST_NAME"' in installer
+    assert "127.0.1.1" in installer and "/etc/hosts" in installer
     assert "CapabilityBoundingSet" not in installer
     assert 'rm -f "/etc/systemd/system/$SERVICE_NAME.d/port80.conf"' in installer
     assert 'systemctl is-active "$SERVICE_NAME" >/dev/null 2>&1' in installer
