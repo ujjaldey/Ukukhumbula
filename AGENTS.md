@@ -22,7 +22,7 @@ _Last updated: 2026-12-26_
   selection, dependencies, the **banner screen** and the **photo slideshow + SQLite
   photo library** are implemented. Hardware/banner were verified on the Pi earlier
   (Pi 4 Model B Rev 1.4, Debian 13 trixie, Python 3.13.5, SPI enabled, user in
-  `spi`/`gpio` groups); slideshow/library/no-photos/uploader changes are covered by **251 local tests**
+  `spi`/`gpio` groups); slideshow/library/no-photos/uploader changes are covered by **252 local tests**
   and need a final Pi run.
   - **Banner** (only shown when DB setting `show_banner` is true; first-run seed is
     currently false for now though intended seed is true): centred single-column in
@@ -1031,10 +1031,17 @@ All development code must follow these rules (tracked as `R-CODE-1..5` in
   BWR (epd7in5b_V2), COLOR6 (epd7in3e), COLOR7 (epd5in65f), generic PALETTE for other
   palette drivers, RGB fallback. Installer/config still only asks display
   driver/size/color_mode (no redundant palette prompt); tested all bundled panels +
-  custom fake drivers. **251 tests pass**, lint clean.
+  custom fake drivers. **252 tests pass**, lint clean.
 - **2026-12-28 — all bundled displays verified through uploader (uncommitted):**
   Integration test covers all five installer-menu panels end-to-end through
   `PhotoUploader` (epd7in3e->COLOR6 6-color BMP, epd5in65f->COLOR7 7-color BMP,
   epd7in5_V2/epd2in13_V3->MONO 1-bit BMP, epd7in5b_V2->BWR 3-color BMP), each valid
-  24-bit BMP at configured dimensions with exact palette colors. **251 tests pass**,
+  24-bit BMP at configured dimensions with exact palette colors. **252 tests pass**,
   lint clean.
+- **2026-12-28 — calibrated panel palettes for dithering (uncommitted):** Added
+  measured-appearance target palettes (`E6_CALIBRATED_PALETTE` from
+  epdoptimize `aitjcize-spectra6`; `ACEP_CALIBRATED_PALETTE` from `acep`) used for
+  dithering/matching while exporting pure device palette colors for BMP/driver
+  (`quantize_to_device_palette`). Fixes washed/inaccurate colors caused by dithering
+  against ideal RGB rather than actual muted e-ink colors. **252 tests pass**, lint
+  clean.
