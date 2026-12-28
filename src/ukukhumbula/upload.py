@@ -33,7 +33,7 @@ from .uploader import (
 class _UploaderTui:
     """Fixed-screen border TUI for the uploader when stdout/stderr are a terminal."""
 
-    BOX_WIDTH = 66
+    BOX_WIDTH = 116
 
     def __init__(self, stdout: TextIO, stderr: TextIO) -> None:
         self.stdout = stdout

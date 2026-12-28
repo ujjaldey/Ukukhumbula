@@ -55,7 +55,7 @@ TUI_LOCK_DIR=""
 TUI_TICKER_PID=""
 SUDO_KEEPALIVE_PID=""
 FAIL_REASON=""
-TUI_BOX_WIDTH=66
+TUI_BOX_WIDTH=116
 TUI_BORDER_WIDTH=$((TUI_BOX_WIDTH + 2))
 
 # Authenticate sudo before the fixed-screen TUI takes over the terminal, so the
@@ -178,6 +178,7 @@ tui_clear() {
 tui_ticker() {
   while [[ -f "$TUI_TIMER_FLAG" ]]; do
     sleep 1
+    [[ -f "$TUI_TIMER_FLAG" ]] || break
     [[ -f "$TUI_STATE_FILE" ]] || continue
     # shellcheck disable=SC1090
     source "$TUI_STATE_FILE"
@@ -194,12 +195,21 @@ tui_start_ticker() {
 }
 
 tui_stop_ticker() {
-  if [[ -n "${TUI_TICKER_PID:-}" ]]; then
+  local pid="${TUI_TICKER_PID:-}"
+  if [[ -n "$pid" ]]; then
     rm -f "${TUI_TIMER_FLAG:-}"
-    kill "$TUI_TICKER_PID" 2>/dev/null || true
-    wait "$TUI_TICKER_PID" 2>/dev/null || true
+    kill "$pid" 2>/dev/null || true
+    local tries=0
+    while kill -0 "$pid" 2>/dev/null && ((tries < 50)); do
+      sleep 0.02
+      tries=$((tries + 1))
+    done
+    kill -9 "$pid" 2>/dev/null || true
+    wait "$pid" 2>/dev/null || true
     TUI_TICKER_PID=""
   fi
+  # Remove a lock left behind if the ticker was killed mid-frame.
+  rm -rf "${TUI_LOCK_DIR:-}" 2>/dev/null || true
 }
 
 tui_failure_box() {
@@ -987,6 +997,7 @@ fi
 
 if [[ "$TUI_ACTIVE" -eq 1 ]]; then
   tui_stop_ticker
+  tui_lock
   tui_clear
 fi
 printf '\n%s' "$GREEN"
