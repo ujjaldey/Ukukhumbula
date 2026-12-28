@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Upload/convert photos into the slideshow `photos/` folder (run on the Pi or locally).
-# Usage: bash scripts/rpi/memorias3-uploader /path/to/photo-or-folder [options]
+# Usage: bash scripts/rpi/memorias3-uploader [path] [options]
+#   With no path in a terminal, opens the interactive setup wizard.
 # Options: --brightness F --contrast F --sharpness F --saturation F
-#          --recursive --overwrite --config PATH
+#          --recursive --overwrite --fresh --config PATH
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"

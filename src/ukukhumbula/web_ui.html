@@ -270,7 +270,8 @@
   <section class="app-section" id="section-upload">
     <div class="card mb-3">
       <div class="card-body">
-        <h2 class="h6 text-uppercase text-secondary mb-3"><i class="fa-solid fa-cloud-arrow-up me-2"></i>Upload photos</h2>
+        <h2 class="h6 text-uppercase text-secondary mb-2"><i class="fa-solid fa-cloud-arrow-up me-2"></i>Upload photos</h2>
+        <div class="small text-secondary mb-3">Output folder: <code id="upload-output-dir">—</code></div>
         <div class="dropzone" id="dropzone">
           <input type="file" id="file-input" multiple accept="image/*,.heic,.heif,.avif,.dng,.cr2,.cr3,.nef,.arw,.orf,.rw2,.raf,.pef,.srw">
           <i class="fa-solid fa-cloud-arrow-up fa-2x text-primary mb-2"></i>
@@ -287,9 +288,17 @@
           <div class="col-12 col-sm-6 col-lg-3"><label class="slider-label">Saturation <span id="val-saturation">1.00</span></label><input class="form-range" type="range" id="saturation" min="0" max="2" step="0.05" value="1"></div>
         </div>
 
-        <div class="form-check form-switch mt-3 overwrite-row">
-          <input class="form-check-input" type="checkbox" id="overwrite" checked>
-          <label class="form-check-label small" for="overwrite">Overwrite existing filenames</label>
+        <div class="mt-3 overwrite-row">
+          <label class="slider-label d-block mb-1">Upload mode</label>
+          <div class="btn-group" role="group" aria-label="Upload mode">
+            <input type="radio" class="btn-check" name="upload-mode" id="upload-mode-append" value="append" checked>
+            <label class="btn btn-outline-primary btn-sm" for="upload-mode-append">Append</label>
+            <input type="radio" class="btn-check" name="upload-mode" id="upload-mode-overwrite" value="overwrite">
+            <label class="btn btn-outline-primary btn-sm" for="upload-mode-overwrite">Overwrite</label>
+            <input type="radio" class="btn-check" name="upload-mode" id="upload-mode-fresh" value="fresh">
+            <label class="btn btn-outline-danger btn-sm" for="upload-mode-fresh">Fresh start</label>
+          </div>
+          <div class="small text-secondary mt-1" id="upload-mode-hint">Keep existing photos; add new files with _2, _3 on filename collisions.</div>
         </div>
         <div class="d-flex flex-wrap align-items-center gap-3 mt-2 upload-actions">
           <button class="btn btn-primary fw-semibold" id="btn-upload"><i class="fa-solid fa-upload me-2"></i>Upload selected photos</button>
@@ -466,6 +475,25 @@
       </div>
       <div class="modal-footer">
         <button type="button" class="btn btn-danger fw-semibold" id="btn-confirm-restart"><i class="fa-solid fa-power-off me-2"></i>Restart App</button>
+        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- FRESH UPLOAD CONFIRM MODAL -->
+<div class="modal fade" id="fresh-upload-modal" tabindex="-1" aria-labelledby="fresh-upload-modal-title" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered modal-sm">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title" id="fresh-upload-modal-title"><i class="fa-solid fa-trash-can me-2 text-danger"></i>Start fresh upload?</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body">
+        <p class="mb-0 small text-secondary">This deletes <strong>all existing photos</strong> and their database entries before uploading the selected files. App settings are kept. This cannot be undone.</p>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-danger fw-semibold" id="btn-confirm-fresh-upload"><i class="fa-solid fa-trash-can me-2"></i>Delete photos &amp; upload</button>
         <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
       </div>
     </div>
@@ -854,6 +882,8 @@
       + (status.favorite_count ?? 0) + " favs · "
       + (status.photos_count ?? 0) + " total";
     $("stat-uptime").textContent = formatUptime(status.uptime_seconds);
+    const uploadOutput = $("upload-output-dir");
+    if (uploadOutput) uploadOutput.textContent = status.photos_dir || "—";
     const pauseBtn = $("btn-pause");
     const paused = !!slide.paused;
     pauseBtn.dataset.paused = paused ? "1" : "0";
@@ -1220,18 +1250,72 @@
     li.appendChild(row);
     $("upload-results").prepend(li);
   }
+  const uploadModeHints = {
+    append: "Keep existing photos; add new files with _2, _3 on filename collisions.",
+    overwrite: "Replace existing photos with the same filename (metadata is preserved).",
+    fresh: "Delete ALL existing photos and database entries after confirmation, then upload these files."
+  };
+  function updateUploadModeHint() {
+    const selected = document.querySelector('input[name="upload-mode"]:checked');
+    const mode = selected ? selected.value : "append";
+    $("upload-mode-hint").textContent = uploadModeHints[mode] || uploadModeHints.append;
+  }
+  for (const modeInput of document.querySelectorAll('input[name="upload-mode"]')) {
+    modeInput.addEventListener("change", updateUploadModeHint);
+  }
+  updateUploadModeHint();
+  const freshUploadModal = new bootstrap.Modal($("fresh-upload-modal"));
+  let freshUploadResolver = null;
+  function askFreshUploadConfirm() {
+    return new Promise((resolve) => {
+      freshUploadResolver = resolve;
+      freshUploadModal.show();
+    });
+  }
+  $("btn-confirm-fresh-upload").addEventListener("click", () => {
+    const resolve = freshUploadResolver;
+    freshUploadResolver = null;
+    freshUploadModal.hide();
+    if (resolve) resolve(true);
+  });
+  $("fresh-upload-modal").addEventListener("hidden.bs.modal", () => {
+    const resolve = freshUploadResolver;
+    freshUploadResolver = null;
+    if (resolve) resolve(false);
+  });
+
   async function uploadSelected() {
     if (state.uploading) return;
     const files = Array.from(fileInput.files || []);
     if (!files.length) { toast("Select or drop photos first", true); return; }
+    const modeInput = document.querySelector('input[name="upload-mode"]:checked');
+    const mode = modeInput ? modeInput.value : "append";
+    if (mode === "fresh") {
+      const confirmed = await askFreshUploadConfirm();
+      if (!confirmed) return;
+    }
     state.uploading = true;
     $("btn-upload").disabled = true;
+    let uploaded = 0;
+    let skippedCount = 0;
+    let failed = 0;
     const base = {
       brightness: $("brightness").value, contrast: $("contrast").value,
       sharpness: $("sharpness").value, saturation: $("saturation").value,
-      overwrite: $("overwrite").checked ? "1" : "0"
+      overwrite: mode === "overwrite" ? "1" : "0"
     };
     try {
+      if (mode === "fresh") {
+        try {
+          await api("/api/library/reset", { method: "POST" });
+        } catch (err) {
+          failed++;
+          uploadResult("Fresh cleanup failed: " + err.message, "err", null, "Fresh cleanup failed: " + err.message);
+          $("upload-progress").textContent = "Fresh cleanup failed";
+          toast("Fresh cleanup failed", true);
+          return;
+        }
+      }
       for (let i = 0; i < files.length; i++) {
         const file = files[i];
         $("upload-progress").textContent = "Uploading " + (i + 1) + " / " + files.length + "…";
@@ -1241,6 +1325,7 @@
             method: "POST", headers: { "Content-Type": "application/octet-stream" }, body: file
           });
           const p = result.photo || {};
+          uploaded++;
           uploadResult(
             "id=" + p.id + " · " + trimImageName(file.name) + " → " + trimImageName(p.filename),
             "ok", p.thumbnail_url,
@@ -1248,6 +1333,7 @@
           );
         } catch (err) {
           const skipped = err.payload && err.payload.skipped;
+          if (skipped) skippedCount++; else failed++;
           uploadResult(
             trimImageName(file.name) + ": " + err.message,
             skipped ? "skip" : "err",
@@ -1257,11 +1343,12 @@
         }
       }
       fileInput.value = ""; renderUploadPreviews();
-      toast("Upload finished");
+      $("upload-progress").textContent = "Finished: " + uploaded + " uploaded, " + skippedCount + " skipped, " + failed + " failed";
+      toast(failed ? "Upload finished with errors" : "Upload finished", failed > 0);
       await refreshStatus();
       if (state.activeSection === "photos") await loadPhotos();
     } finally {
-      state.uploading = false; $("btn-upload").disabled = false; $("upload-progress").textContent = "";
+      state.uploading = false; $("btn-upload").disabled = false;
     }
   }
   $("btn-upload").addEventListener("click", uploadSelected);

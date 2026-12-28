@@ -46,6 +46,7 @@ from .photo_library import (
     has_visible_favorite,
     list_photos_page,
     open_library,
+    reset_photo_library,
     resolve_photo,
     set_setting,
     update_photo_metadata,
@@ -387,6 +388,8 @@ class WebRequestHandler(BaseHTTPRequestHandler):
             self._handle_control()
         elif route == "/api/restart":
             self._handle_restart()
+        elif route == "/api/library/reset":
+            self._handle_library_reset()
         elif route == "/api/upload":
             self._handle_upload()
         else:
@@ -405,6 +408,28 @@ class WebRequestHandler(BaseHTTPRequestHandler):
         )
         self._send_json(HTTPStatus.ACCEPTED, {"ok": True, "restarting": True})
         self.app.schedule_restart()
+
+    def _handle_library_reset(self) -> None:
+        """Delete all photos + DB photo rows (web fresh-start upload mode)."""
+        config = self.app.config
+        connection = open_library(config.slideshow.db_path)
+        try:
+            removed_rows = count_photos(connection).total
+            removed_files = reset_photo_library(connection, config.slideshow.photos_dir)
+        finally:
+            connection.close()
+        with self.app._image_cache_lock:
+            self.app._image_cache.clear()
+        self.app.history.clear()
+        log.info(
+            "web: reset photo library (removed %d file(s), %d row(s))",
+            removed_files,
+            removed_rows,
+        )
+        self._send_json(
+            HTTPStatus.OK,
+            {"ok": True, "removed_files": removed_files, "removed_rows": removed_rows},
+        )
 
     def _handle_get_photo(self, photo_id: int) -> None:
         connection = open_library(self.app.config.slideshow.db_path)
@@ -650,6 +675,7 @@ class WebRequestHandler(BaseHTTPRequestHandler):
                 "height": self.app.config.display.height,
                 "color_mode": self.app.config.display.color_mode,
             },
+            "photos_dir": self.app.config.slideshow.photos_dir,
             "web": {"url": self.app.url},
             "version": self.app.version,
             "uptime_seconds": self.app.uptime_seconds,

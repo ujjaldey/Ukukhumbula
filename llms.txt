@@ -72,12 +72,26 @@ aarch64, Python 3.13.5, SPI enabled; connection details only in local git-ignore
   clears the screen, deep-sleeps and exits cleanly (exit code 0). Run again after adding
   photos.
 - Photo upload tool: `bash scripts/rpi/memorias3-uploader <file-or-dir>` (or `python -m
-  ukukhumbula.upload`; interactive terminal shows bordered TUI with progress/status/failures). Generic reusable class-based module `uploader.py`
-  (`PhotoUploader`, `SourceImageLoader`, `DisplayImageConverter`, `ImageAdjustments`,
-  `UploadReport`, `UploadSkipped`, `VerticalPhotoError`) supports `upload_path`/`upload_directory`/`upload_bytes`/
-  `upload_image` for a future web uploader. Options: `--brightness`, `--contrast`,
-  `--sharpness`, `--saturation` (1.0 defaults), `--recursive`, `--overwrite`,
-  `--config`. Converts to configured display width×height + panel format
+  ukukhumbula.upload`; interactive terminal shows bordered TUI with progress/status and
+  final summary listing all failed filenames). Relative `photos_dir`/`db_path` resolve
+  from the config file's directory (installed config -> `/opt/memorias3/photos` and
+  `/opt/memorias3/data/ukukhumbula.db` regardless of cwd). CLI processes each file in an
+  isolated worker subprocess; killed/OOM/unexpected per-file errors are reported and the
+  batch continues. Running with no path on a terminal opens an interactive bordered
+  setup wizard (input path, recursive prompt, Append/Overwrite/Fresh mode, brightness/
+  contrast/sharpness/saturation prompts) and displays the resolved output folder
+  (`/opt/memorias3/photos` installed). Fresh mode deletes all existing photos and DB
+  photo rows (settings kept) after confirmation. Generic reusable class-based module
+  `uploader.py` (`PhotoUploader`, `SourceImageLoader`, `DisplayImageConverter`,
+  `ImageAdjustments`, `UploadReport`, `UploadSkipped`, `VerticalPhotoError`) supports
+  `upload_path`/`upload_directory`/`upload_bytes`/`upload_image` for a future web
+  uploader. Options: `--brightness`, `--contrast`, `--sharpness`, `--saturation`
+  (1.0 defaults), `--recursive`, `--overwrite`, `--fresh`, `--config`. TUI header/summary
+  shows Source, Output, Display, Mode, Recursive and adjustment values. Web Upload
+  Photos card mirrors the options: four sliders, Append/Overwrite/Fresh modes (fresh
+  confirmation -> `POST /api/library/reset` clears all files + DB rows, keeps
+  settings), Output folder from `/api/status.photos_dir`, uploaded/skipped/failed
+  progress summary. Converts to configured display width×height + panel format
   (mono/bwr/gray4/color7; auto detects two-plane BWR drivers), center-crops different resolutions, **skips vertical/portrait photos (height > width) with a message** (no file/DB row), writes PNG to `photos/`
   (collision `_2`/`_3` or overwrite), inserts DB row and reports photo DB `id`.
   Formats: common Pillow (jpg/jpeg/png/webp/bmp/gif/tif/tiff/ppm/tga/pcx/ico/dds/jp2...),
@@ -169,6 +183,6 @@ aarch64, Python 3.13.5, SPI enabled; connection details only in local git-ignore
 
 ## Web UI / controls / heartbeat (2026-12-26)
 - `[web]` in config.ini: `host=0.0.0.0`, `port=80`, `hostname=` (empty auto `<system-hostname>.local`); access by hostname `http://<hostname>/`; banner QR encodes this URL.
-- Bootstrap 5 dark + Font Awesome responsive UI menus: Status (full-width current photo+thumbnail, Previous/Pause/Next controls, history thumbnail strip with Latest), Upload Photos (overwrite checked default, sliders), List Photos (search, pagination, thumbnails, live display counts, click modal metadata + visible/favorite toggles), Settings.
+- Bootstrap 5 dark + Font Awesome responsive UI menus: Status (full-width current photo+thumbnail, Previous/Pause/Next controls, history thumbnail strip with Latest), Upload Photos (Output folder shown, four sliders, Upload mode Append default / Overwrite / Fresh start with confirmation modal, progress summary), List Photos (search, pagination, thumbnails, live display counts, click modal metadata + visible/favorite toggles), Settings.
 - APIs: GET /api/status|settings|photos?page&page_size&search, /api/photos/<id>/thumbnail|preview; POST /api/settings|control(pause/resume/toggle_pause/next/previous)|upload; PATCH /api/photos/<id> visible/favorite.
 - `[heartbeat]` config.ini: enabled=true, pin=22 (BCM; PWM calm breathing via gpiozero PWMLED); reserved display GPIO pins 8,10,11,17,18,24,25 rejected. Banner defaults: banner_seconds=5, show_banner=true. **202 tests**.

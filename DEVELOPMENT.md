@@ -379,8 +379,23 @@ before exiting cleanly.
   dev/testing, sample files can be kept in the ignored `photos/` folder (never
   committed; `photos/` is excluded from rsync so each device keeps its own photos).
 - **Uploader orientation:** vertical/portrait photos (height > width after EXIF) are
-  skipped with a message (`VerticalPhotoError`/`UploadSkipped`); different resolutions
-  are center-cropped to fill the panel (`ImageOps.fit(..., centering=(0.5, 0.5))`).
+  skipped with a message (`VerticalPhotoError`/`UploadSkipped`); vertical checks happen
+  from image metadata before full decoding where possible; different resolutions are
+  center-cropped to fill the panel (`ImageOps.fit(..., centering=(0.5, 0.5))`).
+- **Uploader CLI (`memorias3-uploader`):** no positional path on a terminal launches the
+  bordered setup wizard: input path, recursive toggle, mode (`Append`/`Overwrite`/
+  `Fresh`), and brightness/contrast/sharpness/saturation prompts; it displays the
+  resolved output folder (installed default `/opt/memorias3/photos`), display format,
+  mode, recursive flag and adjustment values in the setup/upload/final boxes. Relative `photos_dir`/`db_path` from
+  `config.ini` resolve relative to the config file's directory (so running from any cwd
+  writes to `/opt/memorias3/photos` and `/opt/memorias3/data/ukukhumbula.db`). CLI
+  `--fresh`/`Fresh` mode calls `reset_photo_library`: deletes all files in `photos_dir`
+  and all `photos` rows (resets ID sequence; keeps settings), after confirmation in the
+  wizard. Flags: `--recursive`, `--overwrite`, `--fresh`, `--config`, adjustments.
+  Each file is uploaded through an isolated worker subprocess (`isolate_files=True`,
+  300 s timeout); worker kills (SIGKILL/OOM) and unexpected exceptions become per-file
+  `UploadFailure`s and the batch continues. Final TUI and plain reports show counts plus
+  all failed filenames/reasons.
 - **Empty library / no photos screen:** if there are no visible photos, after the
   banner (if enabled) the app shows a simple plain message **"No photos found" /
   "Add photos to get started"** (plain centered regular-weight Alkatra text, panel
@@ -423,8 +438,11 @@ before exiting cleanly.
   `/api/photos/<id>/preview`; `POST /api/settings`, `/api/control`
   (`pause`/`resume`/`toggle_pause`/`next`/`previous`/`show_now`/`show_history`/
   `sleep_now`/`wake_now`),
-  `/api/upload?filename=&brightness=…`
-  (raw body -> `PhotoUploader.upload_bytes`); `PATCH /api/photos/<id>`
+  `/api/upload?filename=&brightness=…&contrast=…&sharpness=…&saturation=…&overwrite=0|1`
+  (raw body -> `PhotoUploader.upload_bytes`; same adjustments/overwrite as CLI),
+  `POST /api/library/reset` (web Fresh-start upload: clears all photo files + DB rows,
+  keeps settings, clears image cache/history), `/api/status` includes `photos_dir`;
+  `PATCH /api/photos/<id>`
   (`visible`/`favorite` flags via `update_photo_metadata`). Browser UI uses Bootstrap 5
   dark theme + Font Awesome (CDN) with primary-blue/neutral accent (no yellow default),
   mobile-first responsive CSS, menus Status / Upload Photos / List Photos / Settings;
@@ -455,9 +473,11 @@ before exiting cleanly.
   overlay, one-line filename; responsive 3/4/6-column grid, max 60 photos per page with
   pagination controls, no page-size selector)
   + click modal with preview, Visible/Favorite/Display count
-  as pill badges, Show now + visible/favorite toggles; Upload overwrite checkbox checked
-  by default (unchecked -> `_2`, `_3` names + new DB rows), selected previews and results
-  with thumbnails; Settings are full-width group cards (Startup banner / Sleep schedule
+  as pill badges, Show now + visible/favorite toggles; Upload Photos shows Output folder
+  (`status.photos_dir`), four adjustment sliders, Upload mode radio group Append
+  (default, `_2`/`_3` on collisions) / Overwrite / Fresh start (confirmation modal
+  calling `/api/library/reset` once before batch), progress summary counts
+  uploaded/skipped/failed, selected previews and results with thumbnails; Settings are full-width group cards (Startup banner / Sleep schedule
   / Slideshow) with fields inside in a responsive 3-column row (blank+disabled
   when toggled off). Control guide/help texts were
   removed. The single right-aligned
@@ -617,7 +637,7 @@ src/ukukhumbula/
   display.py        Display protocol, WaveshareDisplay (colour modes: auto/mono/bwr/color/gray4), SimulatedDisplay
   config.py         load_config(): [display] driver/width/height/color_mode + [slideshow] photos_dir/db_path
   photos.py         photo file scanning + load_photo() (EXIF, crop-fit to panel size)
-  photo_library.py  SQLite schema (photos+settings), sync/settings, fair pick, counts
+  photo_library.py  SQLite schema (photos+settings), sync/settings, reset_photo_library, fair pick, counts
   sleep_schedule.py SleepSchedule class: HH:MM parsing, local sleep window (incl. overnight), seconds until end
   instance_lock.py InstanceLock class: non-blocking POSIX flock on <db_path>.lock, pid written, InstanceAlreadyRunningError
   sleep_screen.py   SleepScreenRenderer: "Sleeping..." text (~16 px), random readable position, shown once per sleep period
@@ -628,8 +648,8 @@ src/ukukhumbula/
   favicon.svg       browser tab icon (blue Font Awesome camera-retro matching the header brand), served at /favicon.svg
   photo_history.py  PhotoHistory/HistoryEntry: bounded FIFO in-memory loaded-photo list + rewind(steps)
   init_library.py   `python -m ukukhumbula.init_library` CLI used by install-deps (empty photos dir + DB settings)
-  uploader.py       generic class-based photo uploader (formats/HEIC/RAW loader, adjustments, display palette conversion, DB rows)
-  upload.py         `python -m ukukhumbula.upload` CLI class wrapper around uploader.py
+  uploader.py       generic uploader (formats/HEIC/RAW loader, adjustments, palette conversion, DB rows, isolated worker, fresh reset)
+  upload.py         `python -m ukukhumbula.upload` CLI TUI/wizard, modes (append/overwrite/fresh), path resolving, failure summary
   slideshow.py      slideshow loop (DB interval, display show/sleep, sleep screen/forced sleep, single-photo mode, no-photos message 300s then clear+exit, cleanup)
   logging_setup.py  console + daily rotating file log, ISO-8601 UTC format, 7-day retention
 assets/fonts/       bundled OFL font: Alkatra.ttf + Alkatra-OFL.txt (single font for the whole app)

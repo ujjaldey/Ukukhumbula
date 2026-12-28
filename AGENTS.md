@@ -22,7 +22,7 @@ _Last updated: 2026-12-26_
   selection, dependencies, the **banner screen** and the **photo slideshow + SQLite
   photo library** are implemented. Hardware/banner were verified on the Pi earlier
   (Pi 4 Model B Rev 1.4, Debian 13 trixie, Python 3.13.5, SPI enabled, user in
-  `spi`/`gpio` groups); slideshow/library/no-photos/uploader changes are covered by **202 local tests**
+  `spi`/`gpio` groups); slideshow/library/no-photos/uploader changes are covered by **243 local tests**
   and need a final Pi run.
   - **Banner** (only shown when DB setting `show_banner` is true; first-run seed is
     currently false for now though intended seed is true): centred single-column in
@@ -85,7 +85,13 @@ _Last updated: 2026-12-26_
     `_2`/`_3` naming or `--overwrite`, inserts/keeps DB `photos` rows (`register_photo`,
     `get_photo_id`) and reports each photo's DB `id`; CLI output/log lines include
     `id=<n>`. Slideshow `showing` log (with `id`) is emitted **before** updating the
-    display. `install-deps.sh` installs `pillow-heif==1.8.1` + `rawpy==0.28.0` (64-bit ARM wheels) into
+    display. CLI uploader has a bordered setup wizard when run with no path (input,
+    recursive, Append/Overwrite/Fresh modes, brightness/contrast/sharpness/saturation),
+    displays resolved output folder (installed `/opt/memorias3/photos`), resolves config
+    relative paths from config dir, isolates each file in a worker subprocess with
+    per-file error/OOM reporting and full failed-filename summary; Fresh mode clears all
+    photos + DB photo rows (keeps settings). `install-deps.sh` installs
+    `pillow-heif==1.8.1` + `rawpy==0.28.0` (64-bit ARM wheels) into
     `.deps/`; `pyproject.toml` optional extra `formats`.
 - **Rule of thumb:** build only what `requirements.md` lists as confirmed. If the
   user asks for something new, capture it in `requirements.md` first (mark confirmed
@@ -334,8 +340,8 @@ All development code must follow these rules (tracked as `R-CODE-1..5` in
 - `src/ukukhumbula/instance_lock.py` — `InstanceLock`/`InstanceAlreadyRunningError`: single-instance POSIX flock next to DB (`<db_path>.lock`), second CLI instance exits 3.
 - `src/ukukhumbula/sleep_screen.py` — `SleepScreenRenderer`: "Sleeping..." text (~16 px, width-fitted), random readable position, shown once per sleep period (no periodic refresh).
 - `src/ukukhumbula/sleep_schedule.py` — `SleepSchedule` dataclass: HH:MM parsing/validation, local window activity incl. overnight, `next_end(now)`, `seconds_until_end(now)`.
-- `src/ukukhumbula/uploader.py` — generic class-based photo uploader service (formats loader, adjustments, display palette conversion, DB registration).
-- `src/ukukhumbula/upload.py` — `UploadCommand` CLI (`python -m ukukhumbula.upload`).
+- `src/ukukhumbula/uploader.py` — generic class-based photo uploader service (formats loader with EXIF-based early vertical skip and lower-memory decoding, adjustments, display palette conversion, DB registration, isolated per-file CLI worker mode, `fresh` reset via `reset_photo_library`).
+- `src/ukukhumbula/upload.py` — `UploadCommand` CLI (`python -m ukukhumbula.upload`): bordered TUI with setup wizard (input path, recursion, Append/Overwrite/Fresh mode, brightness/contrast/sharpness/saturation, Output folder shown), worker progress/failure summary listing all failed filenames, config-dir-relative output paths.
 - `scripts/rpi/memorias3-uploader` — Pi wrapper for the upload tool.
 - `src/ukukhumbula/logging_setup.py` — `setup_logging()`, `prune_old_logs()`,
   `log_file_from_env()`, `IsoUtcFormatter`, `LOG_FORMAT`, `LOG_RETENTION_DAYS = 7`
@@ -954,3 +960,35 @@ All development code must follow these rules (tracked as `R-CODE-1..5` in
   `epdconfig`/driver files, and repair recovers from `wheels/waveshare_epd` when the
   bundle is gone. `install_driver_files` skips self-copy when source is already the
   retained wheels copy. **234 tests pass**, lint clean.
+- **2026-12-28 — uploader OOM isolation, per-file errors, summary, path resolution
+  (uncommitted):** Diagnosed Pi OOM-kill of uploader (dmesg: global OOM, python killed;
+  repeated HEIC decodes with libheif/Pillow retaining memory, 415Mi RAM). Loader now
+  rejects vertical photos before decoding (EXIF-aware) and avoids extra full-size RGB
+  copies; `PhotoUploader` gained `isolate_files=True` (CLI sets it) running each file in
+  a worker subprocess with 300s timeout, catching Worker kill/signal (SIGKILL/SEGV
+  reported as possible out-of-memory), unexpected exceptions per file, continuing the
+  batch. TUI/plain reports list all failed filenames after summary. Relative
+  `photos_dir`/`db_path` in `UploadCommand` resolve from the config file's directory so
+  `memorias3-uploader` from any cwd writes to `/opt/memorias3/photos` and
+  `/opt/memorias3/data/ukukhumbula.db`. Verified on Pi: 4x 18MP HEIC + JPEGs + corrupt
+  file processed from `/tmp` wrote to config-dir `/photos`, failed corrupted file and
+  continued. **239 tests pass**, lint clean.
+- **2026-12-28 — interactive uploader wizard + modes (uncommitted):** Running
+  `memorias3-uploader` with no path in a terminal opens `_UploaderTui.setup_screen` and
+  prompts for input path, recursive subfolders (directories), mode (Append / Overwrite
+  / Fresh), and brightness/contrast/sharpness/saturation; shows resolved Output folder
+  and Display in setup, upload header, and final summary. `--fresh` / Fresh mode
+  (`reset_photo_library`) removes all files in `photos_dir` and all DB `photos` rows
+  (resets photo ID sequence, preserves `settings`) after confirmation; cancelling keeps
+  existing data. TUI header/final summary show Output, Display, Mode. Docs updated
+  everywhere. **243 tests pass**, lint clean.
+- **2026-12-28 — sync web uploader options + show all TUI inputs (uncommitted):**
+  Upload TUI header/final summary now also displays Recursive and Brightness/Contrast/
+  Sharpness/Saturation values (plus plain output lines). Web Upload Photos card synced
+  with CLI: Output folder displayed from `/api/status.photos_dir`; four adjustment
+  sliders; Upload mode radio group Append (default) / Overwrite / Fresh start; fresh
+  confirmation modal calls `POST /api/library/reset` once before batch to clear all
+  photo files + DB rows (keeps settings, clears image cache/history); progress summary
+  counts uploaded/skipped/failed. `test_config` shipped-config assertion allows local
+  user port edits (checks valid range + default `WebConfig().port == 80`). Docs updated
+  everywhere. **244 tests pass**, lint clean.

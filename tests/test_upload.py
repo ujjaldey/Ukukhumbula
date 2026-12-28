@@ -12,8 +12,8 @@ import pytest
 from PIL import Image
 
 from ukukhumbula.config import Config, DisplayConfig, SlideshowConfig
-from ukukhumbula.photo_library import list_photos, open_library, set_setting
-from ukukhumbula.upload import UploadCommand
+from ukukhumbula.photo_library import get_setting, list_photos, open_library, set_setting
+from ukukhumbula.upload import UploadCommand, _UploaderTui
 from ukukhumbula.uploader import (
     DisplayFormat,
     DisplayImageConverter,
@@ -22,6 +22,8 @@ from ukukhumbula.uploader import (
     ImageLoadError,
     PhotoUploader,
     SourceImageLoader,
+    UploadFailure,
+    UploadReport,
     UploadSourceError,
     VerticalPhotoError,
 )
@@ -58,6 +60,11 @@ def _image_colors(path: Path) -> set[tuple[int, int, int]]:
     with Image.open(path) as image:
         assert image.mode == "RGB"
         return {color for _, color in image.getcolors(maxcolors=1 << 20)}
+
+
+class _FakeTTY(io.StringIO):
+    def isatty(self) -> bool:
+        return True
 
 
 def test_format_support_includes_common_image_types() -> None:
@@ -408,6 +415,212 @@ def test_upload_cli_reports_skipped_vertical_photo(
     assert not (tmp_path / "photos" / "tall.png").exists()
 
 
+def test_upload_cli_wizard_fresh_cleanup_and_prompts(tmp_path: Path) -> None:
+    config_file = tmp_path / "config.ini"
+    photos_dir = tmp_path / "photos"
+    db_path = tmp_path / "data" / "ukukhumbula.db"
+    config_file.write_text(
+        "[display]\ndriver = epd5in65f\nwidth = 40\nheight = 20\n"
+        "[slideshow]\n"
+        f"photos_dir = {photos_dir}\n"
+        f"db_path = {db_path}\n",
+        encoding="utf-8",
+    )
+    config = Config(
+        display=DisplayConfig(driver="epd5in65f", width=40, height=20, color_mode="auto"),
+        slideshow=SlideshowConfig(photos_dir=str(photos_dir), db_path=str(db_path)),
+    )
+    PhotoUploader.from_config(config).upload_image(Image.new("RGB", (80, 40), "red"), "old_photo")
+    connection = open_library(db_path)
+    set_setting(connection, "interval_minutes", "5")
+    connection.close()
+    source = tmp_path / "incoming"
+    _save_sample(source / "new_photo.jpg", "green", (120, 80))
+    stdin = _FakeTTY(f"{source}\n\n3\ny\n1.2\n1.0\n1.0\n0.5\n")
+    stdout = _FakeTTY()
+    stderr = _FakeTTY()
+
+    code = UploadCommand(
+        ["--config", str(config_file)], stdout=stdout, stderr=stderr, stdin=stdin
+    ).run()
+
+    assert code == 0
+    output = stdout.getvalue()
+    for expected in (
+        "Input photo file or folder",
+        "Include subfolders recursively?",
+        "Upload mode:",
+        "Choose mode (1/2/3)",
+        "Brightness",
+        "Contrast",
+        "Sharpness",
+        "Saturation",
+        str(photos_dir),
+        "fresh start",
+        "Recursive: no",
+        "Brightness 1.20",
+        "Contrast 1.00",
+        "Sharpness 1.00",
+        "Saturation 0.50",
+    ):
+        assert expected in output
+    assert sorted(path.name for path in photos_dir.iterdir()) == ["new_photo.png"]
+    connection = open_library(db_path)
+    try:
+        rows = list_photos(connection)
+        assert [row.filename for row in rows] == ["new_photo.png"]
+        assert rows[0].id == 1
+        assert get_setting(connection, "interval_minutes") == "5"
+    finally:
+        connection.close()
+
+
+def test_upload_cli_wizard_recursive_append_mode(tmp_path: Path) -> None:
+    config_file = tmp_path / "config.ini"
+    photos_dir = tmp_path / "photos"
+    db_path = tmp_path / "data" / "ukukhumbula.db"
+    config_file.write_text(
+        "[display]\ndriver = epd5in65f\nwidth = 40\nheight = 20\n"
+        "[slideshow]\n"
+        f"photos_dir = {photos_dir}\n"
+        f"db_path = {db_path}\n",
+        encoding="utf-8",
+    )
+    config = Config(
+        display=DisplayConfig(driver="epd5in65f", width=40, height=20, color_mode="auto"),
+        slideshow=SlideshowConfig(photos_dir=str(photos_dir), db_path=str(db_path)),
+    )
+    PhotoUploader.from_config(config).upload_image(Image.new("RGB", (80, 40), "red"), "top")
+    source = tmp_path / "incoming"
+    _save_sample(source / "top.jpg", "green", (120, 80))
+    _save_sample(source / "nested" / "deep.jpg", "blue", (120, 80))
+    stdin = _FakeTTY(f"{source}\ny\n1\n\n\n\n\n")
+    stdout = _FakeTTY()
+    stderr = _FakeTTY()
+
+    code = UploadCommand(
+        ["--config", str(config_file)], stdout=stdout, stderr=stderr, stdin=stdin
+    ).run()
+
+    assert code == 0
+    assert "Mode: append" in stdout.getvalue()
+    assert "Recursive: yes" in stdout.getvalue()
+    assert sorted(path.name for path in photos_dir.iterdir()) == [
+        "deep.png",
+        "top.png",
+        "top_2.png",
+    ]
+    connection = open_library(db_path)
+    try:
+        assert sorted(row.filename for row in list_photos(connection)) == [
+            "deep.png",
+            "top.png",
+            "top_2.png",
+        ]
+    finally:
+        connection.close()
+
+
+def test_upload_cli_wizard_fresh_cancel_keeps_existing_photos(tmp_path: Path) -> None:
+    config_file = tmp_path / "config.ini"
+    photos_dir = tmp_path / "photos"
+    db_path = tmp_path / "data" / "ukukhumbula.db"
+    config_file.write_text(
+        "[display]\ndriver = epd5in65f\nwidth = 40\nheight = 20\n"
+        "[slideshow]\n"
+        f"photos_dir = {photos_dir}\n"
+        f"db_path = {db_path}\n",
+        encoding="utf-8",
+    )
+    config = Config(
+        display=DisplayConfig(driver="epd5in65f", width=40, height=20, color_mode="auto"),
+        slideshow=SlideshowConfig(photos_dir=str(photos_dir), db_path=str(db_path)),
+    )
+    PhotoUploader.from_config(config).upload_image(Image.new("RGB", (80, 40), "red"), "keep_me")
+    source = tmp_path / "incoming"
+    _save_sample(source / "new_photo.jpg", "green")
+    stdin = _FakeTTY(f"{source}\n\n3\nn\n")
+    stdout = _FakeTTY()
+    stderr = _FakeTTY()
+
+    code = UploadCommand(
+        ["--config", str(config_file)], stdout=stdout, stderr=stderr, stdin=stdin
+    ).run()
+
+    assert code == 0
+    assert "Upload cancelled" in stdout.getvalue()
+    assert sorted(path.name for path in photos_dir.iterdir()) == ["keep_me.png"]
+    assert not (photos_dir / "new_photo.png").exists()
+
+
+def test_upload_cli_requires_source_without_terminal(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    config_file = tmp_path / "config.ini"
+    config_file.write_text(
+        "[display]\ndriver = epd5in65f\nwidth = 40\nheight = 20\n"
+        "[slideshow]\n"
+        f"photos_dir = {tmp_path / 'photos'}\n"
+        f"db_path = {tmp_path / 'data' / 'ukukhumbula.db'}\n",
+        encoding="utf-8",
+    )
+
+    code = UploadCommand(["--config", str(config_file)]).run()
+
+    assert code == 2
+    assert "source path is required" in capsys.readouterr().err
+
+
+def test_upload_cli_summary_lists_failed_filenames(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    config_file = tmp_path / "config.ini"
+    config_file.write_text(
+        "[display]\ndriver = epd5in65f\nwidth = 40\nheight = 20\n"
+        "[slideshow]\n"
+        f"photos_dir = {tmp_path / 'photos'}\n"
+        f"db_path = {tmp_path / 'data' / 'ukukhumbula.db'}\n",
+        encoding="utf-8",
+    )
+    source = tmp_path / "incoming"
+    _save_sample(source / "good.jpg", "green")
+    (source / "broken.jpg").write_bytes(b"not an image")
+
+    code = UploadCommand(["--config", str(config_file), str(source)]).run()
+
+    captured = capsys.readouterr()
+    assert code == 1
+    assert "Summary: 1 uploaded, 0 skipped, 0 ignored, 1 failed" in captured.out
+    assert "Failed files (1):" in captured.err
+    assert "broken.jpg" in captured.err
+    assert (tmp_path / "photos" / "good.png").is_file()
+
+
+def test_upload_cli_resolves_relative_output_paths_from_config_dir(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    install_dir = tmp_path / "install"
+    config_file = install_dir / "config.ini"
+    config_file.parent.mkdir(parents=True)
+    config_file.write_text(
+        "[display]\ndriver = epd5in65f\nwidth = 40\nheight = 20\ncolor_mode = auto\n"
+        "[slideshow]\nphotos_dir = photos\ndb_path = data/ukukhumbula.db\n",
+        encoding="utf-8",
+    )
+    source = _save_sample(tmp_path / "incoming" / "holiday.jpg", "blue")
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    monkeypatch.chdir(elsewhere)
+
+    code = UploadCommand(["--config", str(config_file), str(source)]).run()
+
+    assert code == 0
+    assert (install_dir / "photos" / "holiday.png").is_file()
+    assert (install_dir / "data" / "ukukhumbula.db").is_file()
+    assert not (elsewhere / "photos").exists()
+    assert not (elsewhere / "data").exists()
+
+
 def test_corrupt_file_is_reported_as_failed(tmp_path: Path) -> None:
     config = _config(tmp_path)
     source = tmp_path / "incoming"
@@ -422,6 +635,94 @@ def test_corrupt_file_is_reported_as_failed(tmp_path: Path) -> None:
     assert report.failed[0].source.endswith("broken.jpg")
     assert "cannot decode image" in report.failed[0].error
     assert report.success is False
+
+
+def test_upload_directory_continues_after_unexpected_error(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    config = _config(tmp_path)
+    source = tmp_path / "incoming"
+    _save_sample(source / "good.jpg", "green")
+    _save_sample(source / "boom.jpg", "red")
+    uploader = PhotoUploader.from_config(config)
+    real_upload_file = uploader.upload_file
+
+    def fail_on_boom(path: str | Path) -> object:
+        if Path(path).name == "boom.jpg":
+            raise RuntimeError("unexpected converter failure")
+        return real_upload_file(path)
+
+    monkeypatch.setattr(uploader, "upload_file", fail_on_boom)
+    report = uploader.upload_directory(source)
+
+    assert report.uploaded_count == 1
+    assert report.uploaded[0].source.endswith("good.jpg")
+    assert report.failed_count == 1
+    assert report.failed[0].source.endswith("boom.jpg")
+    assert "RuntimeError: unexpected converter failure" in report.failed[0].error
+
+
+def test_isolated_uploader_continues_after_worker_killed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    real_python = sys.executable
+    fake_python = tmp_path / "fake-python"
+    fake_python.write_text(
+        f"""#!{real_python}
+import json
+import os
+import signal
+import subprocess
+import sys
+
+data = sys.stdin.read()
+payload = json.loads(data)
+if payload["path"].endswith("killme.jpg"):
+    os.kill(os.getpid(), signal.SIGKILL)
+result = subprocess.run([{real_python!r}, *sys.argv[1:]], input=data, text=True)
+raise SystemExit(result.returncode)
+""",
+        encoding="utf-8",
+    )
+    fake_python.chmod(0o755)
+    config = _config(tmp_path)
+    source = tmp_path / "incoming"
+    _save_sample(source / "killme.jpg", "red")
+    _save_sample(source / "good.jpg", "green")
+    uploader = PhotoUploader.from_config(config, isolate_files=True)
+    monkeypatch.setattr("ukukhumbula.uploader.sys.executable", str(fake_python))
+
+    report = uploader.upload_directory(source)
+
+    assert report.uploaded_count == 1
+    assert report.uploaded[0].source.endswith("good.jpg")
+    assert report.failed_count == 1
+    assert report.failed[0].source.endswith("killme.jpg")
+    assert "SIGKILL" in report.failed[0].error
+    assert "out of memory" in report.failed[0].error
+
+
+def test_uploader_tui_lists_all_failed_files_after_summary() -> None:
+    stdout = io.StringIO()
+    tui = _UploaderTui(stdout, io.StringIO())
+    report = UploadReport(
+        skipped=(),
+        ignored=(),
+        failed=(
+            UploadFailure("/home/pi/p/one.jpg", "cannot decode image 'one.jpg': bad"),
+            UploadFailure("/home/pi/p/two.heic", "worker process killed by SIGKILL"),
+        ),
+    )
+
+    tui.finish(report)
+
+    output = stdout.getvalue()
+    assert "Summary: 0 uploaded" in output
+    assert "2 failed" in output
+    assert "Failed files (2):" in output
+    assert "/home/pi/p/one.jpg" in output
+    assert "/home/pi/p/two.heic" in output
+    assert "worker process killed by SIGKILL" in output
 
 
 def test_missing_optional_codec_gives_helpful_errors(

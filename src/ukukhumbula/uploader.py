@@ -10,10 +10,13 @@ from __future__ import annotations
 
 import ast
 import io
+import json
 import logging
 import math
 import os
 import re
+import signal
+import subprocess
 import sys
 import tempfile
 from collections.abc import Callable, Iterable
@@ -25,7 +28,13 @@ from typing import BinaryIO
 from PIL import Image, ImageEnhance, ImageOps, UnidentifiedImageError
 
 from .config import Config, DisplayConfig
-from .photo_library import ensure_library, get_photo_id, register_photo
+from .photo_library import (
+    ensure_library,
+    get_photo_id,
+    open_library,
+    register_photo,
+    reset_photo_library,
+)
 
 log = logging.getLogger("ukukhumbula.uploader")
 
@@ -216,10 +225,35 @@ class SourceImageLoader:
 
     @staticmethod
     def _open_pillow(data: bytes, name: str) -> Image.Image:
+        image: Image.Image | None = None
         try:
-            with Image.open(io.BytesIO(data)) as image:
-                return ImageOps.exif_transpose(image).convert("RGB")
+            image = Image.open(io.BytesIO(data))
+            orientation = image.getexif().get(274, 1)
+            width, height = image.size
+            if orientation in (5, 6, 7, 8):
+                width, height = height, width
+            if height > width:
+                raise VerticalPhotoError(
+                    f"vertical photo skipped: {name or 'input'} ({width}x{height}); "
+                    "only landscape (width >= height) photos are supported"
+                )
+            image.load()
+            if orientation not in (1, None):
+                oriented = ImageOps.exif_transpose(image)
+                image.close()
+                image = oriented
+            if image.mode != "RGB":
+                converted = image.convert("RGB")
+                image.close()
+                image = converted
+            return image
+        except VerticalPhotoError:
+            if image is not None:
+                image.close()
+            raise
         except (UnidentifiedImageError, OSError, ValueError) as exc:
+            if image is not None:
+                image.close()
             raise ImageLoadError(f"cannot decode image '{name or 'input'}': {exc}") from exc
 
     def _load_raw(self, source: Path | bytes, name: str, ext: str) -> Image.Image:
@@ -312,10 +346,13 @@ class DisplayImageConverter:
         self.adjustments.validate()
         size = (self.display.width, self.display.height)
         # Center-crop/fit (no stretching): differently sized landscape photos are
-        # cropped around the centre to fill the panel resolution.
-        fitted = ImageOps.fit(
-            image.convert("RGB"), size, method=Image.Resampling.LANCZOS, centering=(0.5, 0.5)
-        )
+        # cropped around the centre to fill the panel resolution. Avoid an extra
+        # full-size RGB copy when the source image is already RGB (saves memory on
+        # low-RAM Pis processing large camera images).
+        rgb = image if image.mode == "RGB" else image.convert("RGB")
+        fitted = ImageOps.fit(rgb, size, method=Image.Resampling.LANCZOS, centering=(0.5, 0.5))
+        if rgb is not image:
+            rgb.close()
         adjusted = self.adjustments.apply(fitted)
         target = self.format
         if target is DisplayFormat.MONO:
@@ -442,12 +479,16 @@ class PhotoUploader:
         overwrite: bool = False,
         recursive: bool = False,
         loader: SourceImageLoader | None = None,
+        isolate_files: bool = False,
+        fresh: bool = False,
     ) -> None:
         self.display = display
         self.photos_dir = Path(photos_dir)
         self.db_path = Path(db_path)
         self.overwrite = overwrite
         self.recursive = recursive
+        self.isolate_files = isolate_files
+        self.fresh = fresh
         self.loader = loader or SourceImageLoader()
         self.converter = DisplayImageConverter(display, adjustments)
 
@@ -459,6 +500,8 @@ class PhotoUploader:
         adjustments: ImageAdjustments | None = None,
         overwrite: bool = False,
         recursive: bool = False,
+        isolate_files: bool = False,
+        fresh: bool = False,
     ) -> PhotoUploader:
         return cls(
             display=config.display,
@@ -467,7 +510,19 @@ class PhotoUploader:
             adjustments=adjustments,
             overwrite=overwrite,
             recursive=recursive,
+            isolate_files=isolate_files,
+            fresh=fresh,
         )
+
+    def reset_library(self) -> int:
+        """Clear existing photos and metadata rows (used by fresh-start mode)."""
+        connection = open_library(self.db_path)
+        try:
+            removed = reset_photo_library(connection, self.photos_dir)
+        finally:
+            connection.close()
+        log.info("uploader: reset photo library (removed %d existing photo files)", removed)
+        return removed
 
     def upload_path(
         self,
@@ -488,13 +543,14 @@ class PhotoUploader:
             raise UploadSourceError(f"source path is not a file or directory: {path}")
         if progress is not None:
             progress(1, 1, path.name)
-        try:
-            photo = self.upload_file(path)
-        except VerticalPhotoError as exc:
-            return UploadReport(skipped=(UploadSkipped(str(path), str(exc)),))
-        except UploadError as exc:
-            return UploadReport(failed=(UploadFailure(str(path), str(exc)),))
-        return UploadReport(uploaded=(photo,))
+        if self.fresh:
+            self.reset_library()
+        outcome = self._attempt_file(path)
+        if isinstance(outcome, UploadedPhoto):
+            return UploadReport(uploaded=(outcome,))
+        if isinstance(outcome, UploadSkipped):
+            return UploadReport(skipped=(outcome,))
+        return UploadReport(failed=(outcome,))
 
     def upload_directory(
         self,
@@ -506,6 +562,8 @@ class PhotoUploader:
         root = Path(directory)
         if not root.is_dir():
             raise UploadSourceError(f"source directory not found: {root}")
+        if self.fresh:
+            self.reset_library()
         candidates = self._scan_directory(root)
         uploaded: list[UploadedPhoto] = []
         skipped: list[UploadSkipped] = []
@@ -518,19 +576,111 @@ class PhotoUploader:
             if not ImageFormatSupport.is_supported(path.name):
                 ignored.append(str(path))
                 continue
-            try:
-                uploaded.append(self.upload_file(path))
-            except VerticalPhotoError as exc:
-                log.info("uploader: skipped %s (%s)", path, exc)
-                skipped.append(UploadSkipped(str(path), str(exc)))
-            except UploadError as exc:
-                failed.append(UploadFailure(str(path), str(exc)))
+            outcome = self._attempt_file(path)
+            if isinstance(outcome, UploadedPhoto):
+                uploaded.append(outcome)
+            elif isinstance(outcome, UploadSkipped):
+                log.info("uploader: skipped %s (%s)", path, outcome.reason)
+                skipped.append(outcome)
+            else:
+                failed.append(outcome)
         return UploadReport(
             uploaded=tuple(uploaded),
             skipped=tuple(skipped),
             ignored=tuple(ignored),
             failed=tuple(failed),
         )
+
+    def _attempt_file(self, path: Path) -> UploadedPhoto | UploadSkipped | UploadFailure:
+        if self.isolate_files and self.loader.__class__ is SourceImageLoader:
+            return self._attempt_file_isolated(path)
+        try:
+            return self.upload_file(path)
+        except VerticalPhotoError as exc:
+            return UploadSkipped(str(path), str(exc))
+        except Exception as exc:
+            error = _failure_reason(exc)
+            log.info("uploader: failed %s: %s", path, error)
+            return UploadFailure(str(path), error)
+
+    def _worker_payload(self, path: Path) -> dict[str, object]:
+        adjustments = self.converter.adjustments
+        return {
+            "path": str(path),
+            "display": {
+                "driver": self.display.driver,
+                "width": self.display.width,
+                "height": self.display.height,
+                "color_mode": self.display.color_mode,
+            },
+            "photos_dir": str(self.photos_dir),
+            "db_path": str(self.db_path),
+            "adjustments": {
+                "brightness": adjustments.brightness,
+                "contrast": adjustments.contrast,
+                "sharpness": adjustments.sharpness,
+                "saturation": adjustments.saturation,
+            },
+            "overwrite": self.overwrite,
+        }
+
+    def _attempt_file_isolated(self, path: Path) -> UploadedPhoto | UploadSkipped | UploadFailure:
+        payload = self._worker_payload(path)
+        try:
+            completed = subprocess.run(
+                [sys.executable, "-m", "ukukhumbula.uploader"],
+                input=json.dumps(payload),
+                text=True,
+                capture_output=True,
+                timeout=300,
+                check=False,
+            )
+        except subprocess.TimeoutExpired:
+            error = "processing timed out after 300 seconds"
+            log.info("uploader: failed %s: %s", path, error)
+            return UploadFailure(str(path), error)
+        except Exception as exc:
+            error = _failure_reason(exc)
+            log.info("uploader: failed %s: %s", path, error)
+            return UploadFailure(str(path), error)
+        if completed.returncode != 0:
+            error = _worker_exit_reason(completed.returncode, completed.stderr)
+            log.info("uploader: failed %s: %s", path, error)
+            return UploadFailure(str(path), error)
+        output = completed.stdout.strip()
+        try:
+            result = json.loads(output.splitlines()[-1] if output else "")
+        except (ValueError, IndexError):
+            error = "worker returned invalid result"
+            if completed.stderr.strip():
+                error = f"{error}: {completed.stderr.strip()[-200:]}"
+            log.info("uploader: failed %s: %s", path, error)
+            return UploadFailure(str(path), error)
+        status = result.get("status") if isinstance(result, dict) else None
+        if status == "uploaded":
+            photo = UploadedPhoto(
+                photo_id=int(result["photo_id"]),
+                source=str(path),
+                filename=str(result["filename"]),
+                row_inserted=bool(result["row_inserted"]),
+            )
+            log.info(
+                "uploader: uploaded id=%d %s -> %s (row_inserted=%s)",
+                photo.photo_id,
+                photo.source,
+                photo.filename,
+                photo.row_inserted,
+            )
+            return photo
+        if status == "skipped":
+            return UploadSkipped(str(path), str(result.get("reason", "skipped")))
+        error = (
+            str(result.get("error", "worker failed"))
+            if isinstance(result, dict)
+            else "worker failed"
+        )
+        log.info("uploader: failed %s: %s", path, error)
+        return UploadFailure(str(path), error)
 
     def upload_file(self, path: str | Path) -> UploadedPhoto:
         """Convert and upload one file; raises UploadError on failure.
@@ -540,14 +690,20 @@ class PhotoUploader:
         """
         source = Path(path)
         image = self.loader.load(source)
-        self._reject_vertical(image, source.name)
-        return self._store_converted(image, source.name, str(source))
+        try:
+            self._reject_vertical(image, source.name)
+            return self._store_converted(image, source.name, str(source))
+        finally:
+            image.close()
 
     def upload_bytes(self, data: bytes, filename: str) -> UploadedPhoto:
         """Convert/upload raw bytes with a filename (e.g. from a web upload form)."""
         image = self.loader.load(data, filename=filename)
-        self._reject_vertical(image, filename)
-        return self._store_converted(image, filename, filename)
+        try:
+            self._reject_vertical(image, filename)
+            return self._store_converted(image, filename, filename)
+        finally:
+            image.close()
 
     def upload_image(self, image: Image.Image, filename: str) -> UploadedPhoto:
         """Convert/upload an already-decoded Pillow image (e.g. from a web worker)."""
@@ -635,3 +791,83 @@ class PhotoUploader:
     @staticmethod
     def supported_extensions() -> tuple[str, ...]:
         return ImageFormatSupport.supported_extensions()
+
+
+def _failure_reason(exc: Exception) -> str:
+    if isinstance(exc, MemoryError):
+        return "out of memory while processing image (image likely too large)"
+    if isinstance(exc, UploadError):
+        return str(exc)
+    return f"{type(exc).__name__}: {exc}"
+
+
+def _worker_exit_reason(returncode: int, stderr: str) -> str:
+    if returncode < 0:
+        sig = -returncode
+        try:
+            name = signal.Signals(sig).name
+        except ValueError:
+            name = f"signal {sig}"
+        message = f"worker process killed by {name} (exit {returncode})"
+        if sig in (signal.SIGKILL, signal.SIGSEGV):
+            message += " - image likely too large / out of memory"
+    else:
+        message = f"worker process exited with code {returncode}"
+    tail = (stderr or "").strip()[-300:]
+    if tail:
+        message = f"{message}: {tail}"
+    return message
+
+
+def _run_worker() -> None:
+    """Run one isolated file upload from JSON on stdin and print JSON result."""
+    logging.basicConfig(stream=sys.stderr, level=logging.CRITICAL)
+    source = ""
+    try:
+        payload = json.loads(sys.stdin.read())
+        source = str(payload["path"])
+        display_data = payload["display"]
+        display = DisplayConfig(
+            driver=str(display_data["driver"]),
+            width=int(display_data["width"]),
+            height=int(display_data["height"]),
+            color_mode=str(display_data.get("color_mode", "auto")),
+        )
+        adjustments = ImageAdjustments(
+            **{
+                key: float(value)
+                for key, value in (payload.get("adjustments") or {}).items()
+                if key in ("brightness", "contrast", "sharpness", "saturation")
+            }
+        )
+        uploader = PhotoUploader(
+            display=display,
+            photos_dir=str(payload["photos_dir"]),
+            db_path=str(payload["db_path"]),
+            adjustments=adjustments,
+            overwrite=bool(payload.get("overwrite", False)),
+        )
+        try:
+            photo = uploader.upload_file(source)
+        except VerticalPhotoError as exc:
+            result: dict[str, object] = {
+                "status": "skipped",
+                "source": source,
+                "reason": str(exc),
+            }
+        except Exception as exc:
+            result = {"status": "failed", "source": source, "error": _failure_reason(exc)}
+        else:
+            result = {
+                "status": "uploaded",
+                "photo_id": photo.photo_id,
+                "filename": photo.filename,
+                "row_inserted": photo.row_inserted,
+            }
+    except Exception as exc:
+        result = {"status": "failed", "source": source, "error": _failure_reason(exc)}
+    print(json.dumps(result), flush=True)
+
+
+if __name__ == "__main__":
+    _run_worker()

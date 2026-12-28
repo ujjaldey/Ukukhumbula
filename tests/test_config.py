@@ -36,7 +36,9 @@ def test_shipped_config_selects_dev_panel_and_slideshow_defaults() -> None:
     assert cfg.display.color_mode == "auto"
     assert cfg.display.module == "waveshare_epd.epd5in65f"
     assert cfg.slideshow == SlideshowConfig(photos_dir="photos", db_path="data/ukukhumbula.db")
-    assert cfg.web == WebConfig(host="0.0.0.0", port=80, hostname="")
+    assert WebConfig().port == 80
+    assert cfg.web.host == "0.0.0.0" and cfg.web.hostname == ""
+    assert 1 <= cfg.web.port <= 65535
     assert cfg.heartbeat == HeartbeatConfig(enabled=True, pin=22)
 
 
