@@ -1,13 +1,19 @@
 #!/usr/bin/env bash
 # Memorias3 (Ukukhumbula) Raspberry Pi installer.
-# Extract the release zip and run:  bash installer.sh
+# Extract the release zip and run:  bash memorias3-installer
 # Installs all dependencies (apt + Waveshare driver + decoders + wheel),
 # initializes the photo library, installs the systemd service (memorias3),
 # enables auto-start on boot and starts it. Also installs the `memorias3`
 # service control command (start/stop/restart/status/logs).
 set -euo pipefail
 
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+SOURCE_PATH="${BASH_SOURCE[0]}"
+if command -v readlink >/dev/null 2>&1; then
+  SOURCE_REAL="$(readlink -f "$SOURCE_PATH" 2>/dev/null || printf '%s' "$SOURCE_PATH")"
+else
+  SOURCE_REAL="$SOURCE_PATH"
+fi
+SCRIPT_DIR="$(cd "$(dirname "$SOURCE_REAL")" && pwd)"
 INSTALL_DIR="${MEMORIAS3_DIR:-/opt/memorias3}"
 RUN_USER="${SUDO_USER:-$(id -un)}"
 RUN_HOME="$(getent passwd "$RUN_USER" 2>/dev/null | cut -d: -f6 || true)"
@@ -17,8 +23,8 @@ fi
 SERVICE_NAME="memorias3.service"
 WAVESHARE_EPD_REF="${WAVESHARE_EPD_REF:-d28b3c4cfc78eef1c6cd6e6e3013654e449d2864}"
 QRCODE_VERSION="${QRCODE_VERSION:-8.2}"
-PILLOW_HEIF_VERSION="${PILLOW_HEIF_VERSION:-1.1.1}"
-RAWPY_VERSION="${RAWPY_VERSION:-0.25.1}"
+PILLOW_HEIF_VERSION="${PILLOW_HEIF_VERSION:-1.8.1}"
+RAWPY_VERSION="${RAWPY_VERSION:-0.28.0}"
 
 # ---------------------------------------------------------------------------
 # Terminal UI helpers (colors only when attached to a terminal)
@@ -74,7 +80,7 @@ run_as_user() {
 
 WHEEL="$(find "$SCRIPT_DIR/wheel" -maxdepth 1 -name 'ukukhumbula-*.whl' -print -quit 2>/dev/null || true)"
 if [[ -z "$WHEEL" || ! -f "$WHEEL" ]]; then
-  # Installed layout: /usr/local/lib/memorias3/scripts/installer.sh -> /opt/memorias3/wheels/
+  # Installed layout: /usr/local/bin/memorias3-installer -> /opt/memorias3/wheels/
   WHEEL="$(find "$INSTALL_DIR/wheels" -maxdepth 1 -name 'ukukhumbula-*.whl' -print -quit 2>/dev/null || true)"
 fi
 if [[ -z "$WHEEL" || ! -f "$WHEEL" ]]; then
@@ -338,41 +344,28 @@ fi
 if [[ -f "$SCRIPT_DIR/LICENSE" ]]; then
   run_as_user cp -f "$SCRIPT_DIR/LICENSE" "$INSTALL_DIR/LICENSE"
 fi
-# Install helper scripts outside /opt under /usr/local, with commands on PATH.
-SCRIPTS_DIR="/usr/local/lib/memorias3/scripts"
-sudo rm -rf "$INSTALL_DIR/scripts"  # remove legacy copies from older installs
-sudo mkdir -p "$SCRIPTS_DIR"
-INSTALLER_SRC="$SCRIPT_DIR/installer.sh"
-if [[ ! -f "$INSTALLER_SRC" ]]; then
-  INSTALLER_SRC="$SCRIPT_DIR/scripts/installer.sh"
-fi
-UPLOADER_SRC="$SCRIPT_DIR/scripts/uploader.sh"
+# Install helper commands directly in /usr/local/bin (single scripts folder on PATH).
+sudo rm -rf "$INSTALL_DIR/scripts" /usr/local/lib/memorias3  # remove legacy copies
+INSTALLER_SRC="$SCRIPT_DIR/memorias3-installer"
+UPLOADER_SRC="$SCRIPT_DIR/scripts/memorias3-uploader"
 if [[ ! -f "$UPLOADER_SRC" ]]; then
-  UPLOADER_SRC="$SCRIPT_DIR/uploader.sh"
+  UPLOADER_SRC="$SCRIPT_DIR/memorias3-uploader"
 fi
-UNINSTALLER_SRC="$SCRIPT_DIR/scripts/uninstaller.sh"
+UNINSTALLER_SRC="$SCRIPT_DIR/scripts/memorias3-uninstaller"
 if [[ ! -f "$UNINSTALLER_SRC" ]]; then
-  UNINSTALLER_SRC="$SCRIPT_DIR/uninstaller.sh"
+  UNINSTALLER_SRC="$SCRIPT_DIR/memorias3-uninstaller"
 fi
-sudo install -m 0755 "$INSTALLER_SRC" "$SCRIPTS_DIR/installer.sh"
-sudo install -m 0755 "$SCRIPT_DIR/memorias3" "$SCRIPTS_DIR/memorias3"
-sudo install -m 0644 "$SCRIPT_DIR/config.ini" "$SCRIPTS_DIR/config.ini"
-if [[ -f "$SCRIPT_DIR/README.md" ]]; then
-  sudo install -m 0644 "$SCRIPT_DIR/README.md" "$SCRIPTS_DIR/README.md"
+if [[ "$SOURCE_REAL" != "/usr/local/bin/memorias3-installer" ]]; then
+  sudo install -m 0755 "$INSTALLER_SRC" /usr/local/bin/memorias3-installer
 fi
-if [[ -f "$SCRIPT_DIR/LICENSE" ]]; then
-  sudo install -m 0644 "$SCRIPT_DIR/LICENSE" "$SCRIPTS_DIR/LICENSE"
+sudo install -m 0755 "$SCRIPT_DIR/memorias3" /usr/local/bin/memorias3
+if [[ -f "$UPLOADER_SRC" && "$UPLOADER_SRC" != "/usr/local/bin/memorias3-uploader" ]]; then
+  sudo install -m 0755 "$UPLOADER_SRC" /usr/local/bin/memorias3-uploader
 fi
-if [[ -f "$UPLOADER_SRC" ]]; then
-  sudo install -m 0755 "$UPLOADER_SRC" "$SCRIPTS_DIR/uploader.sh"
+if [[ -f "$UNINSTALLER_SRC" && "$UNINSTALLER_SRC" != "/usr/local/bin/memorias3-uninstaller" ]]; then
+  sudo install -m 0755 "$UNINSTALLER_SRC" /usr/local/bin/memorias3-uninstaller
 fi
-if [[ -f "$UNINSTALLER_SRC" ]]; then
-  sudo install -m 0755 "$UNINSTALLER_SRC" "$SCRIPTS_DIR/uninstaller.sh"
-fi
-sudo ln -sfn "$SCRIPTS_DIR/uploader.sh" /usr/local/bin/memorias3-uploader
-sudo ln -sfn "$SCRIPTS_DIR/installer.sh" /usr/local/bin/memorias3-installer
-sudo ln -sfn "$SCRIPTS_DIR/uninstaller.sh" /usr/local/bin/memorias3-uninstaller
-ok "Scripts installed ($SCRIPTS_DIR; commands: memorias3-installer|uploader|uninstaller)"
+ok "Commands installed in /usr/local/bin (memorias3-installer | memorias3-uploader | memorias3-uninstaller)"
 
 # ---------------------------------------------------------------------------
 # Step 5: Waveshare driver + Python dependencies
@@ -430,6 +423,11 @@ install_python_deps() {
         "$VENV_PY" -m pip install --index-url https://pypi.org/simple --only-binary=:all: \
         --no-cache-dir --no-deps --target "$DEPS_DIR" "$spec" >/dev/null 2>&1; then
       ok "${module} installed"
+    elif run_as_user env PIP_CONFIG_FILE=/dev/null PIP_DISABLE_PIP_VERSION_CHECK=1 \
+        "$VENV_PY" -m pip install --index-url https://www.piwheels.org/simple \
+        --only-binary=:all: --timeout 30 --retries 2 \
+        --no-cache-dir --no-deps --target "$DEPS_DIR" "$spec" >/dev/null 2>&1; then
+      ok "${module} installed from piwheels (32-bit ARM wheel)"
     else
       warn "Optional ${module} decoder is not available for this platform/Python; skipping"
     fi
@@ -580,7 +578,7 @@ LINK_PATH="$RUN_HOME/memorias3"
 CURRENT_DIR="$(pwd -P 2>/dev/null || pwd)"
 EXTRACT_DIR_REAL="$(cd "$EXTRACT_DIR" 2>/dev/null && pwd -P || printf '%s' "$EXTRACT_DIR")"
 if [[ "$EXTRACT_DIR" != "/" && "$EXTRACT_DIR" != "$RUN_HOME" && "$EXTRACT_DIR" != "$INSTALL_DIR" \
-      && -f "$EXTRACT_DIR/installer.sh" && -d "$EXTRACT_DIR/wheel" ]]; then
+      && -f "$EXTRACT_DIR/memorias3-installer" && -d "$EXTRACT_DIR/wheel" ]]; then
   if [[ "$CURRENT_DIR" == "$EXTRACT_DIR_REAL" || "$CURRENT_DIR" == "$EXTRACT_DIR_REAL/"* ]]; then
     info "Extracted installer folder is your current directory; keeping it: $EXTRACT_DIR"
     info "Run 'cd -' and then: rm -rf -- $EXTRACT_DIR memorias3-$WHEEL_VERSION-rpi.zip"

@@ -75,7 +75,7 @@ _Last updated: 2026-12-26_
     `DisplayFormat`, `ImageFormatSupport`, `UploadError`/`ImageLoadError`/
     `UploadSourceError`) are UI-independent and reusable by the future web uploader
     (`upload_path`/`upload_directory`/`upload_bytes`/`upload_image`); thin CLI class
-    `UploadCommand` in `upload.py`; Pi wrapper `scripts/rpi/upload-photos.sh`.
+    `UploadCommand` in `upload.py`; Pi wrapper `scripts/rpi/memorias3-uploader`.
     Converts supported inputs (`jpg/jpeg/png/webp/bmp/gif/tiff/ppm/tga/pcx/ico/dds/jp2`,
     HEIC/HEIF/AVIF via optional `pillow-heif`, RAW/DNG via optional `rawpy`) to
     display-ready PNGs at configured width×height + panel format (`mono`, `bwr`,
@@ -85,7 +85,7 @@ _Last updated: 2026-12-26_
     `_2`/`_3` naming or `--overwrite`, inserts/keeps DB `photos` rows (`register_photo`,
     `get_photo_id`) and reports each photo's DB `id`; CLI output/log lines include
     `id=<n>`. Slideshow `showing` log (with `id`) is emitted **before** updating the
-    display. `install-deps.sh` installs `pillow-heif==1.1.1` + `rawpy==0.25.1` into
+    display. `install-deps.sh` installs `pillow-heif==1.8.1` + `rawpy==0.28.0` (piwheels fallback for 32-bit ARM) into
     `.deps/`; `pyproject.toml` optional extra `formats`.
 - **Rule of thumb:** build only what `requirements.md` lists as confirmed. If the
   user asks for something new, capture it in `requirements.md` first (mark confirmed
@@ -336,7 +336,7 @@ All development code must follow these rules (tracked as `R-CODE-1..5` in
 - `src/ukukhumbula/sleep_schedule.py` — `SleepSchedule` dataclass: HH:MM parsing/validation, local window activity incl. overnight, `next_end(now)`, `seconds_until_end(now)`.
 - `src/ukukhumbula/uploader.py` — generic class-based photo uploader service (formats loader, adjustments, display palette conversion, DB registration).
 - `src/ukukhumbula/upload.py` — `UploadCommand` CLI (`python -m ukukhumbula.upload`).
-- `scripts/rpi/upload-photos.sh` — Pi wrapper for the upload tool.
+- `scripts/rpi/memorias3-uploader` — Pi wrapper for the upload tool.
 - `src/ukukhumbula/logging_setup.py` — `setup_logging()`, `prune_old_logs()`,
   `log_file_from_env()`, `IsoUtcFormatter`, `LOG_FORMAT`, `LOG_RETENTION_DAYS = 7`
   (`backupCount = 6` daily backups), `UKK_LOG_FILE` / `UKK_LOG_DIR`.
@@ -374,12 +374,12 @@ All development code must follow these rules (tracked as `R-CODE-1..5` in
   prints interpreter.
 - `scripts/rpi/install-service.sh` — renders/installs `deploy/memorias3.service`.
 - `deploy/memorias3.service` — systemd template (`Type=simple`, `Restart=on-failure`).
-- `packaging/installer.sh` + `packaging/scripts/{uploader,uninstaller}.sh` +
+- `packaging/memorias3-installer` + `packaging/scripts/memorias3-uploader` and `packaging/scripts/memorias3-uninstaller` +
   `packaging/memorias3` — release zip installer (styled progress, prompts all config
   values with existing defaults on reinstall, installs deps/wheel, enables
   `memorias3.service`, installs CLI `memorias3 start|stop|restart|status|logs` plus
-  `/usr/local/lib/memorias3/scripts/{installer,uploader,uninstaller}.sh` and PATH links
-  `memorias3-installer|uploader|uninstaller`).
+  helper commands directly in `/usr/local/bin/`: `memorias3-installer`,
+  `memorias3-uploader`, `memorias3-uninstaller`).
 - `scripts/package_release.sh` — builds wheel (`uv build --wheel`) + zip package.
 - `.github/workflows/release.yml` — on push/PR to `release/**`, lint/test + wheel/zip
   build + artifact upload.
@@ -535,9 +535,9 @@ All development code must follow these rules (tracked as `R-CODE-1..5` in
   to `mono`/`bwr`/`gray4`/`color7`/RGB by `color_mode`/driver with AST two-plane
   detection; `ImageAdjustments` brightness/contrast/sharpness/saturation; collision
   rename or `--overwrite`; DB row registration returns photo id), CLI class
-  `UploadCommand` in `upload.py`, wrapper `scripts/rpi/upload-photos.sh`. Uploads print
+  `UploadCommand` in `upload.py`, wrapper `scripts/rpi/memorias3-uploader`. Uploads print
   and log `id=<photo id>`; slideshow `showing` log (including id) now emitted before
-  showing photo. `install-deps.sh` installs `pillow-heif==1.1.1` + `rawpy==0.25.1`
+  showing photo. `install-deps.sh` installs `pillow-heif==1.8.1` + `rawpy==0.28.0` (piwheels fallback for 32-bit ARM)
   into `.deps/`; pyproject extra `formats`. Docs updated. **202 tests pass**, lint clean.
 - **2026-12-26 — daily sleep window (uncommitted):** Added `sleep_schedule.py`
   (`SleepSchedule` dataclass: HH:MM validation/fallback, local-time active window incl.
@@ -658,7 +658,7 @@ All development code must follow these rules (tracked as `R-CODE-1..5` in
 - **2026-12-26 — CI + release package + memorias3 service (uncommitted):** CI runs lint
   + pytest on every push/PR (Python 3.14 single version). Added `release.yml` for
   `release/**` push/PR building wheel + `memorias3-<version>-rpi.zip` artifacts via
-  `scripts/package_release.sh`; zip contains `installer.sh` (display-type prompt, apt +
+  `scripts/package_release.sh`; zip contains `memorias3-installer` (display-type prompt, apt +
   pinned Waveshare/decoders + wheel, library init, systemd install), `memorias3` CLI
   (`start|stop|restart|status|logs|enable|disable`), `config.ini`, wheel, README. Wheel
   now bundles Alkatra fonts via hatchling force-include and banner resolves packaged
@@ -739,11 +739,11 @@ All development code must follow these rules (tracked as `R-CODE-1..5` in
   `Displaying · next in <duration>` with 1 s local tick and 3 s periodic status/photo
   refresh; shared `formatCountdownDuration` with Favorites-only; paused freezes as
   `Displaying · next in ...`. **229 tests pass**, lint clean.
-- **2026-12-26 — installer cwd cleanup fix (uncommitted):** `installer.sh` no longer
+- **2026-12-26 — installer cwd cleanup fix (uncommitted):** `memorias3-installer` no longer
   deletes the extracted `/tmp/memorias3-installer` directory when the user's shell is
   inside it (prevents `shell-init: error retrieving current directory: getcwd` after
   install); keeps it and prints the cleanup. Docs/release notes `cd` into the extracted
-  folder, run `bash installer.sh`, then `cd -` and delete temporary files:
+  folder, run `bash memorias3-installer`, then `cd -` and delete temporary files:
   `rm -rf /tmp/memorias3-installer memorias3-<version>-rpi.zip`; if the folder still
   exists it can be safely deleted along with the versioned downloaded zip (no
   `/tmp/memorias3-rpi.zip`).
@@ -778,7 +778,7 @@ All development code must follow these rules (tracked as `R-CODE-1..5` in
   now uses explicit responsive columns 3 (mobile) / 4 (>=576px) / 6 (>=992px); page size
   default and API max clamp both 60 (`DEFAULT_PHOTOS_PAGE_SIZE`/`MAX_PHOTOS_PAGE_SIZE`)
   with existing pagination controls. Docs/tests updated. **230 tests pass**, lint clean.
-- **2026-12-26 — installer stops running service first (uncommitted):** `installer.sh`
+- **2026-12-26 — installer stops running service first (uncommitted):** `memorias3-installer`
   stops active `memorias3.service` before installation so GPIO/SPI pins are released
   before importing the Waveshare driver for verification (prevents `lgpio.error: 'GPIO
   busy'` during reinstall). Docs/tests updated.
@@ -833,13 +833,13 @@ All development code must follow these rules (tracked as `R-CODE-1..5` in
   current-photo thumbnail increased to 92px to better fill the card height.
 - **2026-12-26 — Reorder last status cards (uncommitted):** Final order is Current
   photo, Slideshow, Photos, Display, Sleep window, Uptime.
-- **2026-12-28 — installer /etc/hosts hostname fix (uncommitted):** `installer.sh` ensures
+- **2026-12-28 — installer /etc/hosts hostname fix (uncommitted):** `memorias3-installer` ensures
   the current hostname resolves via `/etc/hosts` (`127.0.1.1 <hostname>`, replacing
   any stale `127.0.1.1` line) before any sudo steps, preventing
   `sudo: unable to resolve host <hostname>: Name or service not known` on fresh
   installs. Docs/tests updated.
 - **2026-12-28 — avoid full Waveshare repo clone in installers (uncommitted):**
-  `packaging/installer.sh` and `scripts/rpi/install-deps.sh` now download only the pinned
+  `packaging/memorias3-installer` and `scripts/rpi/install-deps.sh` now download only the pinned
   `waveshare_epd` files (`__init__.py`, `epdconfig.py`, selected driver module) from
   `raw.githubusercontent.com/waveshareteam/e-Paper/<ref>/RaspberryPi_JetsonNano/python/lib/waveshare_epd`
   into `.deps/` instead of `pip install git+https://github.com/waveshare/e-Paper.git`,
@@ -866,22 +866,22 @@ All development code must follow these rules (tracked as `R-CODE-1..5` in
   unavailable platform/Python wheels are skipped with a clean message instead of
   failing; `install-deps` verification treats optional imports as optional.
 - **2026-12-28 — install scripts folder (uncommitted):** Release zip now includes
-  `scripts/{upload-photos.sh,uninstall.sh}`; installer copies these plus
-  `installer.sh`, `memorias3`, config template and docs into `/opt/memorias3/scripts/`
-  (chmod +x). Installed `installer.sh` falls back to `/opt/memorias3/wheels/` for the
-  wheel so it works as reinstall/repair; `upload-photos.sh` uses installed venv,
-  `.deps` and `/opt/memorias3/config.ini` via `UKK_CONFIG`; `uninstall.sh` delegates to
+  `scripts/memorias3-uploader`, `scripts/memorias3-uninstaller`; installer copies these plus
+  `memorias3-installer`, `memorias3`, config template and docs into `/opt/memorias3/scripts/`
+  (chmod +x). Installed `memorias3-installer` falls back to `/opt/memorias3/wheels/` for the
+  wheel so it works as reinstall/repair; `memorias3-uploader` uses installed venv,
+  `.deps` and `/opt/memorias3/config.ini` via `UKK_CONFIG`; `memorias3-uninstaller` delegates to
   `memorias3 uninstall`. Docs/tests updated.
 - **2026-12-28 — scripts outside /opt (uncommitted):** Installed helper scripts moved
-  to `/usr/local/lib/memorias3/scripts/` (not `/opt`) with PATH commands
-  `/usr/local/bin/memorias3-upload`, `memorias3-install`, `memorias3-uninstall`;
+  to `/usr/local/bin/` (not `/opt`) with PATH commands
+  `/usr/local/bin/memorias3-installer`, `memorias3-uploader`, `memorias3-uninstaller`;
   uninstall removes scripts/commands; installer cleans legacy `/opt/memorias3/scripts`.
-  `upload-photos.sh` uses `MEMORIAS3_DIR` default `/opt/memorias3`; installed
-  `installer.sh` finds wheel in `$INSTALL_DIR/wheels`.
+  `memorias3-uploader` uses `MEMORIAS3_DIR` default `/opt/memorias3`; installed
+  `memorias3-installer` finds wheel in `$INSTALL_DIR/wheels`.
 - **2026-12-28 — rename installed scripts (uncommitted):** Installed scripts are now
-  `/usr/local/lib/memorias3/scripts/installer.sh`, `uploader.sh`, `uninstaller.sh`
+  `/usr/local/bin/memorias3-installer`, `memorias3-uploader`, `memorias3-uninstaller`
   with PATH links `memorias3-installer`, `memorias3-uploader`, `memorias3-uninstaller`;
-  release zip `scripts/` includes all three; old names cleaned on install/uninstall.
+  release zip `scripts/` includes uploader/uninstaller; root `memorias3-installer` installs all three into `/usr/local/bin/`.
 - **2026-12-28 — reinstall prompts use existing config defaults (uncommitted):**
   Installer reads all existing `config.ini` values and pre-fills them as prompt defaults
   (display menu choice derived from existing driver/size, color/web/heartbeat/pin/paths),
@@ -896,8 +896,13 @@ All development code must follow these rules (tracked as `R-CODE-1..5` in
   helper in package __init__ reads wheel metadata fallback `__version__`; web footer
   uses same helper. Tests updated. **232 tests pass**, lint clean.
 - **2026-12-28 — uniform installer/uploader/uninstaller naming (uncommitted):**
-  User-facing names are now consistently `installer.sh`, `uploader.sh`,
-  `uninstaller.sh` (root release installer renamed `install.sh` -> `installer.sh`,
-  source `packaging/installer.sh`), with PATH commands `memorias3-installer`,
+  User-facing names are now consistently `memorias3-installer`, `memorias3-uploader`,
+  `memorias3-uninstaller` (root release installer renamed `install.sh` -> `memorias3-installer`,
+  source `packaging/memorias3-installer`), with PATH commands `memorias3-installer`,
   `memorias3-uploader`, `memorias3-uninstaller`; installed under
-  `/usr/local/lib/memorias3/scripts/`. Docs/release notes/tests updated.
+  `/usr/local/bin/`. Docs/release notes/tests updated.
+- **2026-12-28 — 32-bit Pi HEIC/RAW wheel fallback (uncommitted):** Updated optional
+  decoder pins to `pillow-heif==1.8.1` + `rawpy==0.28.0`; installer and `install-deps.sh`
+  try PyPI wheel first then fallback to `https://www.piwheels.org/simple` (`--only-binary`,
+  timeout 30/retries 2) which provides cp313 armv6l/armv7l wheels, so Pi Zero can
+  convert HEIC/HEIF and RAW/DNG without source builds; still skips cleanly if unavailable.

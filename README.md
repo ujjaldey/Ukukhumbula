@@ -75,10 +75,10 @@ make service-install  # install/update the memorias3 systemd unit
   - Runs lint + tests, builds versioned wheel + Raspberry Pi zip, uploads workflow
     artifacts, and on push creates a GitHub Release tagged with the version, attaching
     both assets and the fresh-Pi installation instructions.
-- **Release zip contents:** `installer.sh`, `wheel/ukukhumbula-<version>-...whl`,
+- **Release zip contents:** `memorias3-installer`, `wheel/ukukhumbula-<version>-...whl`,
   `memorias3` service CLI, `config.ini`, `LICENSE`, `README.md` copied from
-  `USER_GUIDE.md`, and `scripts/{installer.sh,uploader.sh,uninstaller.sh}`.
-  Installation copies these helpers to `/usr/local/lib/memorias3/scripts/` and links
+  `USER_GUIDE.md`, and `scripts/memorias3-uploader`, `scripts/memorias3-uninstaller`.
+  Installation copies these helpers to `/usr/local/bin/` and links
   `memorias3-installer`, `memorias3-uploader`, `memorias3-uninstaller` in
   `/usr/local/bin/`.
 - **Installer behavior:** styled progress bar/steps (`show_progress`) and colored
@@ -90,8 +90,8 @@ make service-install  # install/update the memorias3 systemd unit
   and writes them into `config.ini` preserving comments. Installs only missing apt
   packages (no `git`), downloads pinned Waveshare driver files directly (no full repo
   clone), installs `qrcode` from PyPI directly (ignoring piwheels timeout) and installs
-  optional HEIC/RAW decoder wheels only when available for the platform (cleanly skips
-  unsupported ones), installs the wheel, initializes the photo library,
+  optional HEIC/RAW decoder wheels (PyPI first, piwheels fallback for 32-bit Pi Zero;
+  cleanly skips if unavailable), installs the wheel, initializes the photo library,
   installs/enables `memorias3.service` with `CAP_NET_BIND_SERVICE`
   (without a capability bounding set so `sudo`/Restart App works; removes any legacy
   `memorias3.service.d/port80.conf` drop-in) and sudoers restart permissions, writes
@@ -112,7 +112,7 @@ src/ukukhumbula/     app, CLI, display driver adapter, banner, slideshow, web UI
 assets/fonts/        bundled Alkatra font (+ OFL)
 config.ini           app-level display/slideshow/web/heartbeat config
 deploy/              memorias3 systemd unit template
-packaging/           release-zip installer.sh and memorias3 CLI
+packaging/           release-zip memorias3-installer and memorias3 CLI
 scripts/rpi/         Pi-side scripts used by the remote Makefile workflow
 scripts/             deploy/remote/doctor/package scripts
 tests/               pytest suite (runs locally on macOS/Linux)
