@@ -916,3 +916,28 @@ All development code must follow these rules (tracked as `R-CODE-1..5` in
   (pinned commit, MIT-licensed Waveshare files) to release zip; installer and
   `install-deps.sh` copy bundled driver when selected, else download with 20s timeout,
   3 retries and jsDelivr CDN fallback plus per-file progress, avoiding silent hangs.
+- **2026-12-28 — fixed-screen TUI installer dashboard (uncommitted):** Interactive TTY
+  uses ANSI fixed screen (`tui_draw`, `tui_clear`, trap `tui_cleanup`) with header,
+  progress bar, step counter/label and one status line; noisy apt/pip/venv/verify/
+  init/systemctl output redirected to temp log (`RUN_LOG`) and shown only on failure;
+  non-TTY keeps linear progress output. Functionality/prompts/commands unchanged.
+- **2026-12-28 — modern bordered TUI for installer/uninstaller/uploader (uncommitted):**
+  Installer uses bordered dashboard with ASCII 20-char progress bar, step counter,
+  one-line current status, live elapsed timer (background ticker + state file/lock),
+  elapsed in final success/failure boxes, failure reason/log tail, and `Reboot now?
+  [y/N]` prompt. Uninstaller (`memorias3 uninstall` / `memorias3-uninstaller`) uses
+  bordered TUI steps + success/failure boxes and asks `Delete config, data, photos and
+  logs as well? [y/N]` (default No retains); `--purge`/`--yes` preserved. Uploader CLI
+  (`upload.py`) uses `_UploaderTui` bordered screen with file progress bar, current
+  file, elapsed time, final summary/failure details; iterates via new optional
+  `progress` callback on `PhotoUploader.upload_path/upload_directory`. Non-TTY output
+  unchanged; **232 tests pass**, lint clean.
+- **2026-12-28 — fix display-driver install/verification + command table
+  (uncommitted):** `install_waveshare_driver` now installs Python deps before the
+  driver, checks driver files (including empty/namespace dirs), copies/verifies bundled
+  driver files into `.deps/waveshare_epd` and retains a copy in `wheels/waveshare_epd`
+  so installed `memorias3-installer` repair works without the extracted bundle;
+  downloads go to a temp dir first. Display verification catches import errors and
+  prints a clean error (no traceback). Success screen now ends with an **Available
+  commands** table (service start/stop/restart/status/logs/enable/disable, uploader,
+  uninstaller, installer) plus reboot prompt. Docs/tests updated.

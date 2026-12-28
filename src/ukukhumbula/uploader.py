@@ -16,7 +16,7 @@ import os
 import re
 import sys
 import tempfile
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from enum import Enum
 from pathlib import Path
@@ -469,15 +469,25 @@ class PhotoUploader:
             recursive=recursive,
         )
 
-    def upload_path(self, source: str | Path) -> UploadReport:
-        """Upload a single file or every supported image in a directory."""
+    def upload_path(
+        self,
+        source: str | Path,
+        *,
+        progress: Callable[[int, int, str], None] | None = None,
+    ) -> UploadReport:
+        """Upload a single file or every supported image in a directory.
+
+        `progress(index, total, name)` is called before each source file is processed.
+        """
         path = Path(source)
         if not path.exists():
             raise UploadSourceError(f"source path not found: {path}")
         if path.is_dir():
-            return self.upload_directory(path)
+            return self.upload_directory(path, progress=progress)
         if not path.is_file():
             raise UploadSourceError(f"source path is not a file or directory: {path}")
+        if progress is not None:
+            progress(1, 1, path.name)
         try:
             photo = self.upload_file(path)
         except VerticalPhotoError as exc:
@@ -486,7 +496,12 @@ class PhotoUploader:
             return UploadReport(failed=(UploadFailure(str(path), str(exc)),))
         return UploadReport(uploaded=(photo,))
 
-    def upload_directory(self, directory: str | Path) -> UploadReport:
+    def upload_directory(
+        self,
+        directory: str | Path,
+        *,
+        progress: Callable[[int, int, str], None] | None = None,
+    ) -> UploadReport:
         """Convert and upload all supported files in a directory (optionally recursive)."""
         root = Path(directory)
         if not root.is_dir():
@@ -496,7 +511,10 @@ class PhotoUploader:
         skipped: list[UploadSkipped] = []
         ignored: list[str] = []
         failed: list[UploadFailure] = []
-        for path in candidates:
+        total = len(candidates)
+        for index, path in enumerate(candidates, start=1):
+            if progress is not None:
+                progress(index, total, path.name)
             if not ImageFormatSupport.is_supported(path.name):
                 ignored.append(str(path))
                 continue

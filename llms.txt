@@ -72,7 +72,7 @@ aarch64, Python 3.13.5, SPI enabled; connection details only in local git-ignore
   clears the screen, deep-sleeps and exits cleanly (exit code 0). Run again after adding
   photos.
 - Photo upload tool: `bash scripts/rpi/memorias3-uploader <file-or-dir>` (or `python -m
-  ukukhumbula.upload`). Generic reusable class-based module `uploader.py`
+  ukukhumbula.upload`; interactive terminal shows bordered TUI with progress/status/failures). Generic reusable class-based module `uploader.py`
   (`PhotoUploader`, `SourceImageLoader`, `DisplayImageConverter`, `ImageAdjustments`,
   `UploadReport`, `UploadSkipped`, `VerticalPhotoError`) supports `upload_path`/`upload_directory`/`upload_bytes`/
   `upload_image` for a future web uploader. Options: `--brightness`, `--contrast`,

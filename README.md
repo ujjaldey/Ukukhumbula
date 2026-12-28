@@ -82,8 +82,14 @@ make service-install  # install/update the memorias3 systemd unit
   Installation copies these helpers to `/usr/local/bin/` and links
   `memorias3-installer`, `memorias3-uploader`, `memorias3-uninstaller` in
   `/usr/local/bin/`.
-- **Installer behavior:** styled progress bar/steps (`show_progress`) and colored
-  status output; fixes a missing `/etc/hosts` hostname entry first if needed (removes
+- **Installer behavior:** fixed-screen bordered TUI dashboard on an interactive terminal
+  (single status line + progress bar + elapsed timer, command output captured to log and
+  shown on failure; plain linear output when piped). Ends with success/failure box,
+  `Reboot now? [y/N]` prompt, and an **Available commands** table (service, uploader,
+  uninstaller, reinstall). Bundled drivers are verified after copy and retained under
+  `wheels/waveshare_epd/` so reinstall/repair works even without the extracted zip;
+  driver verification reports a clean error instead of a traceback. Fixes a missing
+  `/etc/hosts` hostname entry first if needed (removes
   the `sudo: unable to resolve host` warning), stops a running `memorias3` service
   first (releasing GPIO/SPI so driver verification cannot hit `GPIO busy`). Fresh
   install prompts for all `config.ini` values (display driver/size, color mode, web

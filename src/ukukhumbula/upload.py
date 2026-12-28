@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import sys
+import time
 from collections.abc import Sequence
 from typing import TextIO
 
@@ -14,6 +15,114 @@ from .uploader import (
     UploadReport,
     UploadSourceError,
 )
+
+
+class _UploaderTui:
+    """Fixed-screen border TUI for the uploader when stdout/stderr are a terminal."""
+
+    BOX_WIDTH = 66
+
+    def __init__(self, stdout: TextIO, stderr: TextIO) -> None:
+        self.stdout = stdout
+        self.stderr = stderr
+        self.start = time.monotonic()
+        self.source = ""
+        self.display_label = ""
+        self.index = 0
+        self.total = 0
+        self.current_name = ""
+        self.status = "Preparing upload"
+
+    @staticmethod
+    def _elapsed(start: float) -> str:
+        secs = max(0, int(time.monotonic() - start))
+        return f"{secs // 3600:02d}:{(secs % 3600) // 60:02d}:{secs % 60:02d}"
+
+    def _border(self) -> str:
+        return "+" + "-" * (self.BOX_WIDTH + 2) + "+"
+
+    def _line(self, text: str, style: str = "") -> str:
+        padded = text[: self.BOX_WIDTH].ljust(self.BOX_WIDTH)
+        return f"| {style}{padded}\x1b[0m |"
+
+    def _draw(self) -> None:
+        pct = 0 if self.total <= 0 else min(100, self.index * 100 // self.total)
+        filled = pct // 5
+        bar = "#" * filled + "-" * (20 - filled)
+        progress = (
+            f"[{bar}] {pct:3d}%   {self.index}/{self.total} files   "
+            f"Elapsed {self._elapsed(self.start)}"
+        )
+        border = self._border()
+        lines = [
+            "\x1b[H",
+            f"\x1b[34m{border}\x1b[0m",
+            self._line("Memorias3 Uploader", "\x1b[1;34m"),
+            self._line(f"Source: {self.source}", "\x1b[2m"),
+            self._line(f"Display: {self.display_label}", "\x1b[2m"),
+            f"\x1b[34m{border}\x1b[0m",
+            self._line(progress, "\x1b[1;32m"),
+            self._line(self.status, "\x1b[36m"),
+            f"\x1b[34m{border}\x1b[0m",
+            "\x1b[J",
+        ]
+        self.stdout.write("\n".join(lines))
+        self.stdout.flush()
+
+    def start_screen(self, source: str, display_label: str) -> None:
+        self.source = source
+        self.display_label = display_label
+        self.stdout.write("\x1b[2J\x1b[H")
+        self._draw()
+
+    def progress(self, index: int, total: int, name: str) -> None:
+        self.index = index
+        self.total = total
+        self.current_name = name
+        self.status = f"Processing {index}/{total}: {name}"
+        self._draw()
+
+    def fail(self, reason: str) -> None:
+        self.stdout.write("\x1b[2J\x1b[H")
+        border = self._border()
+        lines = [
+            f"\x1b[31m{border}\x1b[0m",
+            self._line("Memorias3 Upload failed", "\x1b[1;31m"),
+            self._line(f"Reason: {reason}", "\x1b[31m"),
+            self._line(f"Elapsed: {self._elapsed(self.start)}", "\x1b[2m"),
+            f"\x1b[31m{border}\x1b[0m",
+            "",
+        ]
+        self.stdout.write("\n".join(lines))
+        self.stdout.flush()
+
+    def finish(self, report: UploadReport) -> None:
+        self.stdout.write("\x1b[2J\x1b[H")
+        border = self._border()
+        ok = report.success
+        color = "\x1b[32m" if ok else "\x1b[31m"
+        title = "Memorias3 upload complete" if ok else "Memorias3 upload finished with errors"
+        lines = [
+            f"{color}{border}\x1b[0m",
+            self._line(title, f"\x1b[1;{32 if ok else 31}m"),
+            self._line(
+                f"Summary: {report.uploaded_count} uploaded · {report.skipped_count} skipped · "
+                f"{report.ignored_count} ignored · {report.failed_count} failed",
+                color,
+            ),
+            self._line(f"Elapsed: {self._elapsed(self.start)}   Folder: {self.source}", "\x1b[2m"),
+        ]
+        for failure in report.failed[:5]:
+            lines.append(self._line(f"FAILED: {failure.source}: {failure.error}", "\x1b[31m"))
+        if report.failed_count > 5:
+            lines.append(self._line(f"... and {report.failed_count - 5} more failures", "\x1b[31m"))
+        for skipped in report.skipped[:3]:
+            lines.append(self._line(f"Skipped: {skipped.source}: {skipped.reason}", "\x1b[33m"))
+        if report.skipped_count > 3:
+            lines.append(self._line(f"... and {report.skipped_count - 3} more skipped", "\x1b[33m"))
+        lines.extend([f"{color}{border}\x1b[0m", ""])
+        self.stdout.write("\n".join(lines))
+        self.stdout.flush()
 
 
 class UploadCommand:
@@ -88,6 +197,13 @@ class UploadCommand:
 
     def run(self) -> int:
         args = self.build_parser().parse_args(self.argv)
+        tui = None
+        if (
+            getattr(self.stdout, "isatty", lambda: False)()
+            and getattr(self.stderr, "isatty", lambda: False)()
+            and sys.stdin.isatty()
+        ):
+            tui = _UploaderTui(self.stdout, self.stderr)
         try:
             adjustments = ImageAdjustments(
                 brightness=args.brightness,
@@ -97,12 +213,20 @@ class UploadCommand:
             )
             adjustments.validate()
         except ValueError as exc:
-            print(f"ERROR: invalid image adjustment: {exc}", file=self.stderr)
+            message = f"invalid image adjustment: {exc}"
+            if tui is not None:
+                tui.fail(message)
+            else:
+                print(f"ERROR: {message}", file=self.stderr)
             return 2
         try:
             config = load_config(args.config)
         except ConfigError as exc:
-            print(f"ERROR: invalid configuration: {exc}", file=self.stderr)
+            message = f"invalid configuration: {exc}"
+            if tui is not None:
+                tui.fail(message)
+            else:
+                print(f"ERROR: {message}", file=self.stderr)
             return 2
         uploader = PhotoUploader.from_config(
             config,
@@ -110,19 +234,32 @@ class UploadCommand:
             overwrite=args.overwrite,
             recursive=args.recursive,
         )
-        print(
-            f"Display: {config.display.driver} {config.display.width}x"
-            f"{config.display.height} color_mode={config.display.color_mode} -> "
-            f"format={uploader.converter.format.value}",
-            file=self.stdout,
+        display_label = (
+            f"{config.display.driver.upper()} {config.display.width}x{config.display.height} "
+            f"color_mode={config.display.color_mode} -> {uploader.converter.format.value}"
         )
-        print(f"Photos folder: {config.slideshow.photos_dir}", file=self.stdout)
+        if tui is not None:
+            tui.start_screen(str(args.source), display_label)
+        else:
+            print(
+                f"Display: {config.display.driver} {config.display.width}x"
+                f"{config.display.height} color_mode={config.display.color_mode} -> "
+                f"format={uploader.converter.format.value}",
+                file=self.stdout,
+            )
+            print(f"Photos folder: {config.slideshow.photos_dir}", file=self.stdout)
         try:
-            report = uploader.upload_path(args.source)
+            report = uploader.upload_path(args.source, progress=tui.progress if tui else None)
         except UploadSourceError as exc:
-            print(f"ERROR: {exc}", file=self.stderr)
+            if tui is not None:
+                tui.fail(str(exc))
+            else:
+                print(f"ERROR: {exc}", file=self.stderr)
             return 1
-        self._print_report(report)
+        if tui is not None:
+            tui.finish(report)
+        else:
+            self._print_report(report)
         return 0 if report.success else 1
 
     def _print_report(self, report: UploadReport) -> None:
