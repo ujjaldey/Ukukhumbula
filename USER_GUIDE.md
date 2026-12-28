@@ -195,7 +195,7 @@ journalctl -u memorias3 -f
 | `/opt/memorias3/version.txt` | Installed version (`x.y.z`) |
 | `/opt/memorias3/wheels/` | Installed wheel file (`ukukhumbula-<version>-py3-none-any.whl`) |
 | `/usr/local/lib/memorias3/scripts/` | Installed helper scripts: `installer.sh`, `uninstaller.sh`, `uploader.sh` |
-| `/usr/local/bin/memorias3-{installer,uninstaller,uploader}` | Convenience commands for the helper scripts |
+| `/usr/local/bin/memorias3-installer`, `memorias3-uploader`, `memorias3-uninstaller` | Convenience commands for the helper scripts |
 | `/opt/memorias3/config.ini` | App config: display driver/size/color mode, photo folder, database path, web host/port/hostname, heartbeat LED |
 | `/opt/memorias3/photos/` | Uploaded/display-ready photos |
 | `/opt/memorias3/data/ukukhumbula.db` | Photo metadata and user settings |

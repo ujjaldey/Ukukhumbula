@@ -75,7 +75,7 @@ _Last updated: 2026-12-26_
     `DisplayFormat`, `ImageFormatSupport`, `UploadError`/`ImageLoadError`/
     `UploadSourceError`) are UI-independent and reusable by the future web uploader
     (`upload_path`/`upload_directory`/`upload_bytes`/`upload_image`); thin CLI class
-    `UploadCommand` in `upload.py`; Pi wrapper `scripts/rpi/upload-photos.sh`.
+    `UploadCommand` in `upload.py`; Pi wrapper `scripts/rpi/uploader.sh`.
     Converts supported inputs (`jpg/jpeg/png/webp/bmp/gif/tiff/ppm/tga/pcx/ico/dds/jp2`,
     HEIC/HEIF/AVIF via optional `pillow-heif`, RAW/DNG via optional `rawpy`) to
     display-ready PNGs at configured width×height + panel format (`mono`, `bwr`,
@@ -336,7 +336,7 @@ All development code must follow these rules (tracked as `R-CODE-1..5` in
 - `src/ukukhumbula/sleep_schedule.py` — `SleepSchedule` dataclass: HH:MM parsing/validation, local window activity incl. overnight, `next_end(now)`, `seconds_until_end(now)`.
 - `src/ukukhumbula/uploader.py` — generic class-based photo uploader service (formats loader, adjustments, display palette conversion, DB registration).
 - `src/ukukhumbula/upload.py` — `UploadCommand` CLI (`python -m ukukhumbula.upload`).
-- `scripts/rpi/upload-photos.sh` — Pi wrapper for the upload tool.
+- `scripts/rpi/uploader.sh` — Pi wrapper for the upload tool.
 - `src/ukukhumbula/logging_setup.py` — `setup_logging()`, `prune_old_logs()`,
   `log_file_from_env()`, `IsoUtcFormatter`, `LOG_FORMAT`, `LOG_RETENTION_DAYS = 7`
   (`backupCount = 6` daily backups), `UKK_LOG_FILE` / `UKK_LOG_DIR`.
@@ -374,12 +374,12 @@ All development code must follow these rules (tracked as `R-CODE-1..5` in
   prints interpreter.
 - `scripts/rpi/install-service.sh` — renders/installs `deploy/memorias3.service`.
 - `deploy/memorias3.service` — systemd template (`Type=simple`, `Restart=on-failure`).
-- `packaging/installer.sh` + `packaging/scripts/{uploader,uninstaller}.sh` +
+- `packaging/installer.sh` + `packaging/scripts/uploader.sh` and `packaging/scripts/uninstaller.sh` +
   `packaging/memorias3` — release zip installer (styled progress, prompts all config
   values with existing defaults on reinstall, installs deps/wheel, enables
   `memorias3.service`, installs CLI `memorias3 start|stop|restart|status|logs` plus
-  `/usr/local/lib/memorias3/scripts/{installer,uploader,uninstaller}.sh` and PATH links
-  `memorias3-installer|uploader|uninstaller`).
+  `/usr/local/lib/memorias3/scripts/installer.sh`, `uploader.sh`, `uninstaller.sh` and PATH links
+  `memorias3-installer`, `memorias3-uploader`, `memorias3-uninstaller`).
 - `scripts/package_release.sh` — builds wheel (`uv build --wheel`) + zip package.
 - `.github/workflows/release.yml` — on push/PR to `release/**`, lint/test + wheel/zip
   build + artifact upload.
@@ -535,7 +535,7 @@ All development code must follow these rules (tracked as `R-CODE-1..5` in
   to `mono`/`bwr`/`gray4`/`color7`/RGB by `color_mode`/driver with AST two-plane
   detection; `ImageAdjustments` brightness/contrast/sharpness/saturation; collision
   rename or `--overwrite`; DB row registration returns photo id), CLI class
-  `UploadCommand` in `upload.py`, wrapper `scripts/rpi/upload-photos.sh`. Uploads print
+  `UploadCommand` in `upload.py`, wrapper `scripts/rpi/uploader.sh`. Uploads print
   and log `id=<photo id>`; slideshow `showing` log (including id) now emitted before
   showing photo. `install-deps.sh` installs `pillow-heif==1.1.1` + `rawpy==0.25.1`
   into `.deps/`; pyproject extra `formats`. Docs updated. **202 tests pass**, lint clean.
@@ -866,17 +866,17 @@ All development code must follow these rules (tracked as `R-CODE-1..5` in
   unavailable platform/Python wheels are skipped with a clean message instead of
   failing; `install-deps` verification treats optional imports as optional.
 - **2026-12-28 — install scripts folder (uncommitted):** Release zip now includes
-  `scripts/{upload-photos.sh,uninstall.sh}`; installer copies these plus
+  `scripts/uploader.sh`, `scripts/uninstaller.sh`; installer copies these plus
   `installer.sh`, `memorias3`, config template and docs into `/opt/memorias3/scripts/`
   (chmod +x). Installed `installer.sh` falls back to `/opt/memorias3/wheels/` for the
-  wheel so it works as reinstall/repair; `upload-photos.sh` uses installed venv,
-  `.deps` and `/opt/memorias3/config.ini` via `UKK_CONFIG`; `uninstall.sh` delegates to
+  wheel so it works as reinstall/repair; `uploader.sh` uses installed venv,
+  `.deps` and `/opt/memorias3/config.ini` via `UKK_CONFIG`; `uninstaller.sh` delegates to
   `memorias3 uninstall`. Docs/tests updated.
 - **2026-12-28 — scripts outside /opt (uncommitted):** Installed helper scripts moved
   to `/usr/local/lib/memorias3/scripts/` (not `/opt`) with PATH commands
-  `/usr/local/bin/memorias3-upload`, `memorias3-install`, `memorias3-uninstall`;
+  `/usr/local/bin/memorias3-installer`, `memorias3-uploader`, `memorias3-uninstaller`;
   uninstall removes scripts/commands; installer cleans legacy `/opt/memorias3/scripts`.
-  `upload-photos.sh` uses `MEMORIAS3_DIR` default `/opt/memorias3`; installed
+  `uploader.sh` uses `MEMORIAS3_DIR` default `/opt/memorias3`; installed
   `installer.sh` finds wheel in `$INSTALL_DIR/wheels`.
 - **2026-12-28 — rename installed scripts (uncommitted):** Installed scripts are now
   `/usr/local/lib/memorias3/scripts/installer.sh`, `uploader.sh`, `uninstaller.sh`

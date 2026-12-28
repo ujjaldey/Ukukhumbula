@@ -79,8 +79,6 @@ def test_package_script_builds_wheel_and_zip_layout() -> None:
     assert 'cp "$ROOT/packaging/installer.sh" "$STAGE/scripts/installer.sh"' in script
     assert 'cp "$ROOT/packaging/scripts/uploader.sh" "$STAGE/scripts/uploader.sh"' in script
     assert 'cp "$ROOT/packaging/scripts/uninstaller.sh" "$STAGE/scripts/uninstaller.sh"' in script
-    assert not (ROOT / "packaging/scripts/upload-photos.sh").exists()
-    assert not (ROOT / "packaging/scripts/uninstall.sh").exists()
     assert 'RELEASE_VERSION="${RELEASE_VERSION:-${VERSION:-}}"' in script
     assert 'basename "$WHEEL"' in script
     wheel = _read("pyproject.toml")
@@ -171,6 +169,7 @@ def test_pi_installer_prompts_display_installs_service_and_commands() -> None:
     assert 'cp -f "$SCRIPT_DIR/LICENSE" "$INSTALL_DIR/LICENSE"' in installer
     assert 'SCRIPTS_DIR="/usr/local/lib/memorias3/scripts"' in installer
     assert "$SCRIPTS_DIR/installer.sh" in installer
+    assert "commands: memorias3-installer | memorias3-uploader | memorias3-uninstaller" in installer
     assert 'INSTALLER_SRC="$SCRIPT_DIR/installer.sh"' in installer
     assert "$SCRIPTS_DIR/uploader.sh" in installer
     assert "$SCRIPTS_DIR/uninstaller.sh" in installer

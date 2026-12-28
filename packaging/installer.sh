@@ -372,7 +372,7 @@ fi
 sudo ln -sfn "$SCRIPTS_DIR/uploader.sh" /usr/local/bin/memorias3-uploader
 sudo ln -sfn "$SCRIPTS_DIR/installer.sh" /usr/local/bin/memorias3-installer
 sudo ln -sfn "$SCRIPTS_DIR/uninstaller.sh" /usr/local/bin/memorias3-uninstaller
-ok "Scripts installed ($SCRIPTS_DIR; commands: memorias3-installer|uploader|uninstaller)"
+ok "Scripts installed ($SCRIPTS_DIR; commands: memorias3-installer | memorias3-uploader | memorias3-uninstaller)"
 
 # ---------------------------------------------------------------------------
 # Step 5: Waveshare driver + Python dependencies
