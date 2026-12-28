@@ -41,34 +41,209 @@ case "$cmd" in
       esac
     done
     INSTALL_DIR="${MEMORIAS3_DIR:-/opt/memorias3}"
+    TUI_ACTIVE=0
+    BOLD="" DIM="" BLUE="" CYAN="" GREEN="" YELLOW="" RED="" RESET=""
+    if [[ -t 1 && -t 0 && "${TERM:-dumb}" != "dumb" ]]; then
+      TUI_ACTIVE=1
+      if command -v tput >/dev/null 2>&1; then
+        BOLD="$(tput bold 2>/dev/null || true)"
+        DIM="$(tput dim 2>/dev/null || true)"
+        BLUE="$(tput setaf 4 2>/dev/null || true)"
+        CYAN="$(tput setaf 6 2>/dev/null || true)"
+        GREEN="$(tput setaf 2 2>/dev/null || true)"
+        YELLOW="$(tput setaf 3 2>/dev/null || true)"
+        RED="$(tput setaf 1 2>/dev/null || true)"
+        RESET="$(tput sgr0 2>/dev/null || true)"
+      fi
+    fi
+    U_TOTAL=5
+    U_STEP=0
+    U_STEP_LABEL="Starting"
+    U_STATUS="Preparing uninstall"
+    U_START_EPOCH="$(date +%s)"
+    U_FAIL_REASON=""
+    U_BOX_WIDTH=66
+    U_BORDER_WIDTH=68
+
+    u_elapsed() {
+      local secs=$(( $(date +%s) - U_START_EPOCH ))
+      ((secs < 0)) && secs=0
+      printf '%02d:%02d:%02d' $((secs / 3600)) $(((secs % 3600) / 60)) $((secs % 60))
+    }
+    u_border() {
+      local dashes
+      dashes="$(printf '%*s' "$U_BORDER_WIDTH" '' | tr ' ' '-')"
+      printf '+%s+\n' "$dashes"
+    }
+    u_line() {
+      local content="$1" style="${2:-}"
+      printf '| %s%-*.*s%s |\n' "$style" "$U_BOX_WIDTH" "$U_BOX_WIDTH" "$content" "$RESET"
+    }
+    u_clear() {
+      if [[ "$TUI_ACTIVE" -eq 1 ]]; then
+        printf '\033[2J\033[H'
+      fi
+    }
+    u_draw() {
+      [[ "$TUI_ACTIVE" -eq 1 ]] || return 0
+      local pct=$((U_STEP * 100 / U_TOTAL))
+      local filled=$((pct / 5))
+      local empty=$((20 - filled))
+      local bar
+      bar="$(printf '%*s' "$filled" '' | tr ' ' '#')$(printf '%*s' "$empty" '' | tr ' ' '-')"
+      local progress
+      progress="[${bar}] ${pct}%   Step ${U_STEP}/${U_TOTAL}   Elapsed $(u_elapsed)"
+      printf '\033[H'
+      printf '%s' "$BLUE"
+      u_border
+      printf '%s' "$RESET"
+      u_line "Memorias3 Uninstaller" "${BOLD}${BLUE}"
+      u_line "${INSTALL_DIR}  |  service user: $(id -un)" "$DIM"
+      printf '%s' "$BLUE"
+      u_border
+      printf '%s' "$RESET"
+      u_line "$progress" "${BOLD}${GREEN}"
+      u_line "${U_STEP_LABEL}: ${U_STATUS}" "$CYAN"
+      printf '%s' "$BLUE"
+      u_border
+      printf '%s' "$RESET"
+      printf '\033[J'
+    }
+    u_step() {
+      U_STEP=$((U_STEP + 1))
+      U_STEP_LABEL="$1"
+      U_STATUS="Working..."
+      if [[ "$TUI_ACTIVE" -eq 1 ]]; then
+        u_draw
+      else
+        echo "--> $1"
+      fi
+    }
+    u_status() {
+      U_STATUS="$1"
+      if [[ "$TUI_ACTIVE" -eq 1 ]]; then u_draw; fi
+    }
+    u_on_error() {
+      local status="$1" cmd="$2"
+      if [[ -z "$U_FAIL_REASON" ]]; then
+        U_FAIL_REASON="Command failed (exit ${status}): ${cmd}"
+      fi
+    }
+    u_cleanup() {
+      local code="${1:-0}"
+      if [[ "$TUI_ACTIVE" -eq 1 && "$code" -ne 0 ]]; then
+        local reason="${U_FAIL_REASON:-Uninstall exited with status ${code}}"
+        u_clear
+        printf '%s' "$RED"
+        u_border
+        printf '%s' "$RESET"
+        u_line "Uninstall failed" "${BOLD}${RED}"
+        u_line "$reason" "$RED"
+        u_line "Elapsed: $(u_elapsed)" "$DIM"
+        printf '%s' "$RED"
+        u_border
+        printf '%s\n' "$RESET"
+      fi
+    }
+    trap 'u_on_error $? "$BASH_COMMAND"' ERR
+    trap 'u_cleanup $?' EXIT
+
+    if [[ "$purge" -eq 1 ]]; then
+      delete_data=1
+    else
+      delete_data=0
+    fi
+
+    if [[ "$TUI_ACTIVE" -eq 1 && "$assume_yes" -eq 0 ]]; then
+      u_clear
+      printf '\n%s' "$BLUE"
+      u_border
+      printf '%s' "$RESET"
+      u_line "Memorias3 Uninstaller" "${BOLD}${BLUE}"
+      u_line "Install: ${INSTALL_DIR}" "$DIM"
+      if [[ "$purge" -eq 1 ]]; then
+        u_line "Mode: uninstall + delete config, data, photos, logs" "$YELLOW"
+      else
+        u_line "Mode: uninstall (config, data, photos can be kept)" "$YELLOW"
+      fi
+      printf '%s' "$BLUE"
+      u_border
+      printf '%s\n\n' "$RESET"
+    fi
+
     if [[ "$assume_yes" -eq 0 ]]; then
       if [[ "$purge" -eq 1 ]]; then
-        read -rp "Uninstall Memorias3 and DELETE config/photos/data/logs? [y/N] " answer || answer=""
+        read -rp "Uninstall Memorias3 and DELETE config/data/photos/logs? [y/N] " answer || answer=""
+        [[ "$answer" =~ ^[Yy]$ ]] || { echo "Uninstall cancelled."; exit 0; }
       else
-        read -rp "Uninstall Memorias3? Config/photos/data/logs are kept for reinstall. [y/N] " answer || answer=""
+        read -rp "Uninstall Memorias3? [y/N] " answer || answer=""
+        [[ "$answer" =~ ^[Yy]$ ]] || { echo "Uninstall cancelled."; exit 0; }
+        read -rp "Delete config, data, photos and logs as well? [y/N] " delete_answer || delete_answer=""
+        if [[ "$delete_answer" =~ ^[Yy]$ ]]; then
+          delete_data=1
+        fi
       fi
-      [[ "$answer" =~ ^[Yy]$ ]] || { echo "Uninstall cancelled."; exit 0; }
     fi
+
+    if [[ "$TUI_ACTIVE" -eq 1 ]]; then
+      u_clear
+      u_draw
+    fi
+
+    u_step "Stopping and disabling service"
     sudo systemctl disable --now "$SERVICE" >/dev/null 2>&1 || true
+    u_status "Service stopped"
+
+    u_step "Removing systemd unit and permissions"
     sudo rm -f "/etc/systemd/system/$SERVICE"
     sudo rm -rf "/etc/systemd/system/$SERVICE.d"
     sudo rm -f /etc/sudoers.d/memorias3
     sudo systemctl daemon-reload
+    u_status "Service files removed"
+
+    u_step "Removing application runtime"
     sudo rm -rf "$INSTALL_DIR/.venv" "$INSTALL_DIR/.deps" "$INSTALL_DIR/wheels"
     sudo rm -f "$INSTALL_DIR/version.txt"
-    if [[ "$purge" -eq 1 ]]; then
+    u_status "Application runtime removed"
+
+    u_step "Cleaning user data"
+    if [[ "$delete_data" -eq 1 ]]; then
       sudo rm -rf "$INSTALL_DIR"
       rm -f "${HOME:-}/memorias3" 2>/dev/null || true
       if [[ -n "${SUDO_USER:-}" ]]; then
         sudo rm -f "/home/${SUDO_USER}/memorias3" 2>/dev/null || true
       fi
+      u_status "Config, data, photos and logs removed"
+    else
+      u_status "Config, data, photos and logs preserved"
     fi
+
+    u_step "Removing commands and helper scripts"
     sudo rm -f /usr/local/bin/memorias3 \
       /usr/local/bin/memorias3-uploader \
       /usr/local/bin/memorias3-installer \
       /usr/local/bin/memorias3-uninstaller
     sudo rm -rf /usr/local/lib/memorias3 "$INSTALL_DIR/scripts"
-    if [[ "$purge" -eq 1 ]]; then
+    u_status "Commands removed"
+
+    if [[ "$TUI_ACTIVE" -eq 1 ]]; then
+      u_clear
+      printf '\n%s' "$GREEN"
+      u_border
+      printf '%s' "$RESET"
+      u_line "Memorias3 uninstalled successfully" "${BOLD}${GREEN}"
+      if [[ "$delete_data" -eq 1 ]]; then
+        u_line "Removed config, data, photos and logs" "$YELLOW"
+        u_line "Elapsed: $(u_elapsed)" "$DIM"
+      else
+        u_line "Preserved config.ini, photos/, data/ and logs/" "$CYAN"
+        u_line "Elapsed: $(u_elapsed)" "$DIM"
+      fi
+      printf '%s' "$GREEN"
+      u_border
+      printf '%s\n\n' "$RESET"
+    fi
+    if [[ "$delete_data" -eq 1 ]]; then
       echo "Memorias3 uninstalled and data removed."
     else
       echo "Memorias3 uninstalled. Preserved $INSTALL_DIR/config.ini, photos/, data/ and logs/ for reinstall."

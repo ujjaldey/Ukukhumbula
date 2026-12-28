@@ -100,9 +100,13 @@ def test_upload_directory_converts_to_panel_format_and_inserts_db_rows(
     (source / ".hidden.jpg").write_bytes(b"ignored")
     uploader = PhotoUploader.from_config(config)
 
+    progress_events: list[tuple[int, int, str]] = []
     with caplog.at_level(logging.INFO, logger="ukukhumbula.uploader"):
-        report = uploader.upload_directory(source)
+        report = uploader.upload_directory(
+            source, progress=lambda index, total, name: progress_events.append((index, total, name))
+        )
 
+    assert progress_events == [(1, 3, "Landscape.png"), (2, 3, "notes.txt"), (3, 3, "sunset.jpg")]
     assert report.uploaded_count == 2
     assert report.failed_count == 0
     assert report.ignored_count == 1

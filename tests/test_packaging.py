@@ -128,6 +128,7 @@ def test_pi_installer_prompts_display_installs_service_and_commands() -> None:
     assert "read -rp" in installer
     assert "epd5in65f" in installer and "epd7in5_V2" in installer
     assert 'DRIVER="epd7in3e"; WIDTH=800; HEIGHT=480' in installer
+    assert "Select your Waveshare e-Paper display type:" in installer
     assert "1) 7.3inch e-Paper (E)" in installer and "[default]" in installer
     assert 'prompt "Waveshare driver module name" "$DEFAULT_DRIVER" DRIVER' in installer
     assert 'prompt "Panel width in pixels" "$DEFAULT_WIDTH" WIDTH' in installer
@@ -195,13 +196,37 @@ def test_pi_installer_prompts_display_installs_service_and_commands() -> None:
     assert 'rm -rf "$INSTALL_DIR/scripts"' in installer
     upload_script = _read("packaging/scripts/memorias3-uploader")
     assert "ukukhumbula.upload" in upload_script and "UKK_CONFIG" in upload_script
+    upload_py = _read("src/ukukhumbula/upload.py")
+    assert "class _UploaderTui" in upload_py
+    assert "progress=tui.progress if tui else None" in upload_py
     assert "MEMORIAS3_DIR:-/opt/memorias3" in upload_script
     uninstall_script = _read("packaging/scripts/memorias3-uninstaller")
     assert "memorias3 uninstall" in uninstall_script
     assert "force-reinstall" in installer
     assert "install_python_deps" in installer
     assert "install_waveshare_driver" in installer
+    assert 'install_python_deps\ninstall_waveshare_driver "$DRIVER"' in installer
+    assert "waveshare_driver_ready" in installer
+    assert "install_driver_files" in installer
+    assert 'for candidate in "$SCRIPT_DIR/waveshare_epd" "$WHEELS_DIR/waveshare_epd"' in installer
+    assert "cannot import waveshare_epd.{driver}" in installer
+    assert "Available commands" in installer
+    for command_name in (
+        "memorias3 start",
+        "memorias3 stop",
+        "memorias3 restart",
+        "memorias3 status",
+        "memorias3 logs",
+        "memorias3 enable",
+        "memorias3 disable",
+        "memorias3-uploader",
+        "memorias3-uninstaller",
+        "memorias3-installer",
+    ):
+        assert command_name in installer
     assert "show_progress" in installer
+    assert "TUI_ACTIVE" in installer and "tui_draw" in installer
+    assert "RUN_LOG" in installer and "tui_cleanup" in installer
     assert "dpkg -s" in installer and "MISSING_APT" in installer
     for variable in (
         "COLOR_MODE",
@@ -233,6 +258,9 @@ def test_pi_installer_prompts_display_installs_service_and_commands() -> None:
     command = _read("packaging/memorias3")
     for action in ("start)", "stop)", "restart)", "status)", "uninstall)"):
         assert action in command
+    assert "Delete config, data, photos and logs as well? [y/N]" in command
+    assert "Memorias3 Uninstaller" in command
+    assert "u_draw" in command
     assert "memorias3.service" in command
     assert "--purge" in command
     assert "Preserved" in command and "config.ini, photos/, data/ and logs/" in command

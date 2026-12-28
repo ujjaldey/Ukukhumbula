@@ -43,23 +43,245 @@ else
 fi
 TOTAL_STEPS=9
 CURRENT_STEP=0
+TUI_ACTIVE=0
+TUI_LOG=""
+RUN_LOG="/dev/stdout"
+TUI_STEP_LABEL="Starting"
+TUI_STATUS="Preparing installer"
+TUI_START_EPOCH="$(date +%s)"
+TUI_STATE_FILE=""
+TUI_TIMER_FLAG=""
+TUI_LOCK_DIR=""
+TUI_TICKER_PID=""
+FAIL_REASON=""
+TUI_BOX_WIDTH=66
+TUI_BORDER_WIDTH=$((TUI_BOX_WIDTH + 2))
 
-show_progress() {
-  local label="$1"
-  CURRENT_STEP=$((CURRENT_STEP + 1))
+if [[ -t 1 && -t 0 && "${TERM:-dumb}" != "dumb" ]]; then
+  TUI_ACTIVE=1
+  TUI_LOG="$(mktemp "${TMPDIR:-/tmp}/memorias3-installer.XXXXXX.log")"
+  TUI_STATE_FILE="${TUI_LOG}.state"
+  TUI_TIMER_FLAG="${TUI_LOG}.timer"
+  TUI_LOCK_DIR="${TUI_LOG}.lock"
+  RUN_LOG="$TUI_LOG"
+fi
+
+on_error() {
+  local status="$1" cmd="$2"
+  if [[ -z "$FAIL_REASON" ]]; then
+    FAIL_REASON="Command failed (exit ${status}): ${cmd}"
+  fi
+}
+
+tui_elapsed() {
+  local secs=$(( $(date +%s) - TUI_START_EPOCH ))
+  ((secs < 0)) && secs=0
+  printf '%02d:%02d:%02d' $((secs / 3600)) $(((secs % 3600) / 60)) $((secs % 60))
+}
+
+tui_pad() {
+  printf '%-*.*s' "$TUI_BOX_WIDTH" "$TUI_BOX_WIDTH" "$1"
+}
+
+tui_border() {
+  local dashes
+  dashes="$(printf '%*s' "$TUI_BORDER_WIDTH" '' | tr ' ' '-')"
+  printf '+%s+\n' "$dashes"
+}
+
+tui_box_line() {
+  local content="$1" style="${2:-}"
+  printf '| %s%s%s |\n' "$style" "$(tui_pad "$content")" "$RESET"
+}
+
+tui_lock() {
+  local tries=0
+  while ! mkdir "$TUI_LOCK_DIR" 2>/dev/null; do
+    tries=$((tries + 1))
+    if ((tries > 100)); then
+      rmdir "$TUI_LOCK_DIR" 2>/dev/null || true
+      mkdir "$TUI_LOCK_DIR" 2>/dev/null || true
+      break
+    fi
+    sleep 0.02
+  done
+}
+
+tui_unlock() { rmdir "$TUI_LOCK_DIR" 2>/dev/null || true; }
+
+tui_save_state() {
+  [[ "$TUI_ACTIVE" -eq 1 && -n "$TUI_STATE_FILE" ]] || return 0
+  {
+    printf 'CURRENT_STEP=%q\n' "$CURRENT_STEP"
+    printf 'TOTAL_STEPS=%q\n' "$TOTAL_STEPS"
+    printf 'TUI_STEP_LABEL=%q\n' "$TUI_STEP_LABEL"
+    printf 'TUI_STATUS=%q\n' "$TUI_STATUS"
+    printf 'TUI_START_EPOCH=%q\n' "$TUI_START_EPOCH"
+    printf 'WHEEL_VERSION=%q\n' "${WHEEL_VERSION:-}"
+    printf 'INSTALL_DIR=%q\n' "$INSTALL_DIR"
+    printf 'RUN_USER=%q\n' "$RUN_USER"
+  } > "${TUI_STATE_FILE}.tmp" && mv "${TUI_STATE_FILE}.tmp" "$TUI_STATE_FILE"
+}
+
+tui_render() {
   local pct=$((CURRENT_STEP * 100 / TOTAL_STEPS))
   local filled=$((pct / 5))
   local empty=$((20 - filled))
   local bar
   bar="$(printf '%*s' "$filled" '' | tr ' ' '#')$(printf '%*s' "$empty" '' | tr ' ' '-')"
-  printf '\n%s[%s] %3d%%%s %s%s%s\n' \
-    "${BLUE}${BOLD}" "$bar" "$pct" "${RESET}" "${BOLD}" "$label" "${RESET}"
+  local progress
+  progress="[${bar}] ${pct}%   Step ${CURRENT_STEP}/${TOTAL_STEPS}   Elapsed $(tui_elapsed)"
+  local detail="${TUI_STEP_LABEL}: ${TUI_STATUS}"
+  tui_lock
+  printf '\033[H'
+  printf '%s' "$BLUE"
+  tui_border
+  printf '%s' "$RESET"
+  tui_box_line "Memorias3 Installer v${WHEEL_VERSION:-?}" "${BOLD}${BLUE}"
+  tui_box_line "${INSTALL_DIR}  |  service user: ${RUN_USER}" "$DIM"
+  printf '%s' "$BLUE"
+  tui_border
+  printf '%s' "$RESET"
+  tui_box_line "$progress" "${BOLD}${GREEN}"
+  tui_box_line "$detail" "$CYAN"
+  printf '%s' "$BLUE"
+  tui_border
+  printf '%s' "$RESET"
+  printf '\033[J'
+  tui_unlock
 }
 
-info() { printf '  %s▸%s %s\n' "$CYAN" "$RESET" "$*"; }
-ok() { printf '  %s✔%s %s\n' "$GREEN" "$RESET" "$*"; }
-warn() { printf '  %s!%s %s\n' "$YELLOW" "$RESET" "$*" >&2; }
-fail() { printf '  %s✖%s %s\n' "$RED" "$RESET" "$*" >&2; }
+tui_draw() {
+  [[ "$TUI_ACTIVE" -eq 1 ]] || return 0
+  tui_save_state
+  tui_render
+}
+
+tui_clear() {
+  if [[ "$TUI_ACTIVE" -eq 1 ]]; then
+    printf '\033[2J\033[H'
+  fi
+}
+
+tui_ticker() {
+  while [[ -f "$TUI_TIMER_FLAG" ]]; do
+    sleep 1
+    [[ -f "$TUI_STATE_FILE" ]] || continue
+    # shellcheck disable=SC1090
+    source "$TUI_STATE_FILE"
+    tui_render
+  done
+}
+
+tui_start_ticker() {
+  [[ "$TUI_ACTIVE" -eq 1 ]] || return 0
+  [[ -n "$TUI_TICKER_PID" ]] && return 0
+  : > "$TUI_TIMER_FLAG"
+  ( tui_ticker ) &
+  TUI_TICKER_PID=$!
+}
+
+tui_stop_ticker() {
+  if [[ -n "${TUI_TICKER_PID:-}" ]]; then
+    rm -f "${TUI_TIMER_FLAG:-}"
+    kill "$TUI_TICKER_PID" 2>/dev/null || true
+    wait "$TUI_TICKER_PID" 2>/dev/null || true
+    TUI_TICKER_PID=""
+  fi
+}
+
+tui_failure_box() {
+  local title="$1" reason="$2"
+  printf '%s' "$RED"
+  tui_border
+  printf '%s' "$RESET"
+  tui_box_line "$title" "${BOLD}${RED}"
+  tui_box_line "Reason: $reason" "$RED"
+  tui_box_line "Elapsed: $(tui_elapsed)" "$DIM"
+  printf '%s' "$RED"
+  tui_border
+  printf '%s' "$RESET"
+}
+
+tui_cleanup() {
+  local code="${1:-0}"
+  tui_stop_ticker
+  if [[ "$code" -ne 0 ]]; then
+    local reason="${FAIL_REASON:-}"
+    if [[ -z "$reason" && "$TUI_ACTIVE" -eq 1 && -n "$TUI_LOG" && -s "$TUI_LOG" ]]; then
+      reason="$(grep -v '^[[:space:]]*$' "$TUI_LOG" | tail -n 1 || true)"
+    fi
+    [[ -z "$reason" ]] && reason="Installer exited with status ${code}"
+    if [[ "$TUI_ACTIVE" -eq 1 ]]; then
+      tui_clear
+      tui_failure_box "Installation failed" "$reason"
+      printf '  %sReason:%s %s\n' "$RED" "$RESET" "$reason"
+      if [[ -s "$TUI_LOG" ]]; then
+        printf '  %sLast log output:%s\n' "$DIM" "$RESET"
+        tail -n 15 "$TUI_LOG" 2>/dev/null | sed 's/^/    /' || true
+      fi
+    else
+      printf '\n  %s✖ Installation failed (exit %s)%s\n  Reason: %s\n' \
+        "$RED" "$RESET" "$code" "$reason" >&2
+    fi
+  fi
+  if [[ "$TUI_ACTIVE" -eq 1 ]]; then
+    rm -f "${TUI_LOG:-}" "${TUI_STATE_FILE:-}" "${TUI_TIMER_FLAG:-}"
+    rm -rf "${TUI_LOCK_DIR:-}"
+  fi
+}
+
+show_progress() {
+  local label="$1"
+  CURRENT_STEP=$((CURRENT_STEP + 1))
+  local pct=$((CURRENT_STEP * 100 / TOTAL_STEPS))
+  if [[ "$TUI_ACTIVE" -eq 1 ]]; then
+    TUI_STEP_LABEL="$label"
+    TUI_STATUS="Working..."
+    tui_draw
+  else
+    local filled=$((pct / 5))
+    local empty=$((20 - filled))
+    local bar
+    bar="$(printf '%*s' "$filled" '' | tr ' ' '#')$(printf '%*s' "$empty" '' | tr ' ' '-')"
+    printf '\n%s[%s] %3d%%%s %s%s%s\n' \
+      "${BLUE}${BOLD}" "$bar" "$pct" "${RESET}" "${BOLD}" "$label" "${RESET}"
+  fi
+}
+
+info() {
+  if [[ "$TUI_ACTIVE" -eq 1 ]]; then
+    TUI_STATUS="$*"
+    tui_draw
+  else
+    printf '  %s▸%s %s\n' "$CYAN" "$RESET" "$*"
+  fi
+}
+ok() {
+  if [[ "$TUI_ACTIVE" -eq 1 ]]; then
+    TUI_STATUS="$*"
+    tui_draw
+  else
+    printf '  %s✔%s %s\n' "$GREEN" "$RESET" "$*"
+  fi
+}
+warn() {
+  if [[ "$TUI_ACTIVE" -eq 1 ]]; then
+    TUI_STATUS="! $*"
+    tui_draw
+  else
+    printf '  %s!%s %s\n' "$YELLOW" "$RESET" "$*" >&2
+  fi
+}
+fail() {
+  FAIL_REASON="$*"
+  if [[ "$TUI_ACTIVE" -eq 1 ]]; then
+    TUI_STATUS="ERROR: $*"
+    tui_draw
+  else
+    printf '  %s✖%s %s\n' "$RED" "$RESET" "$*" >&2
+  fi
+}
 
 prompt() {
   local label="$1"
@@ -69,6 +291,9 @@ prompt() {
   read -rp "  ${CYAN}?${RESET} ${label} [${default}]: " answer || answer=""
   printf -v "$var" '%s' "${answer:-$default}"
 }
+
+trap 'on_error $? "$BASH_COMMAND"' ERR
+trap 'tui_cleanup $?' EXIT
 
 run_as_user() {
   if [[ "$(id -u)" -eq 0 && "$RUN_USER" != "root" ]]; then
@@ -93,9 +318,15 @@ if [[ -z "$WHEEL_VERSION" ]]; then
   exit 1
 fi
 
-printf '\n%s%s Memorias3 Installer %s%s%s\n' "$BOLD" "$BLUE" "$RESET" "$DIM" "v${WHEEL_VERSION}"
-printf '  %sInstall directory:%s %s\n' "$DIM" "$RESET" "$INSTALL_DIR"
-printf '  %sService user:     %s %s\n\n' "$DIM" "$RESET" "$RUN_USER"
+if [[ "$TUI_ACTIVE" -eq 1 ]]; then
+  tui_clear
+else
+  printf '\n%s%s Memorias3 Installer %s%s%s\n' "$BOLD" "$BLUE" "$RESET" "$DIM" "v${WHEEL_VERSION}"
+fi
+if [[ "$TUI_ACTIVE" -eq 0 ]]; then
+  printf '  %sInstall directory:%s %s\n' "$DIM" "$RESET" "$INSTALL_DIR"
+  printf '  %sService user:     %s %s\n\n' "$DIM" "$RESET" "$RUN_USER"
+fi
 
 # ---------------------------------------------------------------------------
 # Step 1: Preflight
@@ -191,9 +422,12 @@ if [[ -f "$CONFIG_FILE" ]]; then
   ok "Existing config.ini found; values pre-filled as defaults ($DEFAULT_DRIVER ${DEFAULT_WIDTH}x${DEFAULT_HEIGHT})"
 fi
 
+if [[ "$TUI_ACTIVE" -eq 1 ]]; then
+  tui_clear
+fi
 printf '\n%sDevice configuration%s %s(press Enter to accept defaults)%s\n' \
   "$BOLD" "$RESET" "$DIM" "$RESET"
-echo "  Select your Waveshare e-Paper display type:"
+printf '  %s?%s Select your Waveshare e-Paper display type:\n' "$CYAN" "$RESET"
 echo "    1) 7.3inch e-Paper (E)               epd7in3e     800x480  [default]"
 echo "    2) 5.65inch e-Paper Module (F)       epd5in65f    600x448"
 echo "    3) 7.5inch e-Paper (V2)              epd7in5_V2   800x480"
@@ -298,6 +532,11 @@ while true; do
 done
 printf '\n'
 
+if [[ "$TUI_ACTIVE" -eq 1 ]]; then
+  tui_clear
+  tui_start_ticker
+fi
+
 # ---------------------------------------------------------------------------
 # Step 2: System packages
 # ---------------------------------------------------------------------------
@@ -314,8 +553,8 @@ for pkg in "${APT_PACKAGES[@]}"; do
 done
 if ((${#MISSING_APT[@]} > 0)); then
   info "Installing missing packages: ${MISSING_APT[*]} (sudo may ask for your password)"
-  sudo apt-get update -qq
-  sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq "${MISSING_APT[@]}"
+  sudo apt-get update -qq >>"$RUN_LOG" 2>&1
+  sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq "${MISSING_APT[@]}" >>"$RUN_LOG" 2>&1
 else
   ok "All required system packages are already installed"
 fi
@@ -327,7 +566,7 @@ show_progress "Python environment"
 sudo mkdir -p "$INSTALL_DIR"
 sudo chown -R "$RUN_USER:$RUN_USER" "$INSTALL_DIR"
 if [[ ! -x "$INSTALL_DIR/.venv/bin/python" ]]; then
-  run_as_user python3 -m venv --system-site-packages "$INSTALL_DIR/.venv"
+  run_as_user python3 -m venv --system-site-packages "$INSTALL_DIR/.venv" >>"$RUN_LOG" 2>&1
   ok "Created virtualenv at $INSTALL_DIR/.venv"
 else
   ok "Reusing virtualenv at $INSTALL_DIR/.venv"
@@ -343,7 +582,7 @@ run_as_user mkdir -p "$DEPS_DIR" "$WHEELS_DIR"
 show_progress "Application files"
 info "Installing Memorias3 wheel $WHEEL_VERSION"
 run_as_user env PIP_DISABLE_PIP_VERSION_CHECK=1 "$VENV_PY" -m pip install \
-  --no-cache-dir --no-deps --force-reinstall "$WHEEL"
+  --no-cache-dir --no-deps --force-reinstall "$WHEEL" >>"$RUN_LOG" 2>&1
 run_as_user cp -f "$WHEEL" "$WHEELS_DIR/$(basename "$WHEEL")"
 printf '%s\n' "$WHEEL_VERSION" | run_as_user tee "$INSTALL_DIR/version.txt" >/dev/null
 if [[ -f "$SCRIPT_DIR/README.md" ]]; then
@@ -382,24 +621,67 @@ ok "Commands installed in /usr/local/bin (memorias3-installer | memorias3-upload
 # ---------------------------------------------------------------------------
 show_progress "Display driver & Python dependencies"
 
+waveshare_driver_ready() {
+  local driver="$1"
+  run_as_user env PYTHONPATH="$DEPS_DIR" "$VENV_PY" - "$driver" >/dev/null 2>&1 <<'PY'
+import importlib
+import sys
+
+driver = sys.argv[1]
+module = importlib.import_module(f"waveshare_epd.{driver}")
+if not hasattr(module, "EPD"):
+    raise SystemExit(1)
+PY
+}
+
+install_driver_files() {
+  local source_dir="$1" driver="$2"
+  local target_dir="$DEPS_DIR/waveshare_epd"
+  local keep_dir="$WHEELS_DIR/waveshare_epd"
+  run_as_user mkdir -p "$target_dir" "$keep_dir"
+  run_as_user cp -f "$source_dir/__init__.py" "$source_dir/epdconfig.py" \
+    "$source_dir/${driver}.py" "$target_dir/"
+  run_as_user cp -f "$source_dir/__init__.py" "$source_dir/epdconfig.py" \
+    "$source_dir/${driver}.py" "$keep_dir/"
+  # Confirm the files really landed (guards against stale/empty .deps directories).
+  local name
+  for name in "__init__.py" "epdconfig.py" "${driver}.py"; do
+    if [[ ! -s "$target_dir/$name" && "$name" != "__init__.py" ]] \
+        || [[ ! -f "$target_dir/$name" ]]; then
+      fail "Waveshare driver copy failed: missing $target_dir/$name"
+      exit 1
+    fi
+  done
+}
+
 install_waveshare_driver() {
   local driver="$1"
-  if run_as_user env PYTHONPATH="$DEPS_DIR" "$VENV_PY" -c \
-      "import importlib; importlib.import_module('waveshare_epd.${driver}')" >/dev/null 2>&1; then
+  if waveshare_driver_ready "$driver"; then
     ok "waveshare_epd.${driver} already installed (skipping download)"
     return
   fi
-  local bundled_dir="$SCRIPT_DIR/waveshare_epd"
-  if [[ -f "$bundled_dir/${driver}.py" && -f "$bundled_dir/epdconfig.py" ]]; then
+  local bundled_dir="" candidate
+  for candidate in "$SCRIPT_DIR/waveshare_epd" "$WHEELS_DIR/waveshare_epd"; do
+    if [[ -f "$candidate/${driver}.py" && -f "$candidate/epdconfig.py" ]]; then
+      bundled_dir="$candidate"
+      break
+    fi
+  done
+  if [[ -n "$bundled_dir" ]]; then
     info "Installing bundled Waveshare driver waveshare_epd.${driver}"
-    run_as_user mkdir -p "$DEPS_DIR/waveshare_epd"
-    run_as_user cp -f "$bundled_dir/__init__.py" "$bundled_dir/epdconfig.py" \
-      "$bundled_dir/${driver}.py" "$DEPS_DIR/waveshare_epd/"
+    install_driver_files "$bundled_dir" "$driver"
+    if ! waveshare_driver_ready "$driver"; then
+      fail "Bundled Waveshare driver waveshare_epd.${driver} could not be imported after copy"
+      exit 1
+    fi
     ok "waveshare_epd.${driver} installed from bundled release files"
     return
   fi
   info "Downloading Waveshare driver waveshare_epd.${driver} (pinned commit)"
-  run_as_user "$VENV_PY" - "$DEPS_DIR" "$WAVESHARE_EPD_REF" "$driver" <<'PY'
+  local download_dir="/tmp/memorias3-driver-$$"
+  run_as_user rm -rf "$download_dir"
+  run_as_user mkdir -p "$download_dir"
+  if ! run_as_user "$VENV_PY" - "$download_dir" "$WAVESHARE_EPD_REF" "$driver" >>"$RUN_LOG" 2>&1 <<'PY'
 import pathlib
 import sys
 import time
@@ -411,7 +693,7 @@ bases = [
     f"https://raw.githubusercontent.com/waveshareteam/e-Paper/{ref}/{path}",
     f"https://cdn.jsdelivr.net/gh/waveshareteam/e-Paper@{ref}/{path}",
 ]
-target = pathlib.Path(deps_dir) / "waveshare_epd"
+target = pathlib.Path(deps_dir)
 target.mkdir(parents=True, exist_ok=True)
 for name in ("__init__.py", "epdconfig.py", f"{driver}.py"):
     print(f"  ... fetching waveshare_epd/{name}", flush=True)
@@ -435,6 +717,17 @@ for name in ("__init__.py", "epdconfig.py", f"{driver}.py"):
     if not downloaded:
         raise SystemExit(f"ERROR: could not fetch waveshare_epd/{name}: {last_error}")
 PY
+  then
+    rm -rf "$download_dir"
+    fail "Could not download Waveshare driver waveshare_epd.${driver} (network/URL failure)"
+    exit 1
+  fi
+  install_driver_files "$download_dir" "$driver"
+  rm -rf "$download_dir"
+  if ! waveshare_driver_ready "$driver"; then
+    fail "Downloaded Waveshare driver waveshare_epd.${driver} could not be imported after copy"
+    exit 1
+  fi
 }
 
 install_python_deps() {
@@ -446,7 +739,7 @@ install_python_deps() {
     info "Installing qrcode==${QRCODE_VERSION} from PyPI"
     run_as_user env PIP_CONFIG_FILE=/dev/null PIP_DISABLE_PIP_VERSION_CHECK=1 \
       "$VENV_PY" -m pip install --index-url https://pypi.org/simple \
-      --no-cache-dir --no-deps --target "$DEPS_DIR" "qrcode==${QRCODE_VERSION}"
+      --no-cache-dir --no-deps --target "$DEPS_DIR" "qrcode==${QRCODE_VERSION}" >>"$RUN_LOG" 2>&1
   fi
   # Optional HEIC/RAW decoders: install wheel only when available for this platform.
   for entry in \
@@ -459,7 +752,7 @@ install_python_deps() {
       ok "${module} already installed (skipping download)"
     elif run_as_user env PIP_CONFIG_FILE=/dev/null PIP_DISABLE_PIP_VERSION_CHECK=1 \
         "$VENV_PY" -m pip install --index-url https://pypi.org/simple --only-binary=:all: \
-        --no-cache-dir --no-deps --target "$DEPS_DIR" "$spec" >/dev/null 2>&1; then
+        --no-cache-dir --no-deps --target "$DEPS_DIR" "$spec" >>"$RUN_LOG" 2>&1; then
       ok "${module} installed"
     else
       warn "Optional ${module} decoder is not available for this platform/Python; skipping"
@@ -467,8 +760,8 @@ install_python_deps() {
   done
 }
 
-install_waveshare_driver "$DRIVER"
 install_python_deps
+install_waveshare_driver "$DRIVER"
 
 # ---------------------------------------------------------------------------
 # Step 6: Configuration
@@ -525,26 +818,37 @@ fi
 # Step 7: Display driver verification
 # ---------------------------------------------------------------------------
 show_progress "Display verification"
-(
+if ! (
   cd "$INSTALL_DIR"
-  run_as_user env PYTHONPATH="$DEPS_DIR" "$VENV_PY" - "$DRIVER" "$WIDTH" "$HEIGHT" <<'PY'
+  run_as_user env PYTHONPATH="$DEPS_DIR" "$VENV_PY" - "$DRIVER" "$WIDTH" "$HEIGHT" >>"$RUN_LOG" 2>&1 <<'PY'
 import importlib
 import sys
 
 driver, width, height = sys.argv[1], int(sys.argv[2]), int(sys.argv[3])
-module = importlib.import_module(f"waveshare_epd.{driver}")
+try:
+    module = importlib.import_module(f"waveshare_epd.{driver}")
+except Exception as exc:
+    print(f"ERROR: cannot import waveshare_epd.{driver}: {exc}", file=sys.stderr)
+    raise SystemExit(1) from None
 if not hasattr(module, "EPD"):
-    raise SystemExit(f"ERROR: waveshare_epd.{driver} has no EPD class")
+    print(f"ERROR: waveshare_epd.{driver} has no EPD class", file=sys.stderr)
+    raise SystemExit(1)
 module_width = int(getattr(module, "EPD_WIDTH", width))
 module_height = int(getattr(module, "EPD_HEIGHT", height))
 if (module_width, module_height) != (width, height):
-    raise SystemExit(
+    print(
         f"ERROR: selected panel {width}x{height} does not match waveshare_epd.{driver} "
-        f"({module_width}x{module_height})"
+        f"({module_width}x{module_height})",
+        file=sys.stderr,
     )
+    raise SystemExit(1)
 print(f"  \u2714 waveshare_epd.{driver} ready ({module_width}x{module_height})")
 PY
-)
+); then
+  fail "Display driver verification failed: waveshare_epd.${DRIVER} (${WIDTH}x${HEIGHT})"
+  exit 1
+fi
+ok "Display driver verified: waveshare_epd.${DRIVER} (${WIDTH}x${HEIGHT})"
 
 # ---------------------------------------------------------------------------
 # Step 8: Photo library
@@ -553,7 +857,7 @@ show_progress "Photo library"
 (
   cd "$INSTALL_DIR"
   run_as_user env PYTHONPATH="$DEPS_DIR" UKK_LOG_DIR="$INSTALL_DIR/logs" "$VENV_PY" \
-    -m ukukhumbula.init_library --config "$INSTALL_DIR/config.ini"
+    -m ukukhumbula.init_library --config "$INSTALL_DIR/config.ini" >>"$RUN_LOG" 2>&1
 )
 ok "Photo library and database ready"
 
@@ -599,8 +903,8 @@ if command -v visudo >/dev/null 2>&1; then
   sudo visudo -cf /etc/sudoers.d/memorias3 >/dev/null
 fi
 sudo systemctl daemon-reload
-sudo systemctl enable "$SERVICE_NAME"
-sudo systemctl restart "$SERVICE_NAME"
+sudo systemctl enable "$SERVICE_NAME" >>"$RUN_LOG" 2>&1
+sudo systemctl restart "$SERVICE_NAME" >>"$RUN_LOG" 2>&1
 ok "Service installed, enabled and started"
 
 # ---------------------------------------------------------------------------
@@ -641,12 +945,44 @@ else
   WEB_UI_URL="http://$UI_HOST:$WEB_PORT_FINAL/"
 fi
 
-printf '\n%s%s✔ Memorias3 installation complete%s\n\n' "$BOLD" "$GREEN" "$RESET"
-printf '  %sManage service:%s memorias3 start | stop | restart | status | logs\n' "$BOLD" "$RESET"
-printf '  %sWeb UI:%s         %s\n' "$BOLD" "$RESET" "$WEB_UI_URL"
-printf '  %sVersion:%s        %s\n' "$BOLD" "$RESET" "$WHEEL_VERSION"
-printf '  %sConfig file:%s    %s\n' "$BOLD" "$RESET" "$INSTALL_DIR/config.ini"
-printf '  %sPhotos folder:%s  %s\n' "$BOLD" "$RESET" "$LINK_PATH/photos"
-printf '  %sUser guide:%s     %s\n' "$BOLD" "$RESET" "$LINK_PATH/README.md"
+if [[ "$TUI_ACTIVE" -eq 1 ]]; then
+  tui_stop_ticker
+  tui_clear
+fi
+printf '\n%s' "$GREEN"
+tui_border
+printf '%s' "$RESET"
+tui_box_line "Memorias3 installation complete" "${BOLD}${GREEN}"
+tui_box_line "Version: ${WHEEL_VERSION}   Elapsed: $(tui_elapsed)" "$DIM"
+tui_box_line "Web UI: ${WEB_UI_URL}" "$CYAN"
+tui_box_line "Config: ${INSTALL_DIR}/config.ini" "$DIM"
+tui_box_line "Photos: ${LINK_PATH}/photos" "$DIM"
+tui_box_line "Service: memorias3 start | stop | restart | status | logs" "$DIM"
+printf '%s' "$GREEN"
+tui_border
+printf '%s\n\n' "$RESET"
+printf '  %sAvailable commands%s\n' "${BOLD}${GREEN}" "$RESET"
+printf '  %s%-22s %s%s\n' "$DIM" "Command" "Description" "$RESET"
+printf '  %-22s %s\n' "memorias3 start" "Start the slideshow service"
+printf '  %-22s %s\n' "memorias3 stop" "Stop the service"
+printf '  %-22s %s\n' "memorias3 restart" "Restart the service"
+printf '  %-22s %s\n' "memorias3 status" "Show service status"
+printf '  %-22s %s\n' "memorias3 logs" "Follow live service logs"
+printf '  %-22s %s\n' "memorias3 enable" "Enable auto-start on boot"
+printf '  %-22s %s\n' "memorias3 disable" "Disable auto-start on boot"
+printf '  %-22s %s\n' "memorias3-uploader" "Upload/convert photos (pass file or folder)"
+printf '  %-22s %s\n' "memorias3-uninstaller" "Uninstall Memorias3 (asks about data)"
+printf '  %-22s %s\n\n' "memorias3-installer" "Reinstall or repair Memorias3"
 printf '  %sCleanup:%s        cd - && rm -rf /tmp/memorias3-installer memorias3-%s-rpi.zip\n' \
   "$BOLD" "$RESET" "$WHEEL_VERSION"
+printf '  %sUser guide:%s     %s\n\n' "$BOLD" "$RESET" "$LINK_PATH/README.md"
+read -rp "  ${CYAN}?${RESET} Reboot now? [y/N]: " REBOOT_ANSWER || REBOOT_ANSWER=""
+case "${REBOOT_ANSWER,,}" in
+  y|yes)
+    printf '  Rebooting...\n'
+    sudo reboot
+    ;;
+  *)
+    printf '  No reboot requested. Run \"sudo reboot\" when convenient.\n'
+    ;;
+esac

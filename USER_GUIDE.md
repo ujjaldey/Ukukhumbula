@@ -80,8 +80,11 @@ cd -
 rm -rf /tmp/memorias3-installer memorias3-0.0.6-rpi.zip
 ```
 
-The installer shows styled progress steps and asks for your configuration on a fresh
-install (press Enter to accept defaults):
+The installer uses a fixed-screen bordered terminal dashboard (progress bar, current
+step, elapsed time and a single status line), shows a success/failure box at the end
+with a **Reboot now? [y/N]** prompt, and prints an **Available commands** table covering
+service, uploader, uninstaller and reinstall commands. It asks for your configuration
+on a fresh install (press Enter to accept defaults):
 
 - **Waveshare display type** (default `epd7in3e` 800×480; common panels including
   `epd5in65f` 600×448, or Custom driver/resolution — custom prompts default to
@@ -176,6 +179,9 @@ journalctl -u memorias3 -f
   photos for the configured duration (countdown on the button; click again resets the
   timer), then reverts to the normal slideshow. It is in-memory only (not persisted
   across app restarts).
+- **Uploader CLI (`memorias3-uploader`):** on a terminal it shows a bordered TUI with a
+  progress bar, current file, elapsed time, summary and any failures; piped/non-TTY
+  output remains the plain text report.
 - **Upload Photos:** drag/drop or choose photos, adjust brightness/contrast/
   sharpness/saturation, choose overwrite behavior, and upload. Supported formats
   include JPG, PNG, WEBP, HEIC/HEIF and RAW/DNG. Vertical photos are skipped with a
