@@ -1642,7 +1642,7 @@
   $("footer-year").textContent = new Date().getFullYear();
   function renderFooterVersion(version) {
     const el = $("footer-version");
-    if (el && version) el.textContent = " · v" + version;
+    if (el && version) el.textContent = " · Version " + version;
   }
   const initial = (location.hash || "#status").replace("#", "");
   showSection(SECTIONS.includes(initial) ? initial : "status");

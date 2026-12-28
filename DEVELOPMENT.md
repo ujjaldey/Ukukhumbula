@@ -37,6 +37,8 @@ Banner layout — everything is centred in one column, in order:
 3. Attribution lines at the bottom: **“Project Ukukhumbula”** and
    **“Designed and Built by **Ujjal Dey**.”** (“Ujjal Dey” bold) — smaller text
    (about 19 px / 14 px at 600×448), no italic, no date/time
+4. Last line: small regular-weight version label **`Version <version>`** below attribution
+   (above bottom stripe)
 
 The banner duration (`banner_seconds`, default 5 s) and whether it is shown at all
 (`show_banner`, seeded **false for now** though intended default is true) are DB
@@ -765,11 +767,14 @@ persisted across restarts.
 - Local: `make package` (or `RELEASE_VERSION=0.0.20 bash scripts/package_release.sh`)
   creates `dist/ukukhumbula-<version>-py3-none-any.whl` and
   `dist/memorias3-<version>-rpi.zip`.
-- The zip contains `installer.sh` (prompts for display type, installs apt deps + pinned
-  Waveshare driver/decoders + wheel, initializes library, installs/enables
-  `memorias3.service` with `CAP_NET_BIND_SERVICE` for ports like 80, preserving an
-  existing `/opt/memorias3/config.ini` unchanged on reinstall and
-  `/etc/sudoers.d/memorias3` NOPASSWD systemctl management rules), `memorias3` CLI, `config.ini`, wheel, and `README.md` copied
-  from the repo's `USER_GUIDE.md` (user-facing guide, separate from repo README.md).
+- The zip contains `installer.sh` (styled progress; prompts all config values on fresh
+  install and re-prompts with existing `config.ini` values pre-filled on reinstall;
+  installs apt deps + pinned Waveshare driver files/decoders + wheel; initializes
+  library; installs/enables `memorias3.service` with `CAP_NET_BIND_SERVICE` for ports
+  like 80; removes legacy capability drop-in; `/etc/sudoers.d/memorias3` NOPASSWD
+  systemctl rules), `memorias3` CLI, `config.ini`, wheel, `README.md` copied from
+  `USER_GUIDE.md`, and `scripts/{installer.sh,uploader.sh,uninstaller.sh}`. Installed
+  helper scripts go to `/usr/local/lib/memorias3/scripts/` with PATH links
+  `memorias3-installer`, `memorias3-uploader`, `memorias3-uninstaller`.
 - Service commands on the Pi: `memorias3 start|stop|restart|status|logs|enable|disable`
   (installed to `/usr/local/bin/memorias3`).

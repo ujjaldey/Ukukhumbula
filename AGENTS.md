@@ -279,7 +279,9 @@ All development code must follow these rules (tracked as `R-CODE-1..5` in
      **"Project Ukukhumbula"** — weight 500, **no italic** (~19 px at 600×448);
      **"Designed and Built by **Ujjal Dey**."** — "Ujjal Dey" weight 700, rest weight
      500, smaller (~74% of line 1, ~14 px).
-  4. **No date/time** (removed at the user's request).
+  4. Final small regular-weight version line **`Version <version>`** below the attribution
+     lines (above the bottom stripe).
+  5. **No date/time** (removed at the user's request).
 - **Fonts:** **single font only — Alkatra** (`assets/fonts/Alkatra.ttf` +
   `Alkatra-OFL.txt`, variable weight 400-700: `BOLD_WEIGHT = 700` for header and "Ujjal
   Dey", `BODY_WEIGHT = 500` for the rest). No other font families or files (Montserrat,
@@ -299,7 +301,8 @@ All development code must follow these rules (tracked as `R-CODE-1..5` in
 
 ## Code map (current state)
 
-- `src/ukukhumbula/__init__.py` — package docstring + `__version__ = "0.1.0"`.
+- `src/ukukhumbula/__init__.py` — package docstring + `__version__ = "0.1.0"` +
+  `app_version()` (wheel metadata fallback).
 - `src/ukukhumbula/__main__.py` — `python -m ukukhumbula` entry shim → `cli.cli()`.
 - `src/ukukhumbula/cli.py` — `parse_args()` (`--name`, `--config`, `--simulate`,
   `--log-file`), `cli()`: sets up logging, loads/validates `config.ini` (or
@@ -314,7 +317,8 @@ All development code must follow these rules (tracked as `R-CODE-1..5` in
 - `src/ukukhumbula/banner.py` — `render_banner()` (centred single-column layout, one
   font Alkatra: weight 700 "Memorias 3" top with padding, QR low at 50% height, weight
   500 "Project Ukukhumbula" + weight 700 "Ujjal Dey" attribution lines at bottom at
-  19/14 px, 7-colour stripes, no date/time), `render_qr()`, `show_banner()` lifecycle
+  19/14 px, final small `Version <version>` line, 7-colour stripes, no date/time), `render_qr()`,
+  `show_banner()` lifecycle
   (open → clear → show → wait `banner_seconds` → always close/cleanup).
 - `src/ukukhumbula/display.py` — `Display` protocol, `DisplayError`,
   `WaveshareDisplay` (lazy import of `waveshare_epd.<driver>`, validates resolution,
@@ -370,9 +374,12 @@ All development code must follow these rules (tracked as `R-CODE-1..5` in
   prints interpreter.
 - `scripts/rpi/install-service.sh` — renders/installs `deploy/memorias3.service`.
 - `deploy/memorias3.service` — systemd template (`Type=simple`, `Restart=on-failure`).
-- `packaging/installer.sh` + `packaging/memorias3` — release zip installer (prompts
-  display type, installs deps/wheel, enables `memorias3.service`, installs service
-  control CLI `memorias3 start|stop|restart|status|logs`).
+- `packaging/installer.sh` + `packaging/scripts/{uploader,uninstaller}.sh` +
+  `packaging/memorias3` — release zip installer (styled progress, prompts all config
+  values with existing defaults on reinstall, installs deps/wheel, enables
+  `memorias3.service`, installs CLI `memorias3 start|stop|restart|status|logs` plus
+  `/usr/local/lib/memorias3/scripts/{installer,uploader,uninstaller}.sh` and PATH links
+  `memorias3-installer|uploader|uninstaller`).
 - `scripts/package_release.sh` — builds wheel (`uv build --wheel`) + zip package.
 - `.github/workflows/release.yml` — on push/PR to `release/**`, lint/test + wheel/zip
   build + artifact upload.
@@ -882,9 +889,9 @@ All development code must follow these rules (tracked as `R-CODE-1..5` in
   preserving comments. Fresh install keeps standard defaults.
 - **2026-12-28 — web footer version (uncommitted):** `/api/status` adds `version` from
   installed wheel metadata (`importlib.metadata`, fallback `__version__`); web UI
-  footer renders `· v<version>` via `renderFooterVersion`.
+  footer renders `· Version <version>` via `renderFooterVersion`.
 - **2026-12-28 — banner version last line (uncommitted):** `render_banner` draws a
-  small regular-weight `v<app_version>` line as the last text below the attribution
+  small regular-weight `Version <app_version>` line as the last text below the attribution
   lines (above bottom stripe), with attribution shifted up to make room; `app_version()`
   helper in package __init__ reads wheel metadata fallback `__version__`; web footer
   uses same helper. Tests updated. **232 tests pass**, lint clean.

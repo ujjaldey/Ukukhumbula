@@ -63,6 +63,9 @@ cd -
 rm -rf /tmp/memorias3-installer memorias3-0.0.6-rpi.zip
 ```
 
+The startup banner's last line shows the installed version (`Version <version>`), and the web
+UI footer shows the same version next to the copyright/year.
+
 The installer creates `~/memorias3 -> /opt/memorias3`. Because your shell is inside
 `/tmp/memorias3-installer`, it keeps that folder (so your shell stays valid) and prints
 the cleanup command; leave it with `cd -` and remove the folder and downloaded zip.

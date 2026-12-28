@@ -186,6 +186,7 @@ def test_web_server_starts_on_ephemeral_port_and_serves_ui(web) -> None:
     assert "Memorias3 (Ukukhumbula). All rights reserved. © Ujjal Dey." in html
     assert "footer-year" in html and "footer-version" in html
     assert "renderFooterVersion(status.version)" in html
+    assert '" · Version " + version' in html
     assert "settings-grid" in html
     assert 'class="col-12 col-md-4"' in html
     assert "Slide interval (minutes)" not in html

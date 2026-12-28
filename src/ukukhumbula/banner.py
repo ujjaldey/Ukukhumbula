@@ -242,7 +242,7 @@ def render_banner(
     _draw_rich_line(draw, center_x, line1_y, SUBTITLE_FIRST, line1_size, BLACK)
     _draw_rich_line(draw, center_x, line2_y, SUBTITLE_SECOND, line2_size, BLACK)
     if version_text:
-        version_label = f"v{version_text}"
+        version_label = f"Version {version_text}"
         version_font = _fit_font(version_label, inner_width, version_size, NORMAL_WEIGHT)
         _draw_centered(draw, center_x, version_y, version_label, version_font, BLACK)
 

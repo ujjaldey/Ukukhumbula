@@ -22,7 +22,8 @@ e-Paper display, and provides a built-in hostname web UI for controls, uploads a
 settings.
 
 This repository README is for **developers/contributors**. End-user documentation
-ships separately inside every release package.
+ships separately inside every release package. The installed version is shown in the
+web UI footer and as the last line of the startup banner.
 
 ## Documentation map
 
