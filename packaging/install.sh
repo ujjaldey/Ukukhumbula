@@ -317,10 +317,18 @@ PY
 }
 
 install_python_deps() {
-  local -a specs=()
   local entry module spec
+  if run_as_user env PYTHONPATH="$DEPS_DIR" "$VENV_PY" -c \
+      "import qrcode" >/dev/null 2>&1; then
+    ok "qrcode already installed (skipping download)"
+  else
+    info "Installing qrcode==${QRCODE_VERSION} from PyPI"
+    run_as_user env PIP_CONFIG_FILE=/dev/null PIP_DISABLE_PIP_VERSION_CHECK=1 \
+      "$VENV_PY" -m pip install --index-url https://pypi.org/simple \
+      --no-cache-dir --no-deps --target "$DEPS_DIR" "qrcode==${QRCODE_VERSION}"
+  fi
+  # Optional HEIC/RAW decoders: install wheel only when available for this platform.
   for entry in \
-      "qrcode:qrcode==${QRCODE_VERSION}" \
       "pillow_heif:pillow-heif==${PILLOW_HEIF_VERSION}" \
       "rawpy:rawpy==${RAWPY_VERSION}"; do
     module="${entry%%:*}"
@@ -328,15 +336,14 @@ install_python_deps() {
     if run_as_user env PYTHONPATH="$DEPS_DIR" "$VENV_PY" -c \
         "import importlib; importlib.import_module('${module}')" >/dev/null 2>&1; then
       ok "${module} already installed (skipping download)"
+    elif run_as_user env PIP_CONFIG_FILE=/dev/null PIP_DISABLE_PIP_VERSION_CHECK=1 \
+        "$VENV_PY" -m pip install --index-url https://pypi.org/simple --only-binary=:all: \
+        --no-cache-dir --no-deps --target "$DEPS_DIR" "$spec" >/dev/null 2>&1; then
+      ok "${module} installed"
     else
-      specs+=("$spec")
+      warn "Optional ${module} decoder is not available for this platform/Python; skipping"
     fi
   done
-  if ((${#specs[@]} > 0)); then
-    info "Installing Python dependencies: ${specs[*]}"
-    run_as_user env PIP_DISABLE_PIP_VERSION_CHECK=1 GIT_TERMINAL_PROMPT=0 "$VENV_PY" -m pip install \
-      --no-cache-dir --no-deps --target "$DEPS_DIR" "${specs[@]}"
-  fi
 }
 
 install_waveshare_driver "$DRIVER"

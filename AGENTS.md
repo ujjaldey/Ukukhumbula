@@ -852,3 +852,9 @@ All development code must follow these rules (tracked as `R-CODE-1..5` in
   prompts default to epd7in3e/800/480; hostname prompt shows `[blank = auto:
   <hostname>.local]`; heartbeat prompt uses `[Y]` default; all config.ini prompts
   display their default values in brackets.
+- **2026-12-28 — install cleanly on 32-bit Pi / no piwheels timeout (uncommitted):**
+  Installer and `install-deps.sh` use `PIP_CONFIG_FILE=/dev/null` +
+  `--index-url https://pypi.org/simple` for `qrcode` (avoids piwheels timeout warning)
+  and install optional `pillow-heif`/`rawpy` with `--only-binary=:all:`, best-effort:
+  unavailable platform/Python wheels are skipped with a clean message instead of
+  failing; `install-deps` verification treats optional imports as optional.

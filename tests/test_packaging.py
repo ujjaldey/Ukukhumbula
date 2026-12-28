@@ -130,7 +130,10 @@ def test_pi_installer_prompts_display_installs_service_and_commands() -> None:
     assert "waveshare/e-Paper.git" not in installer
     assert "pip install" in installer and "ukukhumbula-*.whl" in installer
     assert "--quiet" not in installer
-    assert "GIT_TERMINAL_PROMPT=0" in installer
+    assert "PIP_CONFIG_FILE=/dev/null" in installer
+    assert "--index-url https://pypi.org/simple" in installer
+    assert "--only-binary=:all:" in installer
+    assert "GIT_TERMINAL_PROMPT=0" not in installer
     assert "ukukhumbula.init_library" in installer
     assert "/etc/systemd/system/$SERVICE_NAME" in installer
     assert "systemctl enable" in installer and "systemctl restart" in installer
@@ -183,6 +186,8 @@ def test_pi_installer_prompts_display_installs_service_and_commands() -> None:
     deps = _read("scripts/rpi/install-deps.sh")
     assert "raw.githubusercontent.com/waveshareteam/e-Paper" in deps
     assert "waveshare/e-Paper.git" not in deps
+    assert "PIP_CONFIG_FILE=/dev/null" in deps
+    assert "--only-binary=:all:" in deps
     assert 'rm -rf -- "$EXTRACT_DIR"' in installer
     assert "install -m 0755" in installer and "/usr/local/bin/memorias3" in installer
 

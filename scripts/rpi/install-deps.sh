@@ -101,9 +101,10 @@ fi
 if "$PYTHON" -c "import qrcode" >/dev/null 2>&1; then
   echo "--> qrcode library already installed in $DEPS_DIR (skipping download)"
 else
-  echo "==> Installing qrcode==$QRCODE_VERSION into $DEPS_DIR"
-  PIP_DISABLE_PIP_VERSION_CHECK=1 "$PYTHON" -m pip install \
-    --quiet --no-cache-dir --no-deps --target "$DEPS_DIR" "qrcode==${QRCODE_VERSION}"
+  echo "==> Installing qrcode==$QRCODE_VERSION from PyPI into $DEPS_DIR"
+  PIP_CONFIG_FILE=/dev/null PIP_DISABLE_PIP_VERSION_CHECK=1 "$PYTHON" -m pip install \
+    --index-url https://pypi.org/simple --no-cache-dir --no-deps --target "$DEPS_DIR" \
+    "qrcode==${QRCODE_VERSION}"
 fi
 
 # Optional upload-tool decoders (HEIC/HEIF + RAW/DNG) in the project-local .deps/.
@@ -116,10 +117,12 @@ for entry in "${FORMAT_MODULES[@]}"; do
   spec="${entry#*:}"
   if "$PYTHON" -c "import ${module}" >/dev/null 2>&1; then
     echo "--> ${module} already installed in $DEPS_DIR (skipping download)"
+  elif PIP_CONFIG_FILE=/dev/null PIP_DISABLE_PIP_VERSION_CHECK=1 "$PYTHON" -m pip install \
+      --index-url https://pypi.org/simple --only-binary=:all: \
+      --no-cache-dir --no-deps --target "$DEPS_DIR" "${spec}" >/dev/null 2>&1; then
+    echo "--> ${module} installed in $DEPS_DIR"
   else
-    echo "==> Installing ${spec} into $DEPS_DIR"
-    PIP_DISABLE_PIP_VERSION_CHECK=1 "$PYTHON" -m pip install \
-      --quiet --no-cache-dir --no-deps --target "$DEPS_DIR" "${spec}"
+    echo "--> Optional ${module} decoder unavailable for this platform/Python; skipping"
   fi
 done
 
@@ -129,9 +132,15 @@ import importlib
 import importlib.metadata as metadata
 import sys
 
-import pillow_heif
+try:
+    import pillow_heif  # noqa: F401
+except ImportError:
+    pillow_heif = None
 import qrcode
-import rawpy
+try:
+    import rawpy  # noqa: F401
+except ImportError:
+    rawpy = None
 
 driver, width, height = sys.argv[1], int(sys.argv[2]), int(sys.argv[3])
 module = importlib.import_module(f"waveshare_epd.{driver}")
