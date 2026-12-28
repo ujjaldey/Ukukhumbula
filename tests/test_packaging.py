@@ -20,8 +20,8 @@ def test_readme_has_project_status_badges() -> None:
         "github/v/release/ujjaldey/Ukukhumbula",
         "github/downloads/ujjaldey/Ukukhumbula/total",
         "badge/Python-3.14",
-        "badge/Raspberry%20Pi-Any%20model",
-        "badge/Raspberry%20Pi%20OS-Debian%20based",
+        "badge/Raspberry%20Pi-64--bit",
+        "badge/Raspberry%20Pi%20OS-64--bit",
         "badge/Waveshare-e--Paper",
         "badge/SQLite-3",
         "badge/code%20style-ruff",
@@ -141,7 +141,8 @@ def test_pi_installer_prompts_display_installs_service_and_commands() -> None:
     assert "PIP_CONFIG_FILE=/dev/null" in installer
     assert "--index-url https://pypi.org/simple" in installer
     assert "--only-binary=:all:" in installer
-    assert "https://www.piwheels.org/simple" in installer
+    assert "requires Raspberry Pi OS 64-bit (aarch64)" in installer
+    assert "aarch64|arm64" in installer
     assert 'PILLOW_HEIF_VERSION="${PILLOW_HEIF_VERSION:-1.8.1}"' in installer
     assert 'RAWPY_VERSION="${RAWPY_VERSION:-0.28.0}"' in installer
     assert "GIT_TERMINAL_PROMPT=0" not in installer
@@ -219,7 +220,7 @@ def test_pi_installer_prompts_display_installs_service_and_commands() -> None:
     assert "waveshare/e-Paper.git" not in deps
     assert "PIP_CONFIG_FILE=/dev/null" in deps
     assert "--only-binary=:all:" in deps
-    assert "https://www.piwheels.org/simple" in deps
+    assert "requires Raspberry Pi OS 64-bit (aarch64)" in deps
     assert 'rm -rf -- "$EXTRACT_DIR"' in installer
     assert "install -m 0755" in installer and "/usr/local/bin/memorias3" in installer
 

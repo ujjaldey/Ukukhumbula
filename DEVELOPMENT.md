@@ -99,8 +99,8 @@ flow with a simulated display (no hardware access).
 ## Requirements
 
 - **Laptop:** `bash`, `ssh`, `rsync`, `make`, `git`, and [`uv`](https://docs.astral.sh/uv/).
-- **Pi:** any Raspberry Pi model (including Zero) on the same network, running
-  Raspberry Pi OS (Debian-based; generic Debian works too) with
+- **Pi:** 64-bit Raspberry Pi (including Pi Zero 2 W) on the same network, running
+  Raspberry Pi OS 64-bit (aarch64; generic 64-bit Debian works too) with
   SSH key login, `rsync`, and Python 3.9+ (current Pi: Raspberry Pi 4 Model B Rev 1.4,
   Debian 13 trixie, aarch64, Python 3.13.5, SPI enabled).
 - **Optional:** `debugpy` on the Pi for `make debug`, passwordless `sudo` for

@@ -7,16 +7,17 @@
   <a href="https://github.com/ujjaldey/Ukukhumbula/releases/latest"><img src="https://img.shields.io/github/v/release/ujjaldey/Ukukhumbula?display_name=tag&label=release" alt="Release tag"></a>
   <a href="https://github.com/ujjaldey/Ukukhumbula/releases"><img src="https://img.shields.io/github/downloads/ujjaldey/Ukukhumbula/total?label=downloads" alt="Release downloads"></a>
   <a href="https://www.python.org/downloads/"><img src="https://img.shields.io/badge/Python-3.14-3776AB?logo=python&logoColor=white" alt="Python 3.14"></a>
-  <a href="https://www.raspberrypi.com/"><img src="https://img.shields.io/badge/Raspberry%20Pi-Any%20model-C51A4A?logo=raspberrypi&logoColor=white" alt="Raspberry Pi (any model, including Zero)"></a>
-  <a href="https://www.raspberrypi.com/software/"><img src="https://img.shields.io/badge/Raspberry%20Pi%20OS-Debian%20based-C51A4A?logo=raspberrypi&logoColor=white" alt="Raspberry Pi OS (Debian-based)"></a>
+  <a href="https://www.raspberrypi.com/"><img src="https://img.shields.io/badge/Raspberry%20Pi-64--bit-C51A4A?logo=raspberrypi&logoColor=white" alt="Raspberry Pi (64-bit OS required)"></a>
+  <a href="https://www.raspberrypi.com/software/"><img src="https://img.shields.io/badge/Raspberry%20Pi%20OS-64--bit-C51A4A?logo=raspberrypi&logoColor=white" alt="Raspberry Pi OS 64-bit"></a>
   <a href="https://www.waveshare.com/wiki/Main_Page"><img src="https://img.shields.io/badge/Waveshare-e--Paper-0A7EA4" alt="Waveshare e-Paper"></a>
   <a href="https://www.sqlite.org/"><img src="https://img.shields.io/badge/SQLite-3-003B57?logo=sqlite&logoColor=white" alt="SQLite"></a>
   <a href="https://docs.astral.sh/ruff/"><img src="https://img.shields.io/badge/code%20style-ruff-000000" alt="Code style: ruff"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-Personal%20Use%20(Non--Commercial)-orange" alt="License: Personal Use (Non-Commercial)"></a>
 </p>
 
-A personal Python e-ink photo frame for the **Raspberry Pi** (any model, including
-Pi Zero) running **Raspberry Pi OS** (Debian-based; generic Debian works too): it shows
+A personal Python e-ink photo frame for a **64-bit Raspberry Pi** (including
+**Raspberry Pi Zero 2 W**) running **Raspberry Pi OS 64-bit** (`aarch64`; generic
+64-bit Debian works too): it shows
 a startup banner, rotates photos from a local SQLite-backed library on a Waveshare
 e-Paper display, and provides a built-in hostname web UI for controls, uploads and
 settings.
@@ -89,9 +90,9 @@ make service-install  # install/update the memorias3 systemd unit
   host/port/hostname, heartbeat LED/pin, photos folder, DB path) with validated defaults
   and writes them into `config.ini` preserving comments. Installs only missing apt
   packages (no `git`), downloads pinned Waveshare driver files directly (no full repo
-  clone), installs `qrcode` from PyPI directly (ignoring piwheels timeout) and installs
-  optional HEIC/RAW decoder wheels (PyPI first, piwheels fallback for 32-bit Pi Zero;
-  cleanly skips if unavailable), installs the wheel, initializes the photo library,
+  clone), installs `qrcode` from PyPI directly and installs optional HEIC/RAW decoder
+  wheels for 64-bit ARM (cleanly skips if unavailable), installs the wheel, initializes
+  the photo library,
   installs/enables `memorias3.service` with `CAP_NET_BIND_SERVICE`
   (without a capability bounding set so `sudo`/Restart App works; removes any legacy
   `memorias3.service.d/port80.conf` drop-in) and sudoers restart permissions, writes

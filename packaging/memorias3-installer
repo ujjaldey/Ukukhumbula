@@ -102,6 +102,16 @@ printf '  %sService user:     %s %s\n\n' "$DIM" "$RESET" "$RUN_USER"
 # ---------------------------------------------------------------------------
 show_progress "Preflight checks"
 
+# Requires 64-bit Raspberry Pi OS (aarch64), e.g. Pi Zero 2 W on 64-bit OS.
+CPU_ARCH="$(python3 -c 'import platform; print(platform.machine())' 2>/dev/null || uname -m)"
+case "$CPU_ARCH" in
+  aarch64|arm64) ;;
+  *)
+    fail "Unsupported architecture: $CPU_ARCH. Memorias3 requires Raspberry Pi OS 64-bit (aarch64), including Pi Zero 2 W on 64-bit Raspberry Pi OS."
+    exit 1
+    ;;
+esac
+
 # Ensure the Pi hostname resolves via /etc/hosts (avoids sudo's
 # "unable to resolve host ...: Name or service not known" warning).
 HOST_NAME="$(hostname 2>/dev/null || true)"
@@ -423,11 +433,6 @@ install_python_deps() {
         "$VENV_PY" -m pip install --index-url https://pypi.org/simple --only-binary=:all: \
         --no-cache-dir --no-deps --target "$DEPS_DIR" "$spec" >/dev/null 2>&1; then
       ok "${module} installed"
-    elif run_as_user env PIP_CONFIG_FILE=/dev/null PIP_DISABLE_PIP_VERSION_CHECK=1 \
-        "$VENV_PY" -m pip install --index-url https://www.piwheels.org/simple \
-        --only-binary=:all: --timeout 30 --retries 2 \
-        --no-cache-dir --no-deps --target "$DEPS_DIR" "$spec" >/dev/null 2>&1; then
-      ok "${module} installed from piwheels (32-bit ARM wheel)"
     else
       warn "Optional ${module} decoder is not available for this platform/Python; skipping"
     fi
