@@ -911,3 +911,8 @@ All development code must follow these rules (tracked as `R-CODE-1..5` in
   with a clear message requiring Raspberry Pi OS 64-bit (Pi Zero 2 W supported; 32-bit
   OS/Pi Zero 1 not supported). Removed piwheels 32-bit decoder fallback; optional
   decoder pins 1.8.1/0.28.0 install from PyPI aarch64 wheels. Docs/badges/tests updated.
+- **2026-12-28 — bundle common Waveshare drivers offline (uncommitted):** Added
+  `packaging/waveshare_epd/{__init__.py,epdconfig.py,epd7in3e.py,epd5in65f.py,epd7in5_V2.py,epd7in5b_V2.py,epd2in13_V3.py}`
+  (pinned commit, MIT-licensed Waveshare files) to release zip; installer and
+  `install-deps.sh` copy bundled driver when selected, else download with 20s timeout,
+  3 retries and jsDelivr CDN fallback plus per-file progress, avoiding silent hangs.

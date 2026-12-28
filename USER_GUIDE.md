@@ -98,9 +98,10 @@ It then:
 
 1. Checks SPI/group preflight and installs only missing system packages (Python venv,
    Pillow, numpy, spidev, gpiozero, ca-certificates).
-2. Installs the memorias3 wheel, the pinned Waveshare e-Paper driver files (direct
-   download), `qrcode` and optional HEIC/RAW decoder wheels for 64-bit ARM (if a
-   decoder wheel is unavailable it is skipped cleanly).
+2. Installs the memorias3 wheel, the pinned Waveshare e-Paper driver (bundled offline
+   for standard menu panels; custom drivers fetch with retries/CDN fallback), `qrcode`
+   and optional HEIC/RAW decoder wheels for 64-bit ARM (if a decoder wheel is
+   unavailable it is skipped cleanly).
 3. Creates `/opt/memorias3` with your generated `config.ini`, an empty `photos/` folder
    and the SQLite database.
 4. Installs the **`memorias3`** systemd service, enables auto-start on boot, and starts

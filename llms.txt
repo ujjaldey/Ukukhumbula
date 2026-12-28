@@ -86,7 +86,8 @@ aarch64, Python 3.13.5, SPI enabled; connection details only in local git-ignore
   `.deps`; pyproject extra `formats` for dev). Uploaded/slideshow logs include photo
   `id=<n>`; slideshow `showing` log is emitted before showing the photo.
 - Deps: pyproject `pillow>=10`, `qrcode>=8.0,<8.3`; Pi installer pins `qrcode==8.2` and
-  Waveshare library commit `d28b3c4cfc78eef1c6cd6e6e3013654e449d2864` into `.deps/`.
+  Waveshare library commit `d28b3c4cfc78eef1c6cd6e6e3013654e449d2864` into `.deps/`
+  (common menu panel drivers bundled in release zip; custom drivers fetched with timeout/retries/CDN fallback).
 - Logging: console + `logs/ukukhumbula.log` (UKK_LOG_FILE/UKK_LOG_DIR/--log-file), daily
   midnight rotation, 7-day retention, pruning. Format:
   `<ISO-8601 UTC ms> <LEVEL> <logger> [<pid>] <module>:<function>:<line> - <message>`;
