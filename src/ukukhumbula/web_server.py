@@ -29,6 +29,14 @@ from PIL import Image, ImageOps
 
 from . import app_version
 from .config import Config
+from .epaper import (
+    DEFAULT_BRIGHTNESS,
+    DEFAULT_CONTRAST,
+    DEFAULT_DITHER,
+    DEFAULT_SATURATION,
+    DEFAULT_SHARPNESS,
+    normalize_dither,
+)
 from .photo_history import PhotoHistory
 from .photo_library import (
     SLIDESHOW_ORDERS,
@@ -563,15 +571,20 @@ class WebRequestHandler(BaseHTTPRequestHandler):
         if not filename:
             raise ValueError("filename query parameter is required")
         adjustments = ImageAdjustments(
-            brightness=self._query_float(query, "brightness", 1.0),
-            contrast=self._query_float(query, "contrast", 1.0),
-            sharpness=self._query_float(query, "sharpness", 1.0),
-            saturation=self._query_float(query, "saturation", 1.0),
+            brightness=self._query_float(query, "brightness", DEFAULT_BRIGHTNESS),
+            contrast=self._query_float(query, "contrast", DEFAULT_CONTRAST),
+            sharpness=self._query_float(query, "sharpness", DEFAULT_SHARPNESS),
+            saturation=self._query_float(query, "saturation", DEFAULT_SATURATION),
         )
         try:
             adjustments.validate()
         except ValueError as exc:
             raise ValueError(f"invalid image adjustment: {exc}") from exc
+        dither_raw = (query.get("dither") or [DEFAULT_DITHER])[0].strip() or DEFAULT_DITHER
+        try:
+            dither = normalize_dither(dither_raw)
+        except ValueError as exc:
+            raise ValueError(str(exc)) from exc
         overwrite = self._query_bool(query, "overwrite", False)
         length_header = self.headers.get("Content-Length")
         if length_header is None:
@@ -590,7 +603,7 @@ class WebRequestHandler(BaseHTTPRequestHandler):
             return
         data = self.rfile.read(length)
         uploader = PhotoUploader.from_config(
-            self.app.config, adjustments=adjustments, overwrite=overwrite
+            self.app.config, adjustments=adjustments, overwrite=overwrite, dither=dither
         )
         try:
             photo = uploader.upload_bytes(data, filename)

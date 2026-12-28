@@ -12,6 +12,15 @@ import pytest
 from PIL import Image
 
 from ukukhumbula.config import Config, DisplayConfig, SlideshowConfig
+from ukukhumbula.epaper import (
+    DEFAULT_BRIGHTNESS,
+    DEFAULT_CONTRAST,
+    DEFAULT_DITHER,
+    DEFAULT_SATURATION,
+    DEFAULT_SHARPNESS,
+    SIX_COLOR_PALETTE,
+    quantize_to_palette,
+)
 from ukukhumbula.photo_library import get_setting, list_photos, open_library, set_setting
 from ukukhumbula.upload import UploadCommand, _UploaderTui
 from ukukhumbula.uploader import (
@@ -28,6 +37,7 @@ from ukukhumbula.uploader import (
     VerticalPhotoError,
 )
 
+ROOT_PATH = Path(__file__).resolve().parents[1]
 COLOR7 = set(DisplayImageConverter.COLOR7_PALETTE)
 BWR = set(DisplayImageConverter.BWR_PALETTE)
 GRAY4 = set(DisplayImageConverter.GRAY4_PALETTE)
@@ -119,7 +129,7 @@ def test_upload_directory_converts_to_panel_format_and_inserts_db_rows(
     assert report.ignored_count == 1
     assert any("notes.txt" in item for item in report.ignored)
     by_name = {item.filename: item for item in report.uploaded}
-    assert set(by_name) == {"sunset.png", "Landscape.png"}
+    assert set(by_name) == {"sunset.bmp", "Landscape.bmp"}
     assert report.skipped_count == 0
     for photo in report.uploaded:
         assert photo.row_inserted is True
@@ -134,7 +144,7 @@ def test_upload_directory_converts_to_panel_format_and_inserts_db_rows(
         rows = {item.filename: item for item in list_photos(connection)}
     finally:
         connection.close()
-    assert set(rows) == {"sunset.png", "Landscape.png"}
+    assert set(rows) == {"sunset.bmp", "Landscape.bmp"}
     for name, uploaded in by_name.items():
         row = rows[name]
         assert row.id == uploaded.photo_id
@@ -152,7 +162,7 @@ def test_upload_directory_recursive_includes_subdirectories(tmp_path: Path) -> N
 
     report = uploader.upload_directory(source)
 
-    assert sorted(item.filename for item in report.uploaded) == ["deep.png", "top.png"]
+    assert sorted(item.filename for item in report.uploaded) == ["deep.bmp", "top.bmp"]
 
 
 def test_upload_path_single_file_and_missing_path(tmp_path: Path) -> None:
@@ -163,7 +173,7 @@ def test_upload_path_single_file_and_missing_path(tmp_path: Path) -> None:
     report = uploader.upload_path(source)
 
     assert report.uploaded_count == 1
-    assert report.uploaded[0].filename == "one.png"
+    assert report.uploaded[0].filename == "one.bmp"
     with pytest.raises(UploadSourceError, match="not found"):
         uploader.upload_path(tmp_path / "missing")
 
@@ -177,15 +187,15 @@ def test_upload_image_and_bytes_api_for_web_reuse(tmp_path: Path) -> None:
     Image.new("RGB", (30, 20), "blue").save(buffer, format="PNG")
     from_bytes = uploader.upload_bytes(buffer.getvalue(), "from_web.jpg")
 
-    assert from_image.filename == "web_photo.png"
-    assert from_bytes.filename == "from_web.png"
+    assert from_image.filename == "web_photo.bmp"
+    assert from_bytes.filename == "from_web.bmp"
     assert from_image.photo_id != from_bytes.photo_id
     connection = open_library(config.slideshow.db_path)
     try:
         names = {item.filename for item in list_photos(connection)}
     finally:
         connection.close()
-    assert names == {"web_photo.png", "from_web.png"}
+    assert names == {"web_photo.bmp", "from_web.bmp"}
 
 
 @pytest.mark.parametrize(
@@ -299,23 +309,23 @@ def test_collision_renaming_and_overwrite_preserves_metadata(tmp_path: Path) -> 
     source = _save_sample(tmp_path / "incoming" / "holiday.jpg", "red")
     uploader = PhotoUploader.from_config(config)
     first = uploader.upload_path(source).uploaded[0]
-    assert first.filename == "holiday.png"
+    assert first.filename == "holiday.bmp"
     connection = open_library(config.slideshow.db_path)
     set_setting(connection, "interval_minutes", "3")
     with connection:
         connection.execute(
             "UPDATE photos SET favorite = 1, display_count = 5 WHERE filename = ?",
-            ("holiday.png",),
+            ("holiday.bmp",),
         )
     connection.close()
 
     second = uploader.upload_path(source).uploaded[0]
-    assert second.filename == "holiday_2.png"
+    assert second.filename == "holiday_2.bmp"
     assert second.photo_id != first.photo_id
 
     overwrite_uploader = PhotoUploader.from_config(config, overwrite=True)
     third = overwrite_uploader.upload_path(source).uploaded[0]
-    assert third.filename == "holiday.png"
+    assert third.filename == "holiday.bmp"
     assert third.photo_id == first.photo_id
     assert third.row_inserted is False
     connection = open_library(config.slideshow.db_path)
@@ -323,9 +333,9 @@ def test_collision_renaming_and_overwrite_preserves_metadata(tmp_path: Path) -> 
         rows = {item.filename: item for item in list_photos(connection)}
     finally:
         connection.close()
-    assert set(rows) == {"holiday.png", "holiday_2.png"}
-    assert rows["holiday.png"].favorite is True
-    assert rows["holiday.png"].display_count == 5
+    assert set(rows) == {"holiday.bmp", "holiday_2.bmp"}
+    assert rows["holiday.bmp"].favorite is True
+    assert rows["holiday.bmp"].display_count == 5
 
 
 def test_vertical_photos_are_skipped_with_message(tmp_path: Path) -> None:
@@ -340,16 +350,16 @@ def test_vertical_photos_are_skipped_with_message(tmp_path: Path) -> None:
     assert report.uploaded_count == 1
     assert report.skipped_count == 1
     assert report.failed_count == 0
-    assert report.uploaded[0].filename == "horizontal.png"
+    assert report.uploaded[0].filename == "horizontal.bmp"
     skipped = report.skipped[0]
     assert skipped.source.endswith("vertical.jpg")
     assert "vertical photo skipped" in skipped.reason
     assert "60x120" in skipped.reason
     photos_dir = Path(config.slideshow.photos_dir)
-    assert sorted(path.name for path in photos_dir.glob("*.png")) == ["horizontal.png"]
+    assert sorted(path.name for path in photos_dir.glob("*.bmp")) == ["horizontal.bmp"]
     connection = open_library(config.slideshow.db_path)
     try:
-        assert [item.filename for item in list_photos(connection)] == ["horizontal.png"]
+        assert [item.filename for item in list_photos(connection)] == ["horizontal.bmp"]
     finally:
         connection.close()
 
@@ -412,7 +422,7 @@ def test_upload_cli_reports_skipped_vertical_photo(
     assert "skipped:" in captured.out
     assert "vertical photo skipped" in captured.out
     assert "Summary: 0 uploaded, 1 skipped, 0 ignored, 0 failed" in captured.out
-    assert not (tmp_path / "photos" / "tall.png").exists()
+    assert not (tmp_path / "photos" / "tall.bmp").exists()
 
 
 def test_upload_cli_wizard_fresh_cleanup_and_prompts(tmp_path: Path) -> None:
@@ -436,7 +446,7 @@ def test_upload_cli_wizard_fresh_cleanup_and_prompts(tmp_path: Path) -> None:
     connection.close()
     source = tmp_path / "incoming"
     _save_sample(source / "new_photo.jpg", "green", (120, 80))
-    stdin = _FakeTTY(f"{source}\n\n3\ny\n1.2\n1.0\n1.0\n0.5\n")
+    stdin = _FakeTTY(f"{source}\n\n3\ny\n\n1.2\n1.0\n1.0\n0.5\n")
     stdout = _FakeTTY()
     stderr = _FakeTTY()
 
@@ -455,8 +465,10 @@ def test_upload_cli_wizard_fresh_cleanup_and_prompts(tmp_path: Path) -> None:
         "Contrast",
         "Sharpness",
         "Saturation",
+        "Dithering (atkinson/floyd/none)",
         str(photos_dir),
         "fresh start",
+        "Dither: atkinson",
         "Recursive: no",
         "Brightness 1.20",
         "Contrast 1.00",
@@ -464,11 +476,11 @@ def test_upload_cli_wizard_fresh_cleanup_and_prompts(tmp_path: Path) -> None:
         "Saturation 0.50",
     ):
         assert expected in output
-    assert sorted(path.name for path in photos_dir.iterdir()) == ["new_photo.png"]
+    assert sorted(path.name for path in photos_dir.iterdir()) == ["new_photo.bmp"]
     connection = open_library(db_path)
     try:
         rows = list_photos(connection)
-        assert [row.filename for row in rows] == ["new_photo.png"]
+        assert [row.filename for row in rows] == ["new_photo.bmp"]
         assert rows[0].id == 1
         assert get_setting(connection, "interval_minutes") == "5"
     finally:
@@ -494,7 +506,7 @@ def test_upload_cli_wizard_recursive_append_mode(tmp_path: Path) -> None:
     source = tmp_path / "incoming"
     _save_sample(source / "top.jpg", "green", (120, 80))
     _save_sample(source / "nested" / "deep.jpg", "blue", (120, 80))
-    stdin = _FakeTTY(f"{source}\ny\n1\n\n\n\n\n")
+    stdin = _FakeTTY(f"{source}\ny\n1\n\n\n\n\n\n")
     stdout = _FakeTTY()
     stderr = _FakeTTY()
 
@@ -506,16 +518,16 @@ def test_upload_cli_wizard_recursive_append_mode(tmp_path: Path) -> None:
     assert "Mode: append" in stdout.getvalue()
     assert "Recursive: yes" in stdout.getvalue()
     assert sorted(path.name for path in photos_dir.iterdir()) == [
-        "deep.png",
-        "top.png",
-        "top_2.png",
+        "deep.bmp",
+        "top.bmp",
+        "top_2.bmp",
     ]
     connection = open_library(db_path)
     try:
         assert sorted(row.filename for row in list_photos(connection)) == [
-            "deep.png",
-            "top.png",
-            "top_2.png",
+            "deep.bmp",
+            "top.bmp",
+            "top_2.bmp",
         ]
     finally:
         connection.close()
@@ -549,8 +561,8 @@ def test_upload_cli_wizard_fresh_cancel_keeps_existing_photos(tmp_path: Path) ->
 
     assert code == 0
     assert "Upload cancelled" in stdout.getvalue()
-    assert sorted(path.name for path in photos_dir.iterdir()) == ["keep_me.png"]
-    assert not (photos_dir / "new_photo.png").exists()
+    assert sorted(path.name for path in photos_dir.iterdir()) == ["keep_me.bmp"]
+    assert not (photos_dir / "new_photo.bmp").exists()
 
 
 def test_upload_cli_requires_source_without_terminal(
@@ -593,7 +605,7 @@ def test_upload_cli_summary_lists_failed_filenames(
     assert "Summary: 1 uploaded, 0 skipped, 0 ignored, 1 failed" in captured.out
     assert "Failed files (1):" in captured.err
     assert "broken.jpg" in captured.err
-    assert (tmp_path / "photos" / "good.png").is_file()
+    assert (tmp_path / "photos" / "good.bmp").is_file()
 
 
 def test_upload_cli_resolves_relative_output_paths_from_config_dir(
@@ -615,7 +627,7 @@ def test_upload_cli_resolves_relative_output_paths_from_config_dir(
     code = UploadCommand(["--config", str(config_file), str(source)]).run()
 
     assert code == 0
-    assert (install_dir / "photos" / "holiday.png").is_file()
+    assert (install_dir / "photos" / "holiday.bmp").is_file()
     assert (install_dir / "data" / "ukukhumbula.db").is_file()
     assert not (elsewhere / "photos").exists()
     assert not (elsewhere / "data").exists()
@@ -788,15 +800,15 @@ def test_upload_cli_converts_and_reports_id(
     assert code == 0
     assert "format=mono" in captured.out
     assert "id=1 " in captured.out
-    assert "cli_photo.jpg -> cli_photo.png (new)" in captured.out
+    assert "cli_photo.jpg -> cli_photo.bmp (new)" in captured.out
     assert "Summary: 1 uploaded, 0 skipped, 0 ignored, 0 failed" in captured.out
-    out_path = photos_dir / "cli_photo.png"
+    out_path = photos_dir / "cli_photo.bmp"
     assert out_path.is_file()
     with Image.open(out_path) as image:
         assert image.size == (30, 20)
     connection = open_library(db_path)
     try:
-        assert [item.filename for item in list_photos(connection)] == ["cli_photo.png"]
+        assert [item.filename for item in list_photos(connection)] == ["cli_photo.bmp"]
     finally:
         connection.close()
 
@@ -834,3 +846,197 @@ def test_upload_cli_missing_source_returns_1(
     code = UploadCommand(["--config", str(config_file), str(tmp_path / "missing")]).run()
     assert code == 1
     assert "source path not found" in capsys.readouterr().err
+
+
+def test_six_color_palette_matches_waveshare_6_color_act() -> None:
+    assert SIX_COLOR_PALETTE == (
+        (0, 0, 0),
+        (255, 255, 255),
+        (255, 255, 0),
+        (255, 0, 0),
+        (0, 0, 255),
+        (0, 255, 0),
+    )
+
+
+def test_epd7in3e_uses_color6_and_writes_24bit_bmp(tmp_path: Path) -> None:
+    config = _config(tmp_path, driver="epd7in3e", width=80, height=48, color_mode="auto")
+    image = Image.new("RGB", (180, 100))
+    pixels = image.load()
+    for x in range(180):
+        for y in range(100):
+            pixels[x, y] = (x % 256, (y * 2) % 256, (x + y) % 256)
+    uploader = PhotoUploader.from_config(config)
+
+    assert uploader.converter.format is DisplayFormat.COLOR6
+    photo = uploader.upload_image(image, "gradient")
+
+    assert photo.filename == "gradient.bmp"
+    path = Path(config.slideshow.photos_dir) / photo.filename
+    header = path.read_bytes()[:54]
+    assert header[:2] == b"BM"
+    assert int.from_bytes(header[28:30], "little") == 24
+    with Image.open(path) as saved:
+        assert saved.size == (80, 48)
+        colors = {color for _, color in saved.convert("RGB").getcolors(maxcolors=1 << 20)}
+    assert colors <= set(SIX_COLOR_PALETTE)
+
+
+def test_dither_methods_produce_exact_palette_colors() -> None:
+    image = Image.new("RGB", (80, 48))
+    pixels = image.load()
+    for x in range(80):
+        for y in range(48):
+            pixels[x, y] = (x * 3 % 256, y * 5 % 256, (x * y) % 256)
+    palette = set(SIX_COLOR_PALETTE)
+    for method in ("atkinson", "floyd", "none"):
+        out = quantize_to_palette(image, SIX_COLOR_PALETTE, dither=method, metric="e6")
+        colors = {color for _, color in out.getcolors(maxcolors=1 << 20)}
+        assert colors <= palette
+
+
+def test_upload_cli_defaults_are_photo_optimized() -> None:
+    args = UploadCommand().build_parser().parse_args(["photo.jpg"])
+    assert args.brightness == DEFAULT_BRIGHTNESS
+    assert args.contrast == DEFAULT_CONTRAST
+    assert args.sharpness == DEFAULT_SHARPNESS
+    assert args.saturation == DEFAULT_SATURATION
+    assert args.dither == DEFAULT_DITHER
+    assert DEFAULT_DITHER == "atkinson"
+
+
+def test_panel_capabilities_detected_from_any_driver_source(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from ukukhumbula.panel import inspect_driver
+
+    package = tmp_path / "waveshare_epd"
+    package.mkdir()
+    (package / "epd_custom_color.py").write_text(
+        "class EPD:\n"
+        "    def getbuffer(self, image):\n"
+        "        pal = Image.new('P', (1, 1))\n"
+        "        pal.putpalette((10, 20, 30, 255, 255, 255, 0, 0, 0, 255, 0, 0) "
+        "+ (0, 0, 0) * 252)\n"
+        "        return image.quantize(palette=pal)\n",
+        encoding="utf-8",
+    )
+    (package / "epd_custom_mono.py").write_text(
+        "class EPD:\n    def getbuffer(self, image):\n        return image.convert('1')\n",
+        encoding="utf-8",
+    )
+    (package / "epd_custom_bwr.py").write_text(
+        "class EPD:\n"
+        "    def getbuffer(self, image):\n"
+        "        return image.convert('1')\n"
+        "    def display(self, black, red):\n"
+        "        pass\n",
+        encoding="utf-8",
+    )
+    monkeypatch.syspath_prepend(str(tmp_path))
+
+    color_caps = inspect_driver("epd_custom_color")
+    assert color_caps.palette == ((10, 20, 30), (255, 255, 255), (0, 0, 0), (255, 0, 0))
+    assert inspect_driver("epd_custom_mono").monochrome is True
+    assert inspect_driver("epd_custom_bwr").two_plane is True
+
+    color_conv = DisplayImageConverter(
+        DisplayConfig(driver="epd_custom_color", width=20, height=10, color_mode="auto")
+    )
+    mono_conv = DisplayImageConverter(
+        DisplayConfig(driver="epd_custom_mono", width=20, height=10, color_mode="auto")
+    )
+    bwr_conv = DisplayImageConverter(
+        DisplayConfig(driver="epd_custom_bwr", width=20, height=10, color_mode="auto")
+    )
+    assert color_conv.format is DisplayFormat.PALETTE
+    assert color_conv.palette == color_caps.palette
+    assert mono_conv.format is DisplayFormat.MONO
+    assert bwr_conv.format is DisplayFormat.BWR
+
+
+def test_bundled_driver_capabilities_match_each_panel(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from ukukhumbula.epaper import SEVEN_COLOR_PALETTE, SIX_COLOR_PALETTE
+    from ukukhumbula.panel import inspect_driver
+
+    package = tmp_path / "waveshare_epd"
+    package.mkdir()
+    for name in (
+        "epd7in3e.py",
+        "epd5in65f.py",
+        "epd7in5_V2.py",
+        "epd7in5b_V2.py",
+        "epd2in13_V3.py",
+    ):
+        (package / name).write_text(
+            (ROOT_PATH / "packaging" / "waveshare_epd" / name).read_text(encoding="utf-8"),
+            encoding="utf-8",
+        )
+    monkeypatch.syspath_prepend(str(tmp_path))
+
+    assert inspect_driver("epd7in3e").palette == SIX_COLOR_PALETTE
+    assert inspect_driver("epd5in65f").palette == SEVEN_COLOR_PALETTE
+    assert inspect_driver("epd7in5_V2").monochrome is True
+    assert inspect_driver("epd7in5b_V2").two_plane is True
+    assert inspect_driver("epd2in13_V3").monochrome is True
+
+    def conv(driver: str) -> DisplayImageConverter:
+        return DisplayImageConverter(
+            DisplayConfig(driver=driver, width=20, height=10, color_mode="auto")
+        )
+
+    assert conv("epd7in3e").format is DisplayFormat.COLOR6
+    assert conv("epd5in65f").format is DisplayFormat.COLOR7
+    assert conv("epd7in5_V2").format is DisplayFormat.MONO
+    assert conv("epd7in5b_V2").format is DisplayFormat.BWR
+    assert conv("epd2in13_V3").format is DisplayFormat.MONO
+
+
+def test_uploader_works_for_every_bundled_display(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from ukukhumbula.epaper import SEVEN_COLOR_PALETTE, SIX_COLOR_PALETTE
+
+    package = tmp_path / "waveshare_epd"
+    package.mkdir()
+    for name in (
+        "epd7in3e.py",
+        "epd5in65f.py",
+        "epd7in5_V2.py",
+        "epd7in5b_V2.py",
+        "epd2in13_V3.py",
+    ):
+        (package / name).write_text(
+            (ROOT_PATH / "packaging" / "waveshare_epd" / name).read_text(encoding="utf-8"),
+            encoding="utf-8",
+        )
+    monkeypatch.syspath_prepend(str(tmp_path))
+    source = Image.new("RGB", (80, 48), (120, 80, 40))
+    cases = [
+        ("epd7in3e", DisplayFormat.COLOR6, set(SIX_COLOR_PALETTE)),
+        ("epd5in65f", DisplayFormat.COLOR7, set(SEVEN_COLOR_PALETTE)),
+        ("epd7in5_V2", DisplayFormat.MONO, {(0, 0, 0), (255, 255, 255)}),
+        ("epd7in5b_V2", DisplayFormat.BWR, {(0, 0, 0), (255, 255, 255), (255, 0, 0)}),
+        ("epd2in13_V3", DisplayFormat.MONO, {(0, 0, 0), (255, 255, 255)}),
+    ]
+    for index, (driver, expected_format, palette) in enumerate(cases):
+        config = _config(
+            tmp_path / f"case{index}",
+            driver=driver,
+            width=40,
+            height=24,
+            color_mode="auto",
+        )
+        uploader = PhotoUploader.from_config(config)
+        assert uploader.converter.format is expected_format
+        photo = uploader.upload_image(source, f"{driver}_photo")
+        path = Path(config.slideshow.photos_dir) / photo.filename
+        assert photo.filename.endswith(".bmp")
+        header = path.read_bytes()[:54]
+        assert int.from_bytes(header[28:30], "little") == 24
+        with Image.open(path) as saved:
+            assert saved.size == (40, 24)
+            colors = {c for _, c in saved.convert("RGB").getcolors(1 << 20)}
+        assert colors <= palette

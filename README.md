@@ -2,7 +2,7 @@
 
 <p align="center">
   <a href="https://github.com/ujjaldey/Ukukhumbula/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/ujjaldey/Ukukhumbula/ci.yml?branch=develop&label=build" alt="Build passing"></a>
-  <a href="https://github.com/ujjaldey/Ukukhumbula/actions/workflows/ci.yml"><img src="https://img.shields.io/badge/tests-244%20passed-brightgreen" alt="Tests passing"></a>
+  <a href="https://github.com/ujjaldey/Ukukhumbula/actions/workflows/ci.yml"><img src="https://img.shields.io/badge/tests-251%20passed-brightgreen" alt="Tests passing"></a>
   <a href="https://github.com/ujjaldey/Ukukhumbula/actions/workflows/release.yml"><img src="https://img.shields.io/github/actions/workflow/status/ujjaldey/Ukukhumbula/release.yml?label=release%20build" alt="Release build"></a>
   <a href="https://github.com/ujjaldey/Ukukhumbula/releases/latest"><img src="https://img.shields.io/github/v/release/ujjaldey/Ukukhumbula?display_name=tag&label=release" alt="Release tag"></a>
   <a href="https://github.com/ujjaldey/Ukukhumbula/releases"><img src="https://img.shields.io/github/downloads/ujjaldey/Ukukhumbula/total?label=downloads" alt="Release downloads"></a>
@@ -114,20 +114,38 @@ make service-install  # install/update the memorias3 systemd unit
   `photos/`, `data/` and `logs/`; `memorias3 uninstall [--purge]` is available.
 - **Uploader CLI behavior:** `memorias3-uploader` with no path in a terminal opens a
   bordered setup wizard (input file/folder, recursive yes/no, mode Append / Overwrite /
-  Fresh, brightness/contrast/sharpness/saturation) and shows the resolved output folder
-  (`/opt/memorias3/photos` for the installed config). Relative `photos_dir`/`db_path`
-  resolve from the config file's directory, so output paths do not depend on the
-  caller's current directory. Non-interactive flags: `--recursive`, `--overwrite`,
-  `--fresh`, adjustment flags. Fresh mode deletes all existing photo files and DB photo
-  rows (settings preserved) after confirmation. Each CLI file runs in an isolated worker
-  subprocess; killed/OOM or unexpected per-file failures are recorded and the batch
-  continues; the final TUI/plain summary lists all failed filenames. The upload TUI
-  header/summary displays Source, Output, Display, Mode, Recursive and the selected
-  brightness/contrast/sharpness/saturation values. The web Upload Photos card uses the
-  same options: four adjustment sliders, Append (default) / Overwrite / Fresh start
-  modes (fresh uses a Bootstrap confirmation modal and `POST /api/library/reset` to
-  clear photos + DB rows while preserving settings), output folder display, and final
-  uploaded/skipped/failed count text; `/api/status` includes `photos_dir`.
+  Fresh, brightness/contrast/sharpness/saturation, dithering) and shows the resolved
+  output folder (`/opt/memorias3/photos` for the installed config). Relative
+  `photos_dir`/`db_path` resolve from the config file's directory, so output paths do
+  not depend on the caller's current directory. Non-interactive flags: `--recursive`,
+  `--overwrite`, `--fresh`, `--dither atkinson|floyd|none`, adjustment flags. Fresh
+  mode deletes all existing photo files and DB photo rows (settings preserved) after
+  confirmation. Each CLI file runs in an isolated worker subprocess; killed/OOM or
+  unexpected per-file failures are recorded and the batch continues; the final
+  TUI/plain summary lists all failed filenames. The upload TUI header/summary displays
+  Source, Output, Display, Mode, Recursive, Dither and the selected
+  brightness/contrast/sharpness/saturation values.
+- **Generic display adaptation:** the uploader inspects the selected Waveshare driver
+  source (installed in `.deps/` or bundled) to detect its palette/B&W/BWR/two-plane
+  capabilities. `epd7in3e` -> 6-colour E6 (`6-color.act`), `epd5in65f` -> 7-colour
+  (`N-color.act`), `epd7in5_V2`/`epd2in13_V3` -> B/W, `epd7in5b_V2` -> B/W/Red, and
+  custom drivers with a `putpalette` palette adapt automatically (4-colour etc.).
+  Display selection stays a single installer/config parameter (`[display]
+  driver/width/height/color_mode`); no separate palette prompt is needed, avoiding
+  mismatched settings. `color_mode` can still override explicit mono/bwr/gray4/color.
+- **Photo quality pipeline (EPD7IN3E / E6 6-colour):** converts embedded ICC profiles
+  (e.g. iPhone Display P3) to sRGB, center-crops/resizes (LANCZOS) to panel resolution,
+  applies photo-optimised defaults (brightness 1.0, contrast 1.2, sharpness 1.3,
+  saturation 1.3), then dithers to exact **Waveshare `6-color.act`** colours (black,
+  white, yellow, red, blue, green) and writes a **24-bit RGB BMP** (Photoshop/Waveshare
+  workflow). Default dithering is Atkinson (cleaner, less speckled); Floyd–Steinberg is
+  available for the Waveshare manual workflow and `none` for posterized output.
+  Converted BMPs use exact palette RGB values so the display driver requantizes to the
+  same colours (no double-dither noise). The web Upload Photos card mirrors these
+  options: four slider defaults, dither select, Append (default) / Overwrite / Fresh
+  start modes (fresh uses a Bootstrap confirmation modal and `POST /api/library/reset`
+  to clear photos + DB rows while preserving settings), output folder display, and
+  final uploaded/skipped/failed count text; `/api/status` includes `photos_dir`.
 - **CI (`.github/workflows/ci.yml`):** lint + pytest on every push/PR, Python 3.14.
 
 ## Project layout

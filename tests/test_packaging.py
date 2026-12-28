@@ -105,7 +105,7 @@ def test_readme_has_project_status_badges() -> None:
     for badge in (
         "github/actions/workflow/status/ujjaldey/Ukukhumbula/ci.yml?branch=develop&label=build",
         "github/actions/workflow/status/ujjaldey/Ukukhumbula/release.yml?label=release%20build",
-        "badge/tests-244%20passed-brightgreen",
+        "badge/tests-251%20passed-brightgreen",
         "github/v/release/ujjaldey/Ukukhumbula",
         "github/downloads/ujjaldey/Ukukhumbula/total",
         "badge/Python-3.14",

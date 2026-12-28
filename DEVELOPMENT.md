@@ -386,7 +386,7 @@ before exiting cleanly.
   bordered setup wizard: input path, recursive toggle, mode (`Append`/`Overwrite`/
   `Fresh`), and brightness/contrast/sharpness/saturation prompts; it displays the
   resolved output folder (installed default `/opt/memorias3/photos`), display format,
-  mode, recursive flag and adjustment values in the setup/upload/final boxes. Relative `photos_dir`/`db_path` from
+  mode, recursive flag, dithering and adjustment values in the setup/upload/final boxes. Relative `photos_dir`/`db_path` from
   `config.ini` resolve relative to the config file's directory (so running from any cwd
   writes to `/opt/memorias3/photos` and `/opt/memorias3/data/ukukhumbula.db`). CLI
   `--fresh`/`Fresh` mode calls `reset_photo_library`: deletes all files in `photos_dir`
@@ -396,6 +396,23 @@ before exiting cleanly.
   300 s timeout); worker kills (SIGKILL/OOM) and unexpected exceptions become per-file
   `UploadFailure`s and the batch continues. Final TUI and plain reports show counts plus
   all failed filenames/reasons.
+- **Generic panel detection (`panel.py`):** `inspect_driver()` parses the selected
+  driver's `waveshare_epd/<driver>.py` source (any installed/custom driver) for
+  `putpalette` (exact RGB palette), two-buffer `display(black, red)`, `getbuffer_4Gray`,
+  or `convert('1')` mono conversion; known bundled panels have fallbacks if source isn't
+  on `sys.path`. Uploader picks MONO / BWR / GRAY4 / COLOR6 / COLOR7 / generic PALETTE /
+  RGB automatically; no extra install-time palette question needed (config `color_mode`
+  still allows explicit overrides).
+- **Photo quality pipeline (`epaper.py`):** EPD7IN3E is E Ink Spectra 6 (6 colours);
+  correct Waveshare sheet is `6-color.act` (black, white, yellow, red, blue, green),
+  not the 7-colour `N-color.act`. Pipeline: ICC profile → sRGB (Display P3 iPhones),
+  LANCZOS fit/crop, defaults brightness 1.0/contrast 1.2/sharpness 1.3/saturation 1.3
+  (user-adjustable; sharpness applied), dithering to exact palette RGB values, then
+  24-bit RGB BMP output. Default dither is Atkinson forward-only (cleaner, less noise);
+  `--dither floyd` is Pillow Floyd–Steinberg (Waveshare manual recommendation) and
+  `none` posterizes. `DisplayFormat.COLOR6` for `epd7in3e` (E6); exact palette output
+  ensures display driver quantization is a no-op (no double-dither). Web upload options
+  mirror CLI defaults + `dither` select; `/api/upload?...&dither=atkinson|floyd|none`.
 - **Empty library / no photos screen:** if there are no visible photos, after the
   banner (if enabled) the app shows a simple plain message **"No photos found" /
   "Add photos to get started"** (plain centered regular-weight Alkatra text, panel
@@ -648,7 +665,9 @@ src/ukukhumbula/
   favicon.svg       browser tab icon (blue Font Awesome camera-retro matching the header brand), served at /favicon.svg
   photo_history.py  PhotoHistory/HistoryEntry: bounded FIFO in-memory loaded-photo list + rewind(steps)
   init_library.py   `python -m ukukhumbula.init_library` CLI used by install-deps (empty photos dir + DB settings)
-  uploader.py       generic uploader (formats/HEIC/RAW loader, adjustments, palette conversion, DB rows, isolated worker, fresh reset)
+  epaper.py         6-color.act / N-color palettes, ICC->sRGB, Atkinson/Floyd-Steinberg dithering
+  panel.py          generic driver-source inspection (palette/B&W/BWR/gray4 capabilities)
+  uploader.py       generic uploader (formats/HEIC/RAW loader, adjustments, palette/BMP conversion, DB rows, isolated worker, fresh reset)
   upload.py         `python -m ukukhumbula.upload` CLI TUI/wizard, modes (append/overwrite/fresh), path resolving, failure summary
   slideshow.py      slideshow loop (DB interval, display show/sleep, sleep screen/forced sleep, single-photo mode, no-photos message 300s then clear+exit, cleanup)
   logging_setup.py  console + daily rotating file log, ISO-8601 UTC format, 7-day retention
@@ -711,7 +730,8 @@ LICENSE               MIT
   user asking. The QR code is a placeholder until the real link is provided.
 - **Python & dependency bounds:** keep code Python 3.9+ compatible (`requires-python =
   ">=3.9"`); remote Pi runs Python 3.13.5. Dependencies are bounded:
-  `pillow>=10`, `qrcode>=8.0,<8.3` (qrcode 8.3+ requires Python 3.10); the Pi installer
+  `pillow>=10`, `numpy>=1.24`, `qrcode>=8.0,<8.3` (qrcode 8.3+ requires Python 3.10; numpy
+  is already system-installed on the Pi by `install-deps.sh`); the Pi installer
   pins `qrcode==8.2` and the Waveshare library commit in `.deps/` — update
   `scripts/rpi/install-deps.sh` whenever dependencies change.
 - **Fonts:** the app uses **Alkatra only** (one TTF + `Alkatra-OFL.txt` under

@@ -184,6 +184,10 @@ def test_web_server_starts_on_ephemeral_port_and_serves_ui(web) -> None:
     assert '" (Active)"' in html
     assert "upload-actions" in html and "overwrite-row" in html
     assert 'id="upload-output-dir"' in html
+    assert 'id="dither"' in html and 'value="atkinson" selected' in html
+    assert 'id="contrast" min="0" max="2" step="0.05" value="1.2"' in html
+    assert 'id="sharpness" min="0" max="2" step="0.05" value="1.3"' in html
+    assert 'id="saturation" min="0" max="2" step="0.05" value="1.3"' in html
     assert 'id="upload-mode-append"' in html and 'value="append"' in html
     assert 'id="upload-mode-overwrite"' in html and 'value="overwrite"' in html
     assert 'id="upload-mode-fresh"' in html and 'value="fresh"' in html
@@ -479,10 +483,10 @@ def test_web_upload_converts_photo_and_inserts_db_row(web) -> None:
     payload = json.loads(response.decode("utf-8"))
     assert status == 201, payload
     assert payload["photo"]["id"] == 1
-    assert payload["photo"]["filename"] == "web_photo.png"
+    assert payload["photo"]["filename"] == "web_photo.bmp"
     assert payload["photo"]["thumbnail_url"] == "/api/photos/1/thumbnail"
     assert payload["photo"]["preview_url"] == "/api/photos/1/preview"
-    out_path = Path(config.slideshow.photos_dir) / "web_photo.png"
+    out_path = Path(config.slideshow.photos_dir) / "web_photo.bmp"
     assert out_path.is_file()
     with Image.open(out_path) as image:
         assert image.size == (40, 30)
@@ -491,10 +495,10 @@ def test_web_upload_converts_photo_and_inserts_db_row(web) -> None:
         items = list_photos(connection)
     finally:
         connection.close()
-    assert [(item.id, item.filename) for item in items] == [(1, "web_photo.png")]
+    assert [(item.id, item.filename) for item in items] == [(1, "web_photo.bmp")]
 
     status, error = _json(server, "GET", "/api/photos")
-    assert status == 200 and error["photos"][0]["filename"] == "web_photo.png"
+    assert status == 200 and error["photos"][0]["filename"] == "web_photo.bmp"
     assert error["photos"][0]["thumbnail_url"] == "/api/photos/1/thumbnail"
 
 
@@ -511,7 +515,7 @@ def test_web_upload_skips_vertical_and_rejects_bad_inputs(web) -> None:
     assert status == 400
     assert payload["skipped"] is True
     assert "vertical photo skipped" in payload["error"]
-    assert not (Path(config.slideshow.photos_dir) / "vertical.png").exists()
+    assert not (Path(config.slideshow.photos_dir) / "vertical.bmp").exists()
 
     status, data, _ = _request(server, "POST", "/api/upload?filename=bad.png", b"not an image")
     assert status == 400 and "cannot decode" in json.loads(data.decode())["error"]
@@ -526,6 +530,14 @@ def test_web_upload_skips_vertical_and_rejects_bad_inputs(web) -> None:
         _png_bytes(),
     )
     assert status == 400 and "brightness" in json.loads(data.decode())["error"]
+
+    status, data, _ = _request(
+        server,
+        "POST",
+        "/api/upload?filename=bad.png&dither=bogus",
+        _png_bytes(),
+    )
+    assert status == 400 and "dither" in json.loads(data.decode())["error"]
 
 
 def test_web_reset_photo_library_clears_photos_and_rows(web) -> None:
@@ -597,7 +609,7 @@ def test_web_photos_pagination_search_and_thumbnails(web) -> None:
 
     status, payload = _json(server, "GET", "/api/photos?search=beach")
     assert payload["total"] == 2
-    assert [p["filename"] for p in payload["photos"]] == ["beach_1.png", "beach_2.png"]
+    assert [p["filename"] for p in payload["photos"]] == ["beach_1.bmp", "beach_2.bmp"]
 
     status, payload = _json(server, "GET", "/api/photos/1")
     assert status == 200 and payload["photo"]["id"] == 1
@@ -606,7 +618,7 @@ def test_web_photos_pagination_search_and_thumbnails(web) -> None:
     assert status == 404 and "photo not found" in error["error"]
 
     status, payload = _json(server, "GET", "/api/photos?search=3")
-    assert payload["total"] == 1 and payload["photos"][0]["filename"] == "mountain.png"
+    assert payload["total"] == 1 and payload["photos"][0]["filename"] == "mountain.bmp"
 
     status, payload = _json(server, "GET", "/api/photos?page=99&page_size=2")
     assert payload["page"] == 3
@@ -638,10 +650,10 @@ def test_web_photos_pagination_search_and_thumbnails(web) -> None:
     assert status == 200 and payload["total"] == 5 and payload["filter"] == "all"
     status, payload = _json(server, "GET", "/api/photos?filter=hidden")
     assert status == 200 and payload["total"] == 1 and payload["filter"] == "hidden"
-    assert [p["filename"] for p in payload["photos"]] == ["beach_1.png"]
+    assert [p["filename"] for p in payload["photos"]] == ["beach_1.bmp"]
     status, payload = _json(server, "GET", "/api/photos?filter=favorite")
     assert status == 200 and payload["total"] == 2 and payload["filter"] == "favorite"
-    assert [p["filename"] for p in payload["photos"]] == ["beach_1.png", "beach_2.png"]
+    assert [p["filename"] for p in payload["photos"]] == ["beach_1.bmp", "beach_2.bmp"]
     status, payload = _json(server, "GET", "/api/photos?filter=hidden&search=beach")
     assert payload["total"] == 1
     status, payload = _json(server, "GET", "/api/photos?filter=unknown")
