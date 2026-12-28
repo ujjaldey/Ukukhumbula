@@ -128,7 +128,22 @@ memorias3-uninstaller                   # same as: memorias3 uninstall
 ```
 
 `memorias3-uploader` uses `/opt/memorias3/config.ini` automatically; pass `--config`
-or `--recursive`/`--overwrite`/adjustment options as needed.
+or `--recursive`/`--overwrite`/`--fresh`/adjustment options as needed. Running
+`memorias3-uploader` with no path in a terminal opens an interactive bordered setup
+wizard that asks for:
+
+- **Input path** (photo file or folder)
+- **Include subfolders recursively?** (when the input is a folder)
+- **Upload mode:** `Append` (keep existing photos; collisions use `_2`, `_3`, ...),
+  `Overwrite` (replace matching filenames), or `Fresh` (delete **all** existing photos
+  and photo database entries, keep settings, then upload fresh; asks for confirmation)
+- **Brightness / Contrast / Sharpness / Saturation** factors (default `1.0`)
+
+The setup screen and upload TUI show the **Output** folder (default
+`/opt/memorias3/photos` from the installed config). Relative `photos_dir` / `db_path`
+values in `config.ini` are resolved relative to the config file's directory, so running
+`memorias3-uploader` from anywhere always writes to `/opt/memorias3/photos` and
+`/opt/memorias3/data/ukukhumbula.db`.
 
 ## Service commands
 
@@ -180,8 +195,12 @@ journalctl -u memorias3 -f
   timer), then reverts to the normal slideshow. It is in-memory only (not persisted
   across app restarts).
 - **Uploader CLI (`memorias3-uploader`):** on a terminal it shows a bordered TUI with a
-  progress bar, current file, elapsed time, summary and any failures; piped/non-TTY
-  output remains the plain text report.
+  progress bar, current file, output folder, mode, elapsed time, summary and a list of
+  all failed filenames; piped/non-TTY output remains the plain text report. Each file is
+  processed in its own isolated worker process (low-memory safety on Pi Zero 2 W); a
+  killed/out-of-memory or failed image is reported and the batch continues with the
+  remaining photos. Non-interactive usage supports `--recursive`, `--overwrite`,
+  `--fresh`, and the four image adjustment flags.
 - **Upload Photos:** drag/drop or choose photos, adjust brightness/contrast/
   sharpness/saturation, choose overwrite behavior, and upload. Supported formats
   include JPG, PNG, WEBP, HEIC/HEIF and RAW/DNG. Vertical photos are skipped with a

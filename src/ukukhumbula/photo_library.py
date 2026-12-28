@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import logging
 import random
 import sqlite3
@@ -275,6 +276,26 @@ def sync_photos(connection: sqlite3.Connection, photos_dir: str | Path) -> list[
             "DELETE FROM photos WHERE filename = ?", [(name,) for name in removed]
         )
     return added
+
+
+def reset_photo_library(connection: sqlite3.Connection, photos_dir: str | Path) -> int:
+    """Delete all photo files and photo metadata rows; keep settings intact."""
+    directory = Path(photos_dir)
+    removed = 0
+    if directory.is_dir():
+        for path in directory.iterdir():
+            if not path.is_file():
+                continue
+            try:
+                path.unlink()
+                removed += 1
+            except OSError as exc:
+                log.warning("could not remove photo file %s: %s", path, exc)
+    with connection:
+        connection.execute("DELETE FROM photos")
+        with contextlib.suppress(sqlite3.OperationalError):
+            connection.execute("DELETE FROM sqlite_sequence WHERE name = 'photos'")
+    return removed
 
 
 def ensure_library(db_path: str | Path, photos_dir: str | Path) -> sqlite3.Connection:

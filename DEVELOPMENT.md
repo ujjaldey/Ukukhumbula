@@ -379,8 +379,23 @@ before exiting cleanly.
   dev/testing, sample files can be kept in the ignored `photos/` folder (never
   committed; `photos/` is excluded from rsync so each device keeps its own photos).
 - **Uploader orientation:** vertical/portrait photos (height > width after EXIF) are
-  skipped with a message (`VerticalPhotoError`/`UploadSkipped`); different resolutions
-  are center-cropped to fill the panel (`ImageOps.fit(..., centering=(0.5, 0.5))`).
+  skipped with a message (`VerticalPhotoError`/`UploadSkipped`); vertical checks happen
+  from image metadata before full decoding where possible; different resolutions are
+  center-cropped to fill the panel (`ImageOps.fit(..., centering=(0.5, 0.5))`).
+- **Uploader CLI (`memorias3-uploader`):** no positional path on a terminal launches the
+  bordered setup wizard: input path, recursive toggle, mode (`Append`/`Overwrite`/
+  `Fresh`), and brightness/contrast/sharpness/saturation prompts; it displays the
+  resolved output folder (installed default `/opt/memorias3/photos`), display format
+  and mode in the setup/upload/final boxes. Relative `photos_dir`/`db_path` from
+  `config.ini` resolve relative to the config file's directory (so running from any cwd
+  writes to `/opt/memorias3/photos` and `/opt/memorias3/data/ukukhumbula.db`). CLI
+  `--fresh`/`Fresh` mode calls `reset_photo_library`: deletes all files in `photos_dir`
+  and all `photos` rows (resets ID sequence; keeps settings), after confirmation in the
+  wizard. Flags: `--recursive`, `--overwrite`, `--fresh`, `--config`, adjustments.
+  Each file is uploaded through an isolated worker subprocess (`isolate_files=True`,
+  300 s timeout); worker kills (SIGKILL/OOM) and unexpected exceptions become per-file
+  `UploadFailure`s and the batch continues. Final TUI and plain reports show counts plus
+  all failed filenames/reasons.
 - **Empty library / no photos screen:** if there are no visible photos, after the
   banner (if enabled) the app shows a simple plain message **"No photos found" /
   "Add photos to get started"** (plain centered regular-weight Alkatra text, panel
@@ -617,7 +632,7 @@ src/ukukhumbula/
   display.py        Display protocol, WaveshareDisplay (colour modes: auto/mono/bwr/color/gray4), SimulatedDisplay
   config.py         load_config(): [display] driver/width/height/color_mode + [slideshow] photos_dir/db_path
   photos.py         photo file scanning + load_photo() (EXIF, crop-fit to panel size)
-  photo_library.py  SQLite schema (photos+settings), sync/settings, fair pick, counts
+  photo_library.py  SQLite schema (photos+settings), sync/settings, reset_photo_library, fair pick, counts
   sleep_schedule.py SleepSchedule class: HH:MM parsing, local sleep window (incl. overnight), seconds until end
   instance_lock.py InstanceLock class: non-blocking POSIX flock on <db_path>.lock, pid written, InstanceAlreadyRunningError
   sleep_screen.py   SleepScreenRenderer: "Sleeping..." text (~16 px), random readable position, shown once per sleep period
@@ -628,8 +643,8 @@ src/ukukhumbula/
   favicon.svg       browser tab icon (blue Font Awesome camera-retro matching the header brand), served at /favicon.svg
   photo_history.py  PhotoHistory/HistoryEntry: bounded FIFO in-memory loaded-photo list + rewind(steps)
   init_library.py   `python -m ukukhumbula.init_library` CLI used by install-deps (empty photos dir + DB settings)
-  uploader.py       generic class-based photo uploader (formats/HEIC/RAW loader, adjustments, display palette conversion, DB rows)
-  upload.py         `python -m ukukhumbula.upload` CLI class wrapper around uploader.py
+  uploader.py       generic uploader (formats/HEIC/RAW loader, adjustments, palette conversion, DB rows, isolated worker, fresh reset)
+  upload.py         `python -m ukukhumbula.upload` CLI TUI/wizard, modes (append/overwrite/fresh), path resolving, failure summary
   slideshow.py      slideshow loop (DB interval, display show/sleep, sleep screen/forced sleep, single-photo mode, no-photos message 300s then clear+exit, cleanup)
   logging_setup.py  console + daily rotating file log, ISO-8601 UTC format, 7-day retention
 assets/fonts/       bundled OFL font: Alkatra.ttf + Alkatra-OFL.txt (single font for the whole app)

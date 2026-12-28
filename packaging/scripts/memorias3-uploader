@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
 # Upload/convert photos into the installed Memorias3 photos folder.
-# Usage: memorias3-uploader /path/to/photo-or-folder [options]
+# Usage: memorias3-uploader [path] [options]
+#   With no path in a terminal, opens the interactive setup wizard (input path,
+#   recursive, Append/Overwrite/Fresh mode, adjustments; output default /opt/memorias3/photos).
 # Options: --brightness F --contrast F --sharpness F --saturation F
-#          --recursive --overwrite --config PATH
+#          --recursive --overwrite --fresh --config PATH
 set -euo pipefail
 
 INSTALL_DIR="${MEMORIAS3_DIR:-/opt/memorias3}"
