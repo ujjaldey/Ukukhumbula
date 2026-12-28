@@ -3,7 +3,7 @@
 # Optional RELEASE_VERSION overrides the wheel/project version (used by release CI,
 # e.g. RELEASE_VERSION=0.0.20 from the semantic version action).
 # Output: dist/ukukhumbula-<version>-py3-none-any.whl and
-#         dist/memorias3-<version>-rpi.zip (install.sh + wheel + config + CLI + guide).
+#         dist/memorias3-<version>-rpi.zip (installer.sh + wheel + config + CLI + guide).
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
@@ -53,12 +53,17 @@ STAGE="$ROOT/dist/memorias3-rpi"
 rm -rf "$STAGE"
 mkdir -p "$STAGE/wheel"
 cp "$WHEEL" "$STAGE/wheel/"
-cp "$ROOT/packaging/install.sh" "$STAGE/install.sh"
+cp "$ROOT/packaging/installer.sh" "$STAGE/installer.sh"
 cp "$ROOT/packaging/memorias3" "$STAGE/memorias3"
 cp "$ROOT/config.ini" "$STAGE/config.ini"
 cp "$ROOT/USER_GUIDE.md" "$STAGE/README.md"
 cp "$ROOT/LICENSE" "$STAGE/LICENSE"
-chmod +x "$STAGE/install.sh" "$STAGE/memorias3"
+mkdir -p "$STAGE/scripts"
+cp "$ROOT/packaging/installer.sh" "$STAGE/scripts/installer.sh"
+cp "$ROOT/packaging/scripts/uploader.sh" "$STAGE/scripts/uploader.sh"
+cp "$ROOT/packaging/scripts/uninstaller.sh" "$STAGE/scripts/uninstaller.sh"
+chmod +x "$STAGE/installer.sh" "$STAGE/memorias3" \
+  "$STAGE/scripts/installer.sh" "$STAGE/scripts/uploader.sh" "$STAGE/scripts/uninstaller.sh"
 ZIP="$ROOT/dist/memorias3-${VERSION}-rpi.zip"
 (cd "$STAGE" && zip -qr "$ZIP" .)
 rm -rf "$STAGE"

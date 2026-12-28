@@ -92,6 +92,16 @@ def test_render_banner_includes_centered_qr_below_header() -> None:
     assert cropped.tobytes() == qr.tobytes()
 
 
+def test_render_banner_draws_version_as_last_line() -> None:
+    without_version = render_banner((600, 448), qr_data=SAMPLE_QR_URL, version="")
+    with_version = render_banner((600, 448), qr_data=SAMPLE_QR_URL, version="0.0.11")
+    assert with_version.tobytes() != without_version.tobytes()
+    bottom_text = with_version.crop((0, 380, 600, 430))
+    colors = bottom_text.getcolors(maxcolors=1 << 20)
+    assert colors is not None
+    assert any(color == BLACK for _, color in colors)
+
+
 def test_render_banner_uses_custom_qr_data() -> None:
     url = "http://photo-frame.local/"
     image = render_banner((600, 448), qr_data=url)

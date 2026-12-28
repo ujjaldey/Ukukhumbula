@@ -37,7 +37,8 @@ aarch64, Python 3.13.5, SPI enabled; connection details only in local git-ignore
      `config.web.base_url()` from `[web] hostname/port`, no hardcoded URL).
   3. Attribution lines near bottom: "Project Ukukhumbula" weight 500 (no italic, ~19 px)
      and "Designed and Built by **Ujjal Dey**." with Ujjal Dey weight 700, rest 500 (~14 px).
-  4. No date/time. 7-colour stripes top/bottom.
+  4. Final small regular-weight version line `Version <version>` below attribution.
+  5. No date/time. 7-colour stripes top/bottom.
   Only bundled font: `assets/fonts/Alkatra.ttf` (variable wght 400-700) + `Alkatra-OFL.txt`.
 - `config.ini` is app-level only:
   `[display] driver = epd5in65f`, `width = 600`, `height = 448`,
@@ -111,7 +112,7 @@ aarch64, Python 3.13.5, SPI enabled; connection details only in local git-ignore
   remote.sh, doctor.sh, rpi/{env.sh,python.sh,run.sh,debug.sh,install-deps.sh,bootstrap.sh,
   install-service.sh}.
 - `deploy/memorias3.service` (Type=simple template; service `memorias3`),
-- `packaging/install.sh` + `packaging/memorias3` + `scripts/package_release.sh` (release zip installer + service CLI),
+- `packaging/installer.sh` + `packaging/scripts/{uploader,uninstaller}.sh` + `packaging/memorias3` + `scripts/package_release.sh` (release zip installer, installed helper scripts `/usr/local/lib/memorias3/scripts/` with commands `memorias3-installer|uploader|uninstaller`, service CLI),
 - `.github/workflows/release.yml` (release/** semantic-versioned build: paulhatch/semantic-version version_from_branch, release/v0.0 -> 0.0.20/21/22; versioned wheel + memorias3-*-rpi.zip artifacts + GitHub Release assets),
   `deploy.conf.example` (deploy.conf local/ignored). `Makefile`, `pyproject.toml` (entry
   ukukhumbula.cli:cli), `.github/workflows/ci.yml`; `uv.lock` git-ignored.

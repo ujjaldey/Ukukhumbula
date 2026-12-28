@@ -63,7 +63,11 @@ case "$cmd" in
         sudo rm -f "/home/${SUDO_USER}/memorias3" 2>/dev/null || true
       fi
     fi
-    sudo rm -f /usr/local/bin/memorias3
+    sudo rm -f /usr/local/bin/memorias3 \
+      /usr/local/bin/memorias3-uploader \
+      /usr/local/bin/memorias3-installer \
+      /usr/local/bin/memorias3-uninstaller
+    sudo rm -rf /usr/local/lib/memorias3 "$INSTALL_DIR/scripts"
     if [[ "$purge" -eq 1 ]]; then
       echo "Memorias3 uninstalled and data removed."
     else

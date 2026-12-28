@@ -16,7 +16,7 @@ def test_readme_has_project_status_badges() -> None:
     for badge in (
         "github/actions/workflow/status/ujjaldey/Ukukhumbula/ci.yml?branch=develop&label=build",
         "github/actions/workflow/status/ujjaldey/Ukukhumbula/release.yml?label=release%20build",
-        "badge/tests-231%20passed-brightgreen",
+        "badge/tests-232%20passed-brightgreen",
         "github/v/release/ujjaldey/Ukukhumbula",
         "github/downloads/ujjaldey/Ukukhumbula/total",
         "badge/Python-3.14",
@@ -71,11 +71,16 @@ def test_package_script_builds_wheel_and_zip_layout() -> None:
     assert "uv build --wheel" in script
     assert "memorias3-rpi" in script
     assert 'zip -qr "$ZIP" .' in script
-    assert 'cp "$ROOT/packaging/install.sh"' in script
+    assert 'cp "$ROOT/packaging/installer.sh" "$STAGE/installer.sh"' in script
     assert 'cp "$ROOT/packaging/memorias3"' in script
     assert 'cp "$ROOT/config.ini"' in script
     assert 'cp "$ROOT/USER_GUIDE.md" "$STAGE/README.md"' in script
     assert 'cp "$ROOT/LICENSE" "$STAGE/LICENSE"' in script
+    assert 'cp "$ROOT/packaging/installer.sh" "$STAGE/scripts/installer.sh"' in script
+    assert 'cp "$ROOT/packaging/scripts/uploader.sh" "$STAGE/scripts/uploader.sh"' in script
+    assert 'cp "$ROOT/packaging/scripts/uninstaller.sh" "$STAGE/scripts/uninstaller.sh"' in script
+    assert not (ROOT / "packaging/scripts/upload-photos.sh").exists()
+    assert not (ROOT / "packaging/scripts/uninstall.sh").exists()
     assert 'RELEASE_VERSION="${RELEASE_VERSION:-${VERSION:-}}"' in script
     assert 'basename "$WHEEL"' in script
     wheel = _read("pyproject.toml")
@@ -89,7 +94,7 @@ def test_user_guide_is_packaged_and_has_service_commands() -> None:
     assert "Personal Use License (Non-Commercial)" in license_text
     assert "Commercial use of any kind" in license_text
     assert "commercial use is prohibited" in guide.lower()
-    assert "cd /tmp/memorias3-installer\ncat README.md\nbash install.sh\ncd -" in guide
+    assert "cd /tmp/memorias3-installer\ncat README.md\nbash installer.sh\ncd -" in guide
     assert "unzip memorias3-0.0.6-rpi.zip -d /tmp/memorias3-installer" in guide
     assert "/tmp/memorias3-rpi.zip" not in guide
     assert "cd ~" not in guide
@@ -112,16 +117,16 @@ def test_user_guide_is_packaged_and_has_service_commands() -> None:
 
 
 def test_pi_installer_prompts_display_installs_service_and_commands() -> None:
-    installer = _read("packaging/install.sh")
+    installer = _read("packaging/installer.sh")
     assert "read -rp" in installer
     assert "epd5in65f" in installer and "epd7in5_V2" in installer
     assert 'DRIVER="epd7in3e"; WIDTH=800; HEIGHT=480' in installer
     assert "1) 7.3inch e-Paper (E)" in installer and "[default]" in installer
-    assert 'prompt "Waveshare driver module name" "epd7in3e" DRIVER' in installer
-    assert 'prompt "Panel width in pixels" "800" WIDTH' in installer
-    assert 'prompt "Panel height in pixels" "480" HEIGHT' in installer
+    assert 'prompt "Waveshare driver module name" "$DEFAULT_DRIVER" DRIVER' in installer
+    assert 'prompt "Panel width in pixels" "$DEFAULT_WIDTH" WIDTH' in installer
+    assert 'prompt "Panel height in pixels" "$DEFAULT_HEIGHT" HEIGHT' in installer
     assert "blank = auto: $(hostname).local" in installer
-    assert 'prompt "Enable heartbeat status LED? (y/n)" "Y" HEARTBEAT_ANSWER' in installer
+    assert 'prompt "Enable heartbeat status LED? (y/n)" "$DEFAULT_HEARTBEAT_ANSWER"' in installer
     assert "python3-venv" in installer and "python3-gpiozero" in installer
     assert "pillow-heif" in installer and "rawpy" in installer
     assert "qrcode" in installer
@@ -147,7 +152,11 @@ def test_pi_installer_prompts_display_installs_service_and_commands() -> None:
     assert installer.index("Stopping running $SERVICE_NAME") < installer.index(
         "Display verification"
     )
-    assert "Keeping existing $INSTALL_DIR/config.ini" in installer
+    assert "Existing config.ini found; values pre-filled as defaults" in installer
+    assert "Updated existing $INSTALL_DIR/config.ini from your choices" in installer
+    assert 'DEFAULT_DRIVER="epd7in3e"' in installer
+    assert 'DEFAULT_WEB_PORT="80"' in installer
+    assert 'DEFAULT_HEARTBEAT_ANSWER="Y"' in installer
     assert 'rm -rf -- "$EXTRACT_DIR"' in installer
     assert 'CURRENT_DIR="$(pwd -P' in installer
     assert "Extracted installer folder is your current directory; keeping it" in installer
@@ -160,6 +169,26 @@ def test_pi_installer_prompts_display_installs_service_and_commands() -> None:
     assert "version.txt" in installer and 'WHEELS_DIR="$INSTALL_DIR/wheels"' in installer
     assert 'cp -f "$SCRIPT_DIR/README.md" "$INSTALL_DIR/README.md"' in installer
     assert 'cp -f "$SCRIPT_DIR/LICENSE" "$INSTALL_DIR/LICENSE"' in installer
+    assert 'SCRIPTS_DIR="/usr/local/lib/memorias3/scripts"' in installer
+    assert "$SCRIPTS_DIR/installer.sh" in installer
+    assert 'INSTALLER_SRC="$SCRIPT_DIR/installer.sh"' in installer
+    assert "$SCRIPTS_DIR/uploader.sh" in installer
+    assert "$SCRIPTS_DIR/uninstaller.sh" in installer
+    assert 'sudo ln -sfn "$SCRIPTS_DIR/uploader.sh" /usr/local/bin/memorias3-uploader' in installer
+    assert (
+        'sudo ln -sfn "$SCRIPTS_DIR/installer.sh" /usr/local/bin/memorias3-installer' in installer
+    )
+    assert (
+        'sudo ln -sfn "$SCRIPTS_DIR/uninstaller.sh" /usr/local/bin/memorias3-uninstaller'
+        in installer
+    )
+    assert 'find "$INSTALL_DIR/wheels"' in installer
+    assert 'rm -rf "$INSTALL_DIR/scripts"' in installer
+    upload_script = _read("packaging/scripts/uploader.sh")
+    assert "ukukhumbula.upload" in upload_script and "UKK_CONFIG" in upload_script
+    assert "MEMORIAS3_DIR:-/opt/memorias3" in upload_script
+    uninstall_script = _read("packaging/scripts/uninstaller.sh")
+    assert "memorias3 uninstall" in uninstall_script
     assert "force-reinstall" in installer
     assert "install_python_deps" in installer
     assert "install_waveshare_driver" in installer
@@ -175,11 +204,11 @@ def test_pi_installer_prompts_display_installs_service_and_commands() -> None:
         "DB_PATH",
     ):
         assert variable in installer
-    assert 'prompt "Waveshare driver module name" "epd7in3e" DRIVER' in installer
-    assert 'prompt "Panel width in pixels" "800" WIDTH' in installer
-    assert 'prompt "Panel height in pixels" "480" HEIGHT' in installer
+    assert 'prompt "Waveshare driver module name" "$DEFAULT_DRIVER" DRIVER' in installer
+    assert 'prompt "Panel width in pixels" "$DEFAULT_WIDTH" WIDTH' in installer
+    assert 'prompt "Panel height in pixels" "$DEFAULT_HEIGHT" HEIGHT' in installer
     assert "blank = auto: $(hostname).local" in installer
-    assert 'prompt "Enable heartbeat status LED? (y/n)" "Y" HEARTBEAT_ANSWER' in installer
+    assert 'prompt "Enable heartbeat status LED? (y/n)" "$DEFAULT_HEARTBEAT_ANSWER"' in installer
     assert "python3-venv" in installer and "python3-gpiozero" in installer
     assert "ca-certificates" in installer
     assert "git" not in installer.split("APT_PACKAGES=(")[1].split(")")[0]
