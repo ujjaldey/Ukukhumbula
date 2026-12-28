@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import shlex
+import subprocess
+import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -11,12 +14,98 @@ def _read(path: str) -> str:
     return (ROOT / path).read_text(encoding="utf-8")
 
 
+def _installer_function(installer: str, name: str) -> str:
+    start = installer.index(f"{name}() {{")
+    end = installer.index("\n}\n", start) + 3
+    return installer[start:end]
+
+
+def _driver_harness(
+    tmp_path: Path, body: str, *, script_dir: Path | None = None
+) -> subprocess.CompletedProcess[str]:
+    installer = _read("packaging/memorias3-installer")
+    functions = "\n\n".join(
+        _installer_function(installer, name)
+        for name in ("waveshare_driver_ready", "install_driver_files", "install_waveshare_driver")
+    )
+    bundle_root = tmp_path / "extracted"
+    wave = bundle_root / "waveshare_epd"
+    wave.mkdir(parents=True, exist_ok=True)
+    (wave / "__init__.py").write_text("", encoding="utf-8")
+    (wave / "epdconfig.py").write_text("# epdconfig\n", encoding="utf-8")
+    (wave / "epd7in3e.py").write_text(
+        "EPD = object\nEPD_WIDTH = 800\nEPD_HEIGHT = 480\n", encoding="utf-8"
+    )
+    install_dir = tmp_path / "install"
+    deps_dir = tmp_path / "deps"
+    wheels_dir = tmp_path / "wheels"
+    for directory in (install_dir, deps_dir, wheels_dir):
+        directory.mkdir(parents=True, exist_ok=True)
+    q = shlex.quote
+    harness = f"""\
+set -euo pipefail
+INSTALL_DIR={q(str(install_dir))}
+DEPS_DIR={q(str(deps_dir))}
+WHEELS_DIR={q(str(wheels_dir))}
+SCRIPT_DIR={q(str(script_dir if script_dir is not None else bundle_root))}
+VENV_PY={q(sys.executable)}
+RUN_LOG=/dev/null
+WAVESHARE_EPD_REF=unused
+info() {{ :; }}
+ok() {{ :; }}
+warn() {{ :; }}
+fail() {{ echo "FAIL: $*" >&2; exit 1; }}
+run_as_user() {{ "$@"; }}
+{functions}
+{body}
+"""
+    script = tmp_path / "driver_harness.sh"
+    script.write_text(harness, encoding="utf-8")
+    return subprocess.run(
+        ["bash", str(script)],
+        cwd=bundle_root,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+
+def test_driver_ready_rejects_bundle_shadowing_from_cwd(tmp_path: Path) -> None:
+    result = _driver_harness(tmp_path, "waveshare_driver_ready epd7in3e")
+
+    assert result.returncode != 0, result.stderr
+    assert not (tmp_path / "deps" / "waveshare_epd" / "epd7in3e.py").exists()
+
+
+def test_installer_copies_bundled_driver_and_can_recover_from_wheels_copy(
+    tmp_path: Path,
+) -> None:
+    result = _driver_harness(tmp_path, "install_waveshare_driver epd7in3e")
+    assert result.returncode == 0, result.stderr
+    for base in (tmp_path / "deps" / "waveshare_epd", tmp_path / "wheels" / "waveshare_epd"):
+        for name in ("__init__.py", "epdconfig.py", "epd7in3e.py"):
+            assert (base / name).is_file()
+
+    # Repair case: .deps lost, extracted bundle gone, retained wheels copy remains.
+    deps_wave = tmp_path / "deps" / "waveshare_epd"
+    for child in deps_wave.iterdir():
+        child.unlink()
+    deps_wave.rmdir()
+    result = _driver_harness(
+        tmp_path,
+        "install_waveshare_driver epd7in3e",
+        script_dir=tmp_path / "missing-bundle",
+    )
+    assert result.returncode == 0, result.stderr
+    assert (tmp_path / "deps" / "waveshare_epd" / "epd7in3e.py").is_file()
+
+
 def test_readme_has_project_status_badges() -> None:
     readme = _read("README.md")
     for badge in (
         "github/actions/workflow/status/ujjaldey/Ukukhumbula/ci.yml?branch=develop&label=build",
         "github/actions/workflow/status/ujjaldey/Ukukhumbula/release.yml?label=release%20build",
-        "badge/tests-232%20passed-brightgreen",
+        "badge/tests-234%20passed-brightgreen",
         "github/v/release/ujjaldey/Ukukhumbula",
         "github/downloads/ujjaldey/Ukukhumbula/total",
         "badge/Python-3.14",

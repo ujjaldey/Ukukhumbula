@@ -651,8 +651,10 @@ install_driver_files() {
   run_as_user mkdir -p "$target_dir" "$keep_dir"
   run_as_user cp -f "$source_dir/__init__.py" "$source_dir/epdconfig.py" \
     "$source_dir/${driver}.py" "$target_dir/"
-  run_as_user cp -f "$source_dir/__init__.py" "$source_dir/epdconfig.py" \
-    "$source_dir/${driver}.py" "$keep_dir/"
+  if [[ "$(cd "$source_dir" && pwd -P)" != "$(cd "$keep_dir" && pwd -P)" ]]; then
+    run_as_user cp -f "$source_dir/__init__.py" "$source_dir/epdconfig.py" \
+      "$source_dir/${driver}.py" "$keep_dir/"
+  fi
   # Confirm the files really landed (guards against stale/empty .deps directories).
   local name
   for name in "__init__.py" "epdconfig.py" "${driver}.py"; do
