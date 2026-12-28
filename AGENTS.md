@@ -948,3 +948,9 @@ All development code must follow these rules (tracked as `R-CODE-1..5` in
   `/tmp/memorias3-installer` let Python import `waveshare_epd.epd7in3e` from the
   bundle in the current directory, falsely skipping driver installation and failing at
   Step 7 once cwd changed to `$INSTALL_DIR`.
+- **2026-12-28 — driver install regression tests (uncommitted):** Added bash-level tests
+  that run extracted installer driver functions against temp dirs: verify cwd bundle
+  shadowing is rejected, bundled copy lands in `.deps` and `wheels` with `__init__`/
+  `epdconfig`/driver files, and repair recovers from `wheels/waveshare_epd` when the
+  bundle is gone. `install_driver_files` skips self-copy when source is already the
+  retained wheels copy. **234 tests pass**, lint clean.
