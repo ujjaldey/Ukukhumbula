@@ -831,3 +831,24 @@ All development code must follow these rules (tracked as `R-CODE-1..5` in
   any stale `127.0.1.1` line) before any sudo steps, preventing
   `sudo: unable to resolve host <hostname>: Name or service not known` on fresh
   installs. Docs/tests updated.
+- **2026-12-28 — avoid full Waveshare repo clone in installers (uncommitted):**
+  `packaging/install.sh` and `scripts/rpi/install-deps.sh` now download only the pinned
+  `waveshare_epd` files (`__init__.py`, `epdconfig.py`, selected driver module) from
+  `raw.githubusercontent.com/waveshareteam/e-Paper/<ref>/RaspberryPi_JetsonNano/python/lib/waveshare_epd`
+  into `.deps/` instead of `pip install git+https://github.com/waveshare/e-Paper.git`,
+  avoiding the huge silent `git clone -q` that stalled fresh installs. **230 tests
+  pass**, lint clean.
+- **2026-12-28 — app performance + installer UX (uncommitted):** App: `/api/status`
+  counts via SQL `count_photos` (no full photo load), `/api/photos` filter/search/page
+  via `list_photos_page` SQL LIMIT/OFFSET, favorites check via `has_visible_favorite`,
+  one shared SQLite connection for status settings+counts, bounded image cache (128
+  entries) + ETag/If-None-Match 304 + `Cache-Control: private, max-age=3600` for
+  thumbnails/previews, JPEG no longer uses expensive `optimize=True`. Installer:
+  styled colored progress-bar steps, fresh-install prompts for all config.ini values
+  (display/color mode/web host/port/hostname/heartbeat/pin/photos/db path) with
+  validation, writes config preserving comments, apt only when missing (no git),
+  combined pip package install, SPI/group preflight. **231 tests pass**, lint clean.
+- **2026-12-28 — installer prompts show defaults (uncommitted):** Custom display
+  prompts default to epd7in3e/800/480; hostname prompt shows `[blank = auto:
+  <hostname>.local]`; heartbeat prompt uses `[Y]` default; all config.ini prompts
+  display their default values in brackets.

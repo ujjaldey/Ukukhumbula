@@ -16,7 +16,7 @@ def test_readme_has_project_status_badges() -> None:
     for badge in (
         "github/actions/workflow/status/ujjaldey/Ukukhumbula/ci.yml?branch=develop&label=build",
         "github/actions/workflow/status/ujjaldey/Ukukhumbula/release.yml?label=release%20build",
-        "badge/tests-230%20passed-brightgreen",
+        "badge/tests-231%20passed-brightgreen",
         "github/v/release/ujjaldey/Ukukhumbula",
         "github/downloads/ujjaldey/Ukukhumbula/total",
         "badge/Python-3.14",
@@ -117,9 +117,17 @@ def test_pi_installer_prompts_display_installs_service_and_commands() -> None:
     assert "epd5in65f" in installer and "epd7in5_V2" in installer
     assert 'DRIVER="epd7in3e"; WIDTH=800; HEIGHT=480' in installer
     assert "1) 7.3inch e-Paper (E)" in installer and "[default]" in installer
+    assert 'prompt "Waveshare driver module name" "epd7in3e" DRIVER' in installer
+    assert 'prompt "Panel width in pixels" "800" WIDTH' in installer
+    assert 'prompt "Panel height in pixels" "480" HEIGHT' in installer
+    assert "blank = auto: $(hostname).local" in installer
+    assert 'prompt "Enable heartbeat status LED? (y/n)" "Y" HEARTBEAT_ANSWER' in installer
     assert "python3-venv" in installer and "python3-gpiozero" in installer
     assert "pillow-heif" in installer and "rawpy" in installer
-    assert "qrcode" in installer and "waveshare/e-Paper.git" in installer
+    assert "qrcode" in installer
+    assert "raw.githubusercontent.com/waveshareteam/e-Paper" in installer
+    assert "epdconfig.py" in installer
+    assert "waveshare/e-Paper.git" not in installer
     assert "pip install" in installer and "ukukhumbula-*.whl" in installer
     assert "--quiet" not in installer
     assert "GIT_TERMINAL_PROMPT=0" in installer
@@ -133,14 +141,15 @@ def test_pi_installer_prompts_display_installs_service_and_commands() -> None:
     assert 'rm -f "/etc/systemd/system/$SERVICE_NAME.d/port80.conf"' in installer
     assert 'systemctl is-active "$SERVICE_NAME" >/dev/null 2>&1' in installer
     assert 'sudo systemctl stop "$SERVICE_NAME"' in installer
-    assert installer.index("Stopping running $SERVICE_NAME before installation") < installer.index(
-        "Verifying selected display driver"
+    assert installer.index("Stopping running $SERVICE_NAME") < installer.index(
+        "Display verification"
     )
     assert "Keeping existing $INSTALL_DIR/config.ini" in installer
     assert 'rm -rf -- "$EXTRACT_DIR"' in installer
     assert 'CURRENT_DIR="$(pwd -P' in installer
     assert "Extracted installer folder is your current directory; keeping it" in installer
-    assert "cd - && rm -rf /tmp/memorias3-installer memorias3-$WHEEL_VERSION-rpi.zip" in installer
+    assert "cd - && rm -rf /tmp/memorias3-installer" in installer
+    assert "memorias3-%s-rpi.zip" in installer
     assert "cd ~" not in installer
     assert "/tmp/memorias3-rpi.zip" not in installer
     assert 'run_as_user ln -sfn "$INSTALL_DIR" "$LINK_PATH"' in installer
@@ -149,7 +158,31 @@ def test_pi_installer_prompts_display_installs_service_and_commands() -> None:
     assert 'cp -f "$SCRIPT_DIR/README.md" "$INSTALL_DIR/README.md"' in installer
     assert 'cp -f "$SCRIPT_DIR/LICENSE" "$INSTALL_DIR/LICENSE"' in installer
     assert "force-reinstall" in installer
-    assert "install_dep_if_missing" in installer
+    assert "install_python_deps" in installer
+    assert "install_waveshare_driver" in installer
+    assert "show_progress" in installer
+    assert "dpkg -s" in installer and "MISSING_APT" in installer
+    for variable in (
+        "COLOR_MODE",
+        "WEB_HOST",
+        "WEB_PORT",
+        "WEB_HOSTNAME",
+        "HEARTBEAT_PIN",
+        "PHOTOS_DIR",
+        "DB_PATH",
+    ):
+        assert variable in installer
+    assert 'prompt "Waveshare driver module name" "epd7in3e" DRIVER' in installer
+    assert 'prompt "Panel width in pixels" "800" WIDTH' in installer
+    assert 'prompt "Panel height in pixels" "480" HEIGHT' in installer
+    assert "blank = auto: $(hostname).local" in installer
+    assert 'prompt "Enable heartbeat status LED? (y/n)" "Y" HEARTBEAT_ANSWER' in installer
+    assert "python3-venv" in installer and "python3-gpiozero" in installer
+    assert "ca-certificates" in installer
+    assert "git" not in installer.split("APT_PACKAGES=(")[1].split(")")[0]
+    deps = _read("scripts/rpi/install-deps.sh")
+    assert "raw.githubusercontent.com/waveshareteam/e-Paper" in deps
+    assert "waveshare/e-Paper.git" not in deps
     assert 'rm -rf -- "$EXTRACT_DIR"' in installer
     assert "install -m 0755" in installer and "/usr/local/bin/memorias3" in installer
 

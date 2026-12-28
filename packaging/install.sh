@@ -2,7 +2,7 @@
 # Memorias3 (Ukukhumbula) Raspberry Pi installer.
 # Extract the release zip and run:  bash install.sh
 # Installs all dependencies (apt + Waveshare driver + decoders + wheel),
-# initializes the photo library, installs the systemd service (>memorias3<),
+# initializes the photo library, installs the systemd service (memorias3),
 # enables auto-start on boot and starts it. Also installs the `memorias3`
 # service control command (start/stop/restart/status/logs).
 set -euo pipefail
@@ -16,10 +16,53 @@ if [[ -z "$RUN_HOME" ]]; then
 fi
 SERVICE_NAME="memorias3.service"
 WAVESHARE_EPD_REF="${WAVESHARE_EPD_REF:-d28b3c4cfc78eef1c6cd6e6e3013654e449d2864}"
-WAVESHARE_EPD_SRC="git+https://github.com/waveshare/e-Paper.git@${WAVESHARE_EPD_REF}#subdirectory=RaspberryPi_JetsonNano/python"
 QRCODE_VERSION="${QRCODE_VERSION:-8.2}"
 PILLOW_HEIF_VERSION="${PILLOW_HEIF_VERSION:-1.1.1}"
 RAWPY_VERSION="${RAWPY_VERSION:-0.25.1}"
+
+# ---------------------------------------------------------------------------
+# Terminal UI helpers (colors only when attached to a terminal)
+# ---------------------------------------------------------------------------
+if [[ -t 1 ]] && command -v tput >/dev/null 2>&1; then
+  BOLD="$(tput bold 2>/dev/null || true)"
+  DIM="$(tput dim 2>/dev/null || true)"
+  BLUE="$(tput setaf 4 2>/dev/null || true)"
+  CYAN="$(tput setaf 6 2>/dev/null || true)"
+  GREEN="$(tput setaf 2 2>/dev/null || true)"
+  YELLOW="$(tput setaf 3 2>/dev/null || true)"
+  RED="$(tput setaf 1 2>/dev/null || true)"
+  RESET="$(tput sgr0 2>/dev/null || true)"
+else
+  BOLD="" DIM="" BLUE="" CYAN="" GREEN="" YELLOW="" RED="" RESET=""
+fi
+TOTAL_STEPS=9
+CURRENT_STEP=0
+
+show_progress() {
+  local label="$1"
+  CURRENT_STEP=$((CURRENT_STEP + 1))
+  local pct=$((CURRENT_STEP * 100 / TOTAL_STEPS))
+  local filled=$((pct / 5))
+  local empty=$((20 - filled))
+  local bar
+  bar="$(printf '%*s' "$filled" '' | tr ' ' '#')$(printf '%*s' "$empty" '' | tr ' ' '-')"
+  printf '\n%s[%s] %3d%%%s %s%s%s\n' \
+    "${BLUE}${BOLD}" "$bar" "$pct" "${RESET}" "${BOLD}" "$label" "${RESET}"
+}
+
+info() { printf '  %s▸%s %s\n' "$CYAN" "$RESET" "$*"; }
+ok() { printf '  %s✔%s %s\n' "$GREEN" "$RESET" "$*"; }
+warn() { printf '  %s!%s %s\n' "$YELLOW" "$RESET" "$*" >&2; }
+fail() { printf '  %s✖%s %s\n' "$RED" "$RESET" "$*" >&2; }
+
+prompt() {
+  local label="$1"
+  local default="$2"
+  local var="$3"
+  local answer=""
+  read -rp "  ${CYAN}?${RESET} ${label} [${default}]: " answer || answer=""
+  printf -v "$var" '%s' "${answer:-$default}"
+}
 
 run_as_user() {
   if [[ "$(id -u)" -eq 0 && "$RUN_USER" != "root" ]]; then
@@ -31,55 +74,73 @@ run_as_user() {
 
 WHEEL="$(find "$SCRIPT_DIR/wheel" -maxdepth 1 -name 'ukukhumbula-*.whl' -print -quit 2>/dev/null || true)"
 if [[ -z "$WHEEL" || ! -f "$WHEEL" ]]; then
-  echo "ERROR: wheel not found under $SCRIPT_DIR/wheel" >&2
+  fail "wheel not found under $SCRIPT_DIR/wheel"
   exit 1
 fi
 WHEEL_VERSION="$(basename "$WHEEL" | sed -E 's/^ukukhumbula-([^-]+)-.*/\1/')"
 if [[ -z "$WHEEL_VERSION" ]]; then
-  echo "ERROR: could not determine wheel version from $WHEEL" >&2
+  fail "could not determine wheel version from $WHEEL"
   exit 1
 fi
 
-echo "==> Memorias3 installer (version $WHEEL_VERSION)"
-echo "    Install directory: $INSTALL_DIR"
-echo "    Service user:      $RUN_USER"
-echo
+printf '\n%s%s Memorias3 Installer %s%s%s\n' "$BOLD" "$BLUE" "$RESET" "$DIM" "v${WHEEL_VERSION}"
+printf '  %sInstall directory:%s %s\n' "$DIM" "$RESET" "$INSTALL_DIR"
+printf '  %sService user:     %s %s\n\n' "$DIM" "$RESET" "$RUN_USER"
+
+# ---------------------------------------------------------------------------
+# Step 1: Preflight
+# ---------------------------------------------------------------------------
+show_progress "Preflight checks"
+
 # Ensure the Pi hostname resolves via /etc/hosts (avoids sudo's
 # "unable to resolve host ...: Name or service not known" warning).
 HOST_NAME="$(hostname 2>/dev/null || true)"
 if [[ -n "$HOST_NAME" ]] && ! getent hosts "$HOST_NAME" >/dev/null 2>&1; then
-  echo "==> Mapping hostname '$HOST_NAME' to 127.0.1.1 in /etc/hosts"
-  echo "    (sudo may print one hostname warning for this step)"
+  info "Mapping hostname '$HOST_NAME' to 127.0.1.1 in /etc/hosts (sudo may warn once)"
   sudo sh -c 'sed -i "/^127\.0\.1\.1[[:space:]]/d" /etc/hosts; printf "127.0.1.1\t%s\n" "$1" >> /etc/hosts' _ "$HOST_NAME"
 fi
 if command -v systemctl >/dev/null 2>&1 && systemctl is-active "$SERVICE_NAME" >/dev/null 2>&1; then
-  echo "==> Stopping running $SERVICE_NAME before installation (releases GPIO/SPI)"
+  info "Stopping running $SERVICE_NAME (releases GPIO/SPI pins)"
   sudo systemctl stop "$SERVICE_NAME"
 fi
+if [[ ! -e /dev/spidev0.0 ]]; then
+  fail "/dev/spidev0.0 not found - SPI is not enabled."
+  printf '     Enable it via sudo raspi-config (Interface Options -> SPI -> Yes), reboot, then retry.\n' >&2
+  exit 1
+fi
+if [[ " $(id -nG "$RUN_USER") " != *" spi "* || " $(id -nG "$RUN_USER") " != *" gpio "* ]]; then
+  warn "User $RUN_USER is not in both spi and gpio groups."
+  warn "Run: sudo usermod -aG spi,gpio $RUN_USER   then reboot/reconnect."
+fi
+ok "SPI available and preflight checks passed"
 
 config_value() {
   local section="$1" key="$2" file="$3"
   sed -n "/^\[${section}\]/,/^\[/s/^${key}[[:space:]]*=[[:space:]]*//p" "$file" | head -n1 | tr -d '[:space:]'
 }
+
+CONFIG_EXISTS=0
 if [[ -f "$INSTALL_DIR/config.ini" ]]; then
+  CONFIG_EXISTS=1
   DRIVER="$(config_value display driver "$INSTALL_DIR/config.ini")"
   WIDTH="$(config_value display width "$INSTALL_DIR/config.ini")"
   HEIGHT="$(config_value display height "$INSTALL_DIR/config.ini")"
   if [[ -z "$DRIVER" || -z "$WIDTH" || -z "$HEIGHT" ]]; then
-    echo "ERROR: existing $INSTALL_DIR/config.ini is missing [display] driver/width/height" >&2
+    fail "Existing $INSTALL_DIR/config.ini is missing [display] driver/width/height"
     exit 2
   fi
-  echo "==> Existing config.ini found; retaining it unchanged"
-  echo "--> Display from config.ini: $DRIVER (${WIDTH}x${HEIGHT})"
+  ok "Existing config.ini found; keeping it unchanged ($DRIVER ${WIDTH}x${HEIGHT})"
 else
-  echo "Select your Waveshare e-Paper display type:"
-  echo "  1) 7.3inch e-Paper (E)               epd7in3e     800x480  [default]"
-  echo "  2) 5.65inch e-Paper Module (F)       epd5in65f    600x448"
-  echo "  3) 7.5inch e-Paper (V2)              epd7in5_V2   800x480"
-  echo "  4) 7.5inch e-Paper (B) V2            epd7in5b_V2  800x480"
-  echo "  5) 2.13inch e-Paper (V3)             epd2in13_V3  122x250"
-  echo "  6) Custom Waveshare driver"
-  read -rp "Display type [1]: " DISPLAY_CHOICE || DISPLAY_CHOICE=""
+  printf '\n%sDevice configuration%s %s(press Enter to accept defaults)%s\n' \
+    "$BOLD" "$RESET" "$DIM" "$RESET"
+  echo "  Select your Waveshare e-Paper display type:"
+  echo "    1) 7.3inch e-Paper (E)               epd7in3e     800x480  [default]"
+  echo "    2) 5.65inch e-Paper Module (F)       epd5in65f    600x448"
+  echo "    3) 7.5inch e-Paper (V2)              epd7in5_V2   800x480"
+  echo "    4) 7.5inch e-Paper (B) V2            epd7in5b_V2  800x480"
+  echo "    5) 2.13inch e-Paper (V3)             epd2in13_V3  122x250"
+  echo "    6) Custom Waveshare driver"
+  read -rp "  ${CYAN}?${RESET} Display type [1]: " DISPLAY_CHOICE || DISPLAY_CHOICE=""
   DISPLAY_CHOICE="${DISPLAY_CHOICE:-1}"
   case "$DISPLAY_CHOICE" in
     1) DRIVER="epd7in3e"; WIDTH=800; HEIGHT=480 ;;
@@ -88,46 +149,127 @@ else
     4) DRIVER="epd7in5b_V2"; WIDTH=800; HEIGHT=480 ;;
     5) DRIVER="epd2in13_V3"; WIDTH=122; HEIGHT=250 ;;
     6)
-      read -rp "Waveshare driver module name (e.g. epd7in3e): " DRIVER
-      read -rp "Panel width in pixels: " WIDTH
-      read -rp "Panel height in pixels: " HEIGHT
+      prompt "Waveshare driver module name" "epd7in3e" DRIVER
+      prompt "Panel width in pixels" "800" WIDTH
+      prompt "Panel height in pixels" "480" HEIGHT
       ;;
-    *) echo "ERROR: invalid display selection: $DISPLAY_CHOICE" >&2; exit 2 ;;
+    *) fail "Invalid display selection: $DISPLAY_CHOICE"; exit 2 ;;
   esac
-fi
-if [[ ! "$DRIVER" =~ ^[A-Za-z0-9_]+$ || ! "$WIDTH" =~ ^[0-9]+$ || ! "$HEIGHT" =~ ^[0-9]+$ ]]; then
-  echo "ERROR: invalid display driver/size" >&2
-  exit 2
-fi
-echo "--> Selected display: $DRIVER (${WIDTH}x${HEIGHT})"
+  if [[ ! "$DRIVER" =~ ^[A-Za-z0-9_]+$ || ! "$WIDTH" =~ ^[0-9]+$ || ! "$HEIGHT" =~ ^[0-9]+$ ]]; then
+    fail "Invalid display driver/size"
+    exit 2
+  fi
 
-echo "==> Installing system packages (sudo may ask for your password)"
-sudo apt-get update -qq
-sudo apt-get install -y -qq \
-  python3-venv python3-pip python3-pil python3-numpy python3-spidev python3-gpiozero git ca-certificates
+  while true; do
+    prompt "Display color mode (auto/mono/bwr/color/gray4)" "auto" COLOR_MODE
+    COLOR_MODE="${COLOR_MODE,,}"
+    case "$COLOR_MODE" in
+      auto|mono|bwr|color|gray4) break ;;
+      *) fail "Color mode must be auto, mono, bwr, color or gray4" ;;
+    esac
+  done
 
-if [[ ! -e /dev/spidev0.0 ]]; then
-  echo "ERROR: /dev/spidev0.0 not found - SPI is not enabled." >&2
-  echo "       Enable it via 'sudo raspi-config' (Interface Options -> SPI -> Yes), reboot, then re-run this installer." >&2
-  exit 1
-fi
-if [[ " $(id -nG "$RUN_USER") " != *" spi "* || " $(id -nG "$RUN_USER") " != *" gpio "* ]]; then
-  echo "WARNING: user $RUN_USER is not in both spi and gpio groups." >&2
-  echo "         Run: sudo usermod -aG spi,gpio $RUN_USER   then reboot/reconnect." >&2
+  while true; do
+    prompt "Web UI bind host" "0.0.0.0" WEB_HOST
+    [[ -n "$WEB_HOST" ]] && break
+    fail "Web UI bind host must not be empty"
+  done
+
+  while true; do
+    prompt "Web UI port" "80" WEB_PORT
+    if [[ "$WEB_PORT" =~ ^(0|[1-9][0-9]*)$ ]] && ((WEB_PORT >= 1 && WEB_PORT <= 65535)); then
+      break
+    fi
+    fail "Port must be an integer between 1 and 65535"
+  done
+
+  while true; do
+    read -rp "  ${CYAN}?${RESET} Web UI hostname [blank = auto: $(hostname).local]: " WEB_HOSTNAME || WEB_HOSTNAME=""
+    WEB_HOSTNAME="$(printf '%s' "$WEB_HOSTNAME" | tr -d '[:space:]')"
+    if [[ -z "$WEB_HOSTNAME" || "$WEB_HOSTNAME" =~ ^[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?$ ]]; then
+      break
+    fi
+    fail "Hostname must be a plain hostname like my-pi.local (no scheme/port)"
+  done
+
+  while true; do
+    prompt "Enable heartbeat status LED? (y/n)" "Y" HEARTBEAT_ANSWER
+    case "${HEARTBEAT_ANSWER,,}" in
+      ""|y|yes|1|true|on) HEARTBEAT_ENABLED="true"; break ;;
+      n|no|0|false|off) HEARTBEAT_ENABLED="false"; break ;;
+      *) fail "Please answer Y or n" ;;
+    esac
+  done
+  HEARTBEAT_PIN="22"
+  if [[ "$HEARTBEAT_ENABLED" == "true" ]]; then
+    while true; do
+      prompt "Heartbeat LED GPIO pin (BCM)" "22" HEARTBEAT_PIN
+      if [[ "$HEARTBEAT_PIN" =~ ^(0|[1-9][0-9]*)$ ]] \
+          && ((HEARTBEAT_PIN >= 0 && HEARTBEAT_PIN <= 27)) \
+          && [[ " 8 10 11 17 18 24 25 " != *" $HEARTBEAT_PIN "* ]]; then
+        break
+      fi
+      fail "Pin must be 0-27 and not a display pin (8, 10, 11, 17, 18, 24, 25)"
+    done
+  fi
+
+  while true; do
+    prompt "Photos folder" "photos" PHOTOS_DIR
+    [[ -n "$PHOTOS_DIR" ]] && break
+    fail "Photos folder must not be empty"
+  done
+  while true; do
+    prompt "Database path" "data/ukukhumbula.db" DB_PATH
+    [[ -n "$DB_PATH" ]] && break
+    fail "Database path must not be empty"
+  done
+  printf '\n'
 fi
 
-echo "==> Creating install directory and virtualenv"
+# ---------------------------------------------------------------------------
+# Step 2: System packages
+# ---------------------------------------------------------------------------
+show_progress "System packages"
+APT_PACKAGES=(
+  python3-venv python3-pip python3-pil python3-numpy python3-spidev
+  python3-gpiozero ca-certificates
+)
+MISSING_APT=()
+for pkg in "${APT_PACKAGES[@]}"; do
+  if ! dpkg -s "$pkg" >/dev/null 2>&1; then
+    MISSING_APT+=("$pkg")
+  fi
+done
+if ((${#MISSING_APT[@]} > 0)); then
+  info "Installing missing packages: ${MISSING_APT[*]} (sudo may ask for your password)"
+  sudo apt-get update -qq
+  sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq "${MISSING_APT[@]}"
+else
+  ok "All required system packages are already installed"
+fi
+
+# ---------------------------------------------------------------------------
+# Step 3: Virtualenv
+# ---------------------------------------------------------------------------
+show_progress "Python environment"
 sudo mkdir -p "$INSTALL_DIR"
 sudo chown -R "$RUN_USER:$RUN_USER" "$INSTALL_DIR"
 if [[ ! -x "$INSTALL_DIR/.venv/bin/python" ]]; then
   run_as_user python3 -m venv --system-site-packages "$INSTALL_DIR/.venv"
+  ok "Created virtualenv at $INSTALL_DIR/.venv"
+else
+  ok "Reusing virtualenv at $INSTALL_DIR/.venv"
 fi
 VENV_PY="$INSTALL_DIR/.venv/bin/python"
 DEPS_DIR="$INSTALL_DIR/.deps"
 WHEELS_DIR="$INSTALL_DIR/wheels"
 run_as_user mkdir -p "$DEPS_DIR" "$WHEELS_DIR"
 
-echo "==> Installing Memorias3 wheel $WHEEL_VERSION"
+# ---------------------------------------------------------------------------
+# Step 4: Application files
+# ---------------------------------------------------------------------------
+show_progress "Application files"
+info "Installing Memorias3 wheel $WHEEL_VERSION"
 run_as_user env PIP_DISABLE_PIP_VERSION_CHECK=1 "$VENV_PY" -m pip install \
   --no-cache-dir --no-deps --force-reinstall "$WHEEL"
 run_as_user cp -f "$WHEEL" "$WHEELS_DIR/$(basename "$WHEEL")"
@@ -140,40 +282,119 @@ fi
 if [[ -f "$SCRIPT_DIR/LICENSE" ]]; then
   run_as_user cp -f "$SCRIPT_DIR/LICENSE" "$INSTALL_DIR/LICENSE"
 fi
+ok "Application files installed"
 
-install_dep_if_missing() {
-  local module="$1"
-  shift
+# ---------------------------------------------------------------------------
+# Step 5: Waveshare driver + Python dependencies
+# ---------------------------------------------------------------------------
+show_progress "Display driver & Python dependencies"
+
+install_waveshare_driver() {
+  local driver="$1"
   if run_as_user env PYTHONPATH="$DEPS_DIR" "$VENV_PY" -c \
-      "import importlib; importlib.import_module('${module}')" >/dev/null 2>&1; then
-    echo "--> ${module} already installed in $DEPS_DIR (skipping download)"
-  else
-    echo "==> Installing $* into $DEPS_DIR"
+      "import importlib; importlib.import_module('waveshare_epd.${driver}')" >/dev/null 2>&1; then
+    ok "waveshare_epd.${driver} already installed (skipping download)"
+    return
+  fi
+  info "Downloading Waveshare driver waveshare_epd.${driver} (pinned commit)"
+  run_as_user "$VENV_PY" - "$DEPS_DIR" "$WAVESHARE_EPD_REF" "$driver" <<'PY'
+import pathlib
+import sys
+import urllib.request
+
+deps_dir, ref, driver = sys.argv[1], sys.argv[2], sys.argv[3]
+base = (
+    "https://raw.githubusercontent.com/waveshareteam/e-Paper/"
+    f"{ref}/RaspberryPi_JetsonNano/python/lib/waveshare_epd"
+)
+target = pathlib.Path(deps_dir) / "waveshare_epd"
+target.mkdir(parents=True, exist_ok=True)
+for name in ("__init__.py", "epdconfig.py", f"{driver}.py"):
+    with urllib.request.urlopen(f"{base}/{name}", timeout=60) as response:
+        target.joinpath(name).write_bytes(response.read())
+    print(f"  \u2714 downloaded waveshare_epd/{name}")
+PY
+}
+
+install_python_deps() {
+  local -a specs=()
+  local entry module spec
+  for entry in \
+      "qrcode:qrcode==${QRCODE_VERSION}" \
+      "pillow_heif:pillow-heif==${PILLOW_HEIF_VERSION}" \
+      "rawpy:rawpy==${RAWPY_VERSION}"; do
+    module="${entry%%:*}"
+    spec="${entry#*:}"
+    if run_as_user env PYTHONPATH="$DEPS_DIR" "$VENV_PY" -c \
+        "import importlib; importlib.import_module('${module}')" >/dev/null 2>&1; then
+      ok "${module} already installed (skipping download)"
+    else
+      specs+=("$spec")
+    fi
+  done
+  if ((${#specs[@]} > 0)); then
+    info "Installing Python dependencies: ${specs[*]}"
     run_as_user env PIP_DISABLE_PIP_VERSION_CHECK=1 GIT_TERMINAL_PROMPT=0 "$VENV_PY" -m pip install \
-      --no-cache-dir --no-deps --target "$DEPS_DIR" "$@"
+      --no-cache-dir --no-deps --target "$DEPS_DIR" "${specs[@]}"
   fi
 }
 
-echo "==> Checking/installing Waveshare e-Paper driver and dependencies in $DEPS_DIR"
-echo "    (first install downloads the pinned Waveshare repository; may take several minutes)"
-install_dep_if_missing "waveshare_epd.${DRIVER}" "$WAVESHARE_EPD_SRC"
-install_dep_if_missing qrcode "qrcode==${QRCODE_VERSION}"
-install_dep_if_missing pillow_heif "pillow-heif==${PILLOW_HEIF_VERSION}"
-install_dep_if_missing rawpy "rawpy==${RAWPY_VERSION}"
+install_waveshare_driver "$DRIVER"
+install_python_deps
 
-echo "==> Configuration"
-if [[ -f "$INSTALL_DIR/config.ini" ]]; then
-  echo "    Keeping existing $INSTALL_DIR/config.ini unchanged"
+# ---------------------------------------------------------------------------
+# Step 6: Configuration
+# ---------------------------------------------------------------------------
+show_progress "Configuration"
+if [[ "$CONFIG_EXISTS" -eq 1 ]]; then
+  echo "==> Existing config.ini found; retaining it unchanged"
+  info "Keeping existing $INSTALL_DIR/config.ini unchanged"
 else
-  cp "$SCRIPT_DIR/config.ini" "$INSTALL_DIR/config.ini"
-  sed -i -e "s/^driver = .*/driver = ${DRIVER}/" \
-         -e "s/^width = .*/width = ${WIDTH}/" \
-         -e "s/^height = .*/height = ${HEIGHT}/" \
-         "$INSTALL_DIR/config.ini"
-  echo "    Created $INSTALL_DIR/config.ini"
+  run_as_user cp "$SCRIPT_DIR/config.ini" "$INSTALL_DIR/config.ini"
+  run_as_user "$VENV_PY" - "$INSTALL_DIR/config.ini" \
+    "$DRIVER" "$WIDTH" "$HEIGHT" "$COLOR_MODE" \
+    "$WEB_HOST" "$WEB_PORT" "$WEB_HOSTNAME" \
+    "$HEARTBEAT_ENABLED" "$HEARTBEAT_PIN" \
+    "$PHOTOS_DIR" "$DB_PATH" <<'PY'
+import re
+import sys
+from pathlib import Path
+
+path = Path(sys.argv[1])
+updates = {
+    ("display", "driver"): sys.argv[2],
+    ("display", "width"): sys.argv[3],
+    ("display", "height"): sys.argv[4],
+    ("display", "color_mode"): sys.argv[5],
+    ("web", "host"): sys.argv[6],
+    ("web", "port"): sys.argv[7],
+    ("web", "hostname"): sys.argv[8],
+    ("heartbeat", "enabled"): sys.argv[9],
+    ("heartbeat", "pin"): sys.argv[10],
+    ("slideshow", "photos_dir"): sys.argv[11],
+    ("slideshow", "db_path"): sys.argv[12],
+}
+lines = path.read_text(encoding="utf-8").splitlines()
+section = None
+for index, line in enumerate(lines):
+    match = re.match(r"\s*\[([^\]]+)\]\s*$", line)
+    if match:
+        section = match.group(1).strip()
+        continue
+    if section and not line.lstrip().startswith(("#", ";")) and "=" in line:
+        key = line.split("=", 1)[0].strip()
+        value = updates.get((section, key))
+        if value is not None:
+            lines[index] = f"{key} = {value}"
+path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+PY
+  ok "Created $INSTALL_DIR/config.ini"
 fi
 
-echo "==> Verifying selected display driver"
+# ---------------------------------------------------------------------------
+# Step 7: Display driver verification
+# ---------------------------------------------------------------------------
+show_progress "Display verification"
 (
   cd "$INSTALL_DIR"
   run_as_user env PYTHONPATH="$DEPS_DIR" "$VENV_PY" - "$DRIVER" "$WIDTH" "$HEIGHT" <<'PY'
@@ -191,18 +412,25 @@ if (module_width, module_height) != (width, height):
         f"ERROR: selected panel {width}x{height} does not match waveshare_epd.{driver} "
         f"({module_width}x{module_height})"
     )
-print(f"--> waveshare_epd.{driver} ready ({module_width}x{module_height})")
+print(f"  \u2714 waveshare_epd.{driver} ready ({module_width}x{module_height})")
 PY
 )
 
-echo "==> Initializing photo library and database"
+# ---------------------------------------------------------------------------
+# Step 8: Photo library
+# ---------------------------------------------------------------------------
+show_progress "Photo library"
 (
   cd "$INSTALL_DIR"
   run_as_user env PYTHONPATH="$DEPS_DIR" UKK_LOG_DIR="$INSTALL_DIR/logs" "$VENV_PY" \
     -m ukukhumbula.init_library --config "$INSTALL_DIR/config.ini"
 )
+ok "Photo library and database ready"
 
-echo "==> Installing service command and systemd service"
+# ---------------------------------------------------------------------------
+# Step 9: Service installation
+# ---------------------------------------------------------------------------
+show_progress "Service installation"
 sudo install -m 0755 "$SCRIPT_DIR/memorias3" /usr/local/bin/memorias3
 # Remove legacy drop-in that restricted capabilities (blocked sudo/restart).
 sudo rm -f "/etc/systemd/system/$SERVICE_NAME.d/port80.conf"
@@ -232,7 +460,6 @@ SYSTEMCTL_BIN="$(command -v systemctl 2>/dev/null || true)"
 if [[ -z "$SYSTEMCTL_BIN" ]]; then
   SYSTEMCTL_BIN="/usr/bin/systemctl"
 fi
-echo "==> Configuring service-management permissions for $RUN_USER"
 sudo tee /etc/sudoers.d/memorias3 >/dev/null <<SUDOERS
 # Allow $RUN_USER to manage the Memorias3 service via the memorias3 command/web UI.
 $RUN_USER ALL=(root) NOPASSWD: $SYSTEMCTL_BIN start memorias3.service, $SYSTEMCTL_BIN stop memorias3.service, $SYSTEMCTL_BIN restart memorias3.service, $SYSTEMCTL_BIN enable memorias3.service, $SYSTEMCTL_BIN disable memorias3.service
@@ -241,14 +468,14 @@ sudo chmod 0440 /etc/sudoers.d/memorias3
 if command -v visudo >/dev/null 2>&1; then
   sudo visudo -cf /etc/sudoers.d/memorias3 >/dev/null
 fi
-
 sudo systemctl daemon-reload
 sudo systemctl enable "$SERVICE_NAME"
 sudo systemctl restart "$SERVICE_NAME"
+ok "Service installed, enabled and started"
 
-echo
-# Remove the extracted installer folder (once everything is installed) and add
-# a convenient ~/memorias3 symlink to the installed application directory.
+# ---------------------------------------------------------------------------
+# Post-install cleanup / link
+# ---------------------------------------------------------------------------
 EXTRACT_DIR="$SCRIPT_DIR"
 LINK_PATH="$RUN_HOME/memorias3"
 CURRENT_DIR="$(pwd -P 2>/dev/null || pwd)"
@@ -256,30 +483,40 @@ EXTRACT_DIR_REAL="$(cd "$EXTRACT_DIR" 2>/dev/null && pwd -P || printf '%s' "$EXT
 if [[ "$EXTRACT_DIR" != "/" && "$EXTRACT_DIR" != "$RUN_HOME" && "$EXTRACT_DIR" != "$INSTALL_DIR" \
       && -f "$EXTRACT_DIR/install.sh" && -d "$EXTRACT_DIR/wheel" ]]; then
   if [[ "$CURRENT_DIR" == "$EXTRACT_DIR_REAL" || "$CURRENT_DIR" == "$EXTRACT_DIR_REAL/"* ]]; then
-    # Never delete the directory the user's shell is currently in (would break
-    # later commands with getcwd errors).
-    echo "--> Extracted installer folder is your current directory; keeping it: $EXTRACT_DIR"
-    echo "    Run 'cd -' and then: rm -rf -- $EXTRACT_DIR memorias3-$WHEEL_VERSION-rpi.zip"
+    info "Extracted installer folder is your current directory; keeping it: $EXTRACT_DIR"
+    info "Run 'cd -' and then: rm -rf -- $EXTRACT_DIR memorias3-$WHEEL_VERSION-rpi.zip"
   else
     rm -rf -- "$EXTRACT_DIR"
-    echo "--> Removed extracted installer folder: $EXTRACT_DIR"
+    info "Removed extracted installer folder: $EXTRACT_DIR"
   fi
 fi
 if [[ ! -e "$LINK_PATH" || -L "$LINK_PATH" ]]; then
   run_as_user ln -sfn "$INSTALL_DIR" "$LINK_PATH"
-  echo "--> Linked $LINK_PATH -> $INSTALL_DIR"
+  info "Linked $LINK_PATH -> $INSTALL_DIR"
 else
-  echo "WARNING: $LINK_PATH already exists and is not a symlink; not replaced." >&2
+  warn "$LINK_PATH already exists and is not a symlink; not replaced."
 fi
 
-echo
-echo "==> Memorias3 installed successfully."
-echo "    Manage service: memorias3 start | stop | restart | status | logs"
-echo "    Web UI:         http://$(hostname).local/ (port 80 default; see config.ini)"
-echo "    Version:        $INSTALL_DIR/version.txt ($WHEEL_VERSION)"
-echo "    Photos folder:  $LINK_PATH/photos"
-echo "    Config file:    $LINK_PATH/config.ini"
-echo "    User guide:     $LINK_PATH/README.md"
-echo "    Wheel file:     $LINK_PATH/wheels/$(basename "$WHEEL")"
-echo "    Cleanup:        cd - && rm -rf /tmp/memorias3-installer memorias3-$WHEEL_VERSION-rpi.zip"
-echo "    Data/logs are preserved on reinstall. Uninstall: memorias3 uninstall [--purge]"
+# Final URL from the saved config
+WEB_PORT_FINAL="$(config_value web port "$INSTALL_DIR/config.ini")"
+WEB_HOSTNAME_FINAL="$(config_value web hostname "$INSTALL_DIR/config.ini")"
+if [[ -n "$WEB_HOSTNAME_FINAL" ]]; then
+  UI_HOST="$WEB_HOSTNAME_FINAL"
+else
+  UI_HOST="$(hostname).local"
+fi
+if [[ "$WEB_PORT_FINAL" == "80" ]]; then
+  WEB_UI_URL="http://$UI_HOST/"
+else
+  WEB_UI_URL="http://$UI_HOST:$WEB_PORT_FINAL/"
+fi
+
+printf '\n%s%s✔ Memorias3 installation complete%s\n\n' "$BOLD" "$GREEN" "$RESET"
+printf '  %sManage service:%s memorias3 start | stop | restart | status | logs\n' "$BOLD" "$RESET"
+printf '  %sWeb UI:%s         %s\n' "$BOLD" "$RESET" "$WEB_UI_URL"
+printf '  %sVersion:%s        %s\n' "$BOLD" "$RESET" "$WHEEL_VERSION"
+printf '  %sConfig file:%s    %s\n' "$BOLD" "$RESET" "$INSTALL_DIR/config.ini"
+printf '  %sPhotos folder:%s  %s\n' "$BOLD" "$RESET" "$LINK_PATH/photos"
+printf '  %sUser guide:%s     %s\n' "$BOLD" "$RESET" "$LINK_PATH/README.md"
+printf '  %sCleanup:%s        cd - && rm -rf /tmp/memorias3-installer memorias3-%s-rpi.zip\n' \
+  "$BOLD" "$RESET" "$WHEEL_VERSION"

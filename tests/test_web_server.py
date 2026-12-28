@@ -539,6 +539,12 @@ def test_web_photos_pagination_search_and_thumbnails(web) -> None:
     for name in names:
         uploader.upload_image(Image.new("RGB", (60, 40), "green"), name)
 
+    status, counts_payload = _json(server, "GET", "/api/status")
+    assert status == 200
+    assert counts_payload["photos_count"] == 5
+    assert counts_payload["visible_count"] == 5
+    assert counts_payload["favorite_count"] == 0
+
     status, payload = _json(server, "GET", "/api/photos?page=1&page_size=2")
     assert status == 200
     assert payload["total"] == 5 and payload["total_pages"] == 3
@@ -570,9 +576,16 @@ def test_web_photos_pagination_search_and_thumbnails(web) -> None:
     status, data, headers = _request(server, "GET", "/api/photos/1/thumbnail")
     assert status == 200
     assert headers["Content-Type"] == "image/jpeg"
+    assert headers["Cache-Control"] == "private, max-age=3600"
+    etag = headers["ETag"]
+    assert etag
     with Image.open(io.BytesIO(data)) as thumb:
         assert thumb.format == "JPEG"
         assert thumb.width <= 160 and thumb.height <= 120
+    status, cached_data, _ = _request(
+        server, "GET", "/api/photos/1/thumbnail", headers={"If-None-Match": etag}
+    )
+    assert status == 304 and cached_data == b""
 
     status, payload = _json(server, "GET", "/api/photos/999/thumbnail")
     assert status == 404
@@ -592,6 +605,10 @@ def test_web_photos_pagination_search_and_thumbnails(web) -> None:
     assert payload["total"] == 1
     status, payload = _json(server, "GET", "/api/photos?filter=unknown")
     assert payload["filter"] == "all" and payload["total"] == 5
+    status, counts_payload = _json(server, "GET", "/api/status")
+    assert counts_payload["photos_count"] == 5
+    assert counts_payload["visible_count"] == 4
+    assert counts_payload["favorite_count"] == 2
 
 
 def test_web_photo_metadata_patch_and_preview(web) -> None:
