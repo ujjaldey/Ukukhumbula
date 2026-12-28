@@ -184,7 +184,8 @@ def test_web_server_starts_on_ephemeral_port_and_serves_ui(web) -> None:
     assert '" (Active)"' in html
     assert "upload-actions" in html and "overwrite-row" in html
     assert "Memorias3 (Ukukhumbula). All rights reserved. © Ujjal Dey." in html
-    assert "footer-year" in html
+    assert "footer-year" in html and "footer-version" in html
+    assert "renderFooterVersion(status.version)" in html
     assert "settings-grid" in html
     assert 'class="col-12 col-md-4"' in html
     assert "Slide interval (minutes)" not in html
@@ -276,6 +277,7 @@ def test_web_status_settings_and_photos_endpoints(web) -> None:
     config, control, server = web
     status, payload = _json(server, "GET", "/api/status")
     assert status == 200
+    assert payload["version"] == server.version
     assert payload["display"]["driver"] == "epd5in65f"
     assert payload["display"]["width"] == 40
     assert payload["display"]["color_mode"] == "color"

@@ -58,7 +58,7 @@ Extract the downloaded package to a temporary directory under `/tmp` (so
 unzip memorias3-0.0.6-rpi.zip -d /tmp/memorias3-installer   # replace with your version
 cd /tmp/memorias3-installer
 cat README.md
-bash install.sh
+bash installer.sh
 cd -
 rm -rf /tmp/memorias3-installer memorias3-0.0.6-rpi.zip
 ```
@@ -108,6 +108,20 @@ It then:
    via `~/memorias3/wheels/`), and keeps this user guide at
    **`/opt/memorias3/README.md`** (also `~/memorias3/README.md`).
 
+## Installed scripts
+
+Scripts live in `/usr/local/lib/memorias3/scripts/` (outside `/opt`) and are available
+on PATH:
+
+```bash
+memorias3-uploader /path/to/photo.jpg   # upload/convert photos
+memorias3-installer                     # reinstall/repair using installed wheel
+memorias3-uninstaller                   # same as: memorias3 uninstall
+```
+
+`memorias3-uploader` uses `/opt/memorias3/config.ini` automatically; pass `--config`
+or `--recursive`/`--overwrite`/adjustment options as needed.
+
 ## Service commands
 
 ```bash
@@ -136,6 +150,7 @@ journalctl -u memorias3 -f
   **`http://<hostname>.local/`** (for example `http://raspberrypi.local/`; default
   port 80, no port suffix needed).
   The QR code on the startup banner opens this same URL.
+- **Footer:** shows the installed Memorias3 version next to the copyright/year.
 - **Status:** six status cards in a responsive 3/2/1-column layout (Current photo with
   a compact thumbnail, Slideshow, Photos, Display, Sleep window, Uptime), with equal
   card heights. Clicking the **Current photo** card opens the same photo details modal
@@ -176,6 +191,8 @@ journalctl -u memorias3 -f
 | `/opt/memorias3/README.md` | Installed user guide (copy of this document) |
 | `/opt/memorias3/version.txt` | Installed version (`x.y.z`) |
 | `/opt/memorias3/wheels/` | Installed wheel file (`ukukhumbula-<version>-py3-none-any.whl`) |
+| `/usr/local/lib/memorias3/scripts/` | Installed helper scripts: `installer.sh`, `uninstaller.sh`, `uploader.sh` |
+| `/usr/local/bin/memorias3-{installer,uninstaller,uploader}` | Convenience commands for the helper scripts |
 | `/opt/memorias3/config.ini` | App config: display driver/size/color mode, photo folder, database path, web host/port/hostname, heartbeat LED |
 | `/opt/memorias3/photos/` | Uploaded/display-ready photos |
 | `/opt/memorias3/data/ukukhumbula.db` | Photo metadata and user settings |
@@ -192,9 +209,10 @@ memorias3 restart
 ```
 
 Note: edits to a source checkout's `config.ini` do not change the installed service;
-the installed service always reads `/opt/memorias3/config.ini`. Re-running `install.sh`
-retains your existing `/opt/memorias3/config.ini` completely unchanged (it skips the
-display prompt and does not rewrite any values).
+the installed service always reads `/opt/memorias3/config.ini`. Re-running `installer.sh`
+prompts for the config values again with **your existing `/opt/memorias3/config.ini`
+values pre-filled as defaults** — press Enter to keep each current value, or type a
+new one to change it.
 
 ## Troubleshooting
 
@@ -210,12 +228,13 @@ display prompt and does not rewrite any values).
 
 ## Reinstall and persistence
 
-Re-running the installer (a newer release zip) **preserves your existing
-`/opt/memorias3/config.ini` completely unchanged** (no display prompt, no overwrite),
-along with `photos/`, `data/` (SQLite photo library/settings) and `logs/`. If the
-service is running it is stopped first (releasing the e-Paper GPIO/SPI pins for driver
-verification), then the installer updates the installed app, `.venv`, `.deps`, wheel,
-`version.txt`, and restarts the service.
+Re-running the installer (a newer release zip) keeps your existing
+`/opt/memorias3/config.ini` values by pre-filling them as the prompt defaults (press
+Enter to accept each existing value; type a new value to change it), preserving
+comments and all other settings, along with `photos/`, `data/` (SQLite photo
+library/settings) and `logs/`. If the service is running it is stopped first (releasing
+the e-Paper GPIO/SPI pins for driver verification), then the installer updates the
+installed app, `.venv`, `.deps`, wheel, `version.txt`, and restarts the service.
 
 ## Uninstall
 

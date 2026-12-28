@@ -2,7 +2,7 @@
 
 <p align="center">
   <a href="https://github.com/ujjaldey/Ukukhumbula/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/ujjaldey/Ukukhumbula/ci.yml?branch=develop&label=build" alt="Build passing"></a>
-  <a href="https://github.com/ujjaldey/Ukukhumbula/actions/workflows/ci.yml"><img src="https://img.shields.io/badge/tests-231%20passed-brightgreen" alt="Tests passing"></a>
+  <a href="https://github.com/ujjaldey/Ukukhumbula/actions/workflows/ci.yml"><img src="https://img.shields.io/badge/tests-232%20passed-brightgreen" alt="Tests passing"></a>
   <a href="https://github.com/ujjaldey/Ukukhumbula/actions/workflows/release.yml"><img src="https://img.shields.io/github/actions/workflow/status/ujjaldey/Ukukhumbula/release.yml?label=release%20build" alt="Release build"></a>
   <a href="https://github.com/ujjaldey/Ukukhumbula/releases/latest"><img src="https://img.shields.io/github/v/release/ujjaldey/Ukukhumbula?display_name=tag&label=release" alt="Release tag"></a>
   <a href="https://github.com/ujjaldey/Ukukhumbula/releases"><img src="https://img.shields.io/github/downloads/ujjaldey/Ukukhumbula/total?label=downloads" alt="Release downloads"></a>
@@ -74,8 +74,12 @@ make service-install  # install/update the memorias3 systemd unit
   - Runs lint + tests, builds versioned wheel + Raspberry Pi zip, uploads workflow
     artifacts, and on push creates a GitHub Release tagged with the version, attaching
     both assets and the fresh-Pi installation instructions.
-- **Release zip contents:** `install.sh`, `wheel/ukukhumbula-<version>-...whl`,
-  `memorias3` service CLI, `config.ini`, and `README.md` copied from `USER_GUIDE.md`.
+- **Release zip contents:** `installer.sh`, `wheel/ukukhumbula-<version>-...whl`,
+  `memorias3` service CLI, `config.ini`, `LICENSE`, `README.md` copied from
+  `USER_GUIDE.md`, and `scripts/{installer.sh,uploader.sh,uninstaller.sh}`.
+  Installation copies these helpers to `/usr/local/lib/memorias3/scripts/` and links
+  `memorias3-installer`, `memorias3-uploader`, `memorias3-uninstaller` in
+  `/usr/local/bin/`.
 - **Installer behavior:** styled progress bar/steps (`show_progress`) and colored
   status output; fixes a missing `/etc/hosts` hostname entry first if needed (removes
   the `sudo: unable to resolve host` warning), stops a running `memorias3` service
@@ -94,8 +98,9 @@ make service-install  # install/update the memorias3 systemd unit
   `/opt/memorias3/wheels/`, removes `/tmp/memorias3-installer` when it is not the
   shell's current directory (and instructs `cd - && rm -rf /tmp/memorias3-installer
   memorias3-<version>-rpi.zip` after install), and creates
-  `~/memorias3 -> /opt/memorias3`. Reinstall preserves `config.ini`, `photos/`, `data/`
-  and `logs/`; `memorias3 uninstall [--purge]` is available.
+  `~/memorias3 -> /opt/memorias3`. Reinstall re-prompts config values with existing
+  `config.ini` values pre-filled as defaults (Enter keeps them) and preserves
+  `photos/`, `data/` and `logs/`; `memorias3 uninstall [--purge]` is available.
 - **CI (`.github/workflows/ci.yml`):** lint + pytest on every push/PR, Python 3.14.
 
 ## Project layout
@@ -106,7 +111,7 @@ src/ukukhumbula/     app, CLI, display driver adapter, banner, slideshow, web UI
 assets/fonts/        bundled Alkatra font (+ OFL)
 config.ini           app-level display/slideshow/web/heartbeat config
 deploy/              memorias3 systemd unit template
-packaging/           release-zip install.sh and memorias3 CLI
+packaging/           release-zip installer.sh and memorias3 CLI
 scripts/rpi/         Pi-side scripts used by the remote Makefile workflow
 scripts/             deploy/remote/doctor/package scripts
 tests/               pytest suite (runs locally on macOS/Linux)

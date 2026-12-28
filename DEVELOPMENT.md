@@ -650,8 +650,8 @@ config.ini          app config: [display] driver, width, height, color_mode; [sl
 logs/               runtime running log (git-ignored, not synced)
 scripts/
   deploy.sh         rsync to Pi + bootstrap
-  package_release.sh Build wheel + Raspberry Pi zip package (install.sh, wheel, memorias3 CLI, config.ini)
-  packaging/         install.sh (interactive display prompt + dependency/service install), memorias3 CLI
+  package_release.sh Build wheel + Raspberry Pi zip package (installer.sh, wheel, memorias3 CLI, config.ini)
+  packaging/         installer.sh (interactive display prompt + dependency/service install), memorias3 CLI
   remote.sh         laptop-side commands (run, script, python, install-deps, debug, logs, service-install, ssh, ...)
   doctor.sh         read-only health check (includes e-Paper deps, driver, SPI)
   rpi/              scripts that run on the Pi:
@@ -765,7 +765,7 @@ persisted across restarts.
 - Local: `make package` (or `RELEASE_VERSION=0.0.20 bash scripts/package_release.sh`)
   creates `dist/ukukhumbula-<version>-py3-none-any.whl` and
   `dist/memorias3-<version>-rpi.zip`.
-- The zip contains `install.sh` (prompts for display type, installs apt deps + pinned
+- The zip contains `installer.sh` (prompts for display type, installs apt deps + pinned
   Waveshare driver/decoders + wheel, initializes library, installs/enables
   `memorias3.service` with `CAP_NET_BIND_SERVICE` for ports like 80, preserving an
   existing `/opt/memorias3/config.ini` unchanged on reinstall and

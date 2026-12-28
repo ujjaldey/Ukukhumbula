@@ -370,7 +370,7 @@ All development code must follow these rules (tracked as `R-CODE-1..5` in
   prints interpreter.
 - `scripts/rpi/install-service.sh` — renders/installs `deploy/memorias3.service`.
 - `deploy/memorias3.service` — systemd template (`Type=simple`, `Restart=on-failure`).
-- `packaging/install.sh` + `packaging/memorias3` — release zip installer (prompts
+- `packaging/installer.sh` + `packaging/memorias3` — release zip installer (prompts
   display type, installs deps/wheel, enables `memorias3.service`, installs service
   control CLI `memorias3 start|stop|restart|status|logs`).
 - `scripts/package_release.sh` — builds wheel (`uv build --wheel`) + zip package.
@@ -651,7 +651,7 @@ All development code must follow these rules (tracked as `R-CODE-1..5` in
 - **2026-12-26 — CI + release package + memorias3 service (uncommitted):** CI runs lint
   + pytest on every push/PR (Python 3.14 single version). Added `release.yml` for
   `release/**` push/PR building wheel + `memorias3-<version>-rpi.zip` artifacts via
-  `scripts/package_release.sh`; zip contains `install.sh` (display-type prompt, apt +
+  `scripts/package_release.sh`; zip contains `installer.sh` (display-type prompt, apt +
   pinned Waveshare/decoders + wheel, library init, systemd install), `memorias3` CLI
   (`start|stop|restart|status|logs|enable|disable`), `config.ini`, wheel, README. Wheel
   now bundles Alkatra fonts via hatchling force-include and banner resolves packaged
@@ -732,11 +732,11 @@ All development code must follow these rules (tracked as `R-CODE-1..5` in
   `Displaying · next in <duration>` with 1 s local tick and 3 s periodic status/photo
   refresh; shared `formatCountdownDuration` with Favorites-only; paused freezes as
   `Displaying · next in ...`. **229 tests pass**, lint clean.
-- **2026-12-26 — installer cwd cleanup fix (uncommitted):** `install.sh` no longer
+- **2026-12-26 — installer cwd cleanup fix (uncommitted):** `installer.sh` no longer
   deletes the extracted `/tmp/memorias3-installer` directory when the user's shell is
   inside it (prevents `shell-init: error retrieving current directory: getcwd` after
   install); keeps it and prints the cleanup. Docs/release notes `cd` into the extracted
-  folder, run `bash install.sh`, then `cd -` and delete temporary files:
+  folder, run `bash installer.sh`, then `cd -` and delete temporary files:
   `rm -rf /tmp/memorias3-installer memorias3-<version>-rpi.zip`; if the folder still
   exists it can be safely deleted along with the versioned downloaded zip (no
   `/tmp/memorias3-rpi.zip`).
@@ -771,7 +771,7 @@ All development code must follow these rules (tracked as `R-CODE-1..5` in
   now uses explicit responsive columns 3 (mobile) / 4 (>=576px) / 6 (>=992px); page size
   default and API max clamp both 60 (`DEFAULT_PHOTOS_PAGE_SIZE`/`MAX_PHOTOS_PAGE_SIZE`)
   with existing pagination controls. Docs/tests updated. **230 tests pass**, lint clean.
-- **2026-12-26 — installer stops running service first (uncommitted):** `install.sh`
+- **2026-12-26 — installer stops running service first (uncommitted):** `installer.sh`
   stops active `memorias3.service` before installation so GPIO/SPI pins are released
   before importing the Waveshare driver for verification (prevents `lgpio.error: 'GPIO
   busy'` during reinstall). Docs/tests updated.
@@ -826,13 +826,13 @@ All development code must follow these rules (tracked as `R-CODE-1..5` in
   current-photo thumbnail increased to 92px to better fill the card height.
 - **2026-12-26 — Reorder last status cards (uncommitted):** Final order is Current
   photo, Slideshow, Photos, Display, Sleep window, Uptime.
-- **2026-12-28 — installer /etc/hosts hostname fix (uncommitted):** `install.sh` ensures
+- **2026-12-28 — installer /etc/hosts hostname fix (uncommitted):** `installer.sh` ensures
   the current hostname resolves via `/etc/hosts` (`127.0.1.1 <hostname>`, replacing
   any stale `127.0.1.1` line) before any sudo steps, preventing
   `sudo: unable to resolve host <hostname>: Name or service not known` on fresh
   installs. Docs/tests updated.
 - **2026-12-28 — avoid full Waveshare repo clone in installers (uncommitted):**
-  `packaging/install.sh` and `scripts/rpi/install-deps.sh` now download only the pinned
+  `packaging/installer.sh` and `scripts/rpi/install-deps.sh` now download only the pinned
   `waveshare_epd` files (`__init__.py`, `epdconfig.py`, selected driver module) from
   `raw.githubusercontent.com/waveshareteam/e-Paper/<ref>/RaspberryPi_JetsonNano/python/lib/waveshare_epd`
   into `.deps/` instead of `pip install git+https://github.com/waveshare/e-Paper.git`,
@@ -858,3 +858,39 @@ All development code must follow these rules (tracked as `R-CODE-1..5` in
   and install optional `pillow-heif`/`rawpy` with `--only-binary=:all:`, best-effort:
   unavailable platform/Python wheels are skipped with a clean message instead of
   failing; `install-deps` verification treats optional imports as optional.
+- **2026-12-28 — install scripts folder (uncommitted):** Release zip now includes
+  `scripts/{upload-photos.sh,uninstall.sh}`; installer copies these plus
+  `installer.sh`, `memorias3`, config template and docs into `/opt/memorias3/scripts/`
+  (chmod +x). Installed `installer.sh` falls back to `/opt/memorias3/wheels/` for the
+  wheel so it works as reinstall/repair; `upload-photos.sh` uses installed venv,
+  `.deps` and `/opt/memorias3/config.ini` via `UKK_CONFIG`; `uninstall.sh` delegates to
+  `memorias3 uninstall`. Docs/tests updated.
+- **2026-12-28 — scripts outside /opt (uncommitted):** Installed helper scripts moved
+  to `/usr/local/lib/memorias3/scripts/` (not `/opt`) with PATH commands
+  `/usr/local/bin/memorias3-upload`, `memorias3-install`, `memorias3-uninstall`;
+  uninstall removes scripts/commands; installer cleans legacy `/opt/memorias3/scripts`.
+  `upload-photos.sh` uses `MEMORIAS3_DIR` default `/opt/memorias3`; installed
+  `installer.sh` finds wheel in `$INSTALL_DIR/wheels`.
+- **2026-12-28 — rename installed scripts (uncommitted):** Installed scripts are now
+  `/usr/local/lib/memorias3/scripts/installer.sh`, `uploader.sh`, `uninstaller.sh`
+  with PATH links `memorias3-installer`, `memorias3-uploader`, `memorias3-uninstaller`;
+  release zip `scripts/` includes all three; old names cleaned on install/uninstall.
+- **2026-12-28 — reinstall prompts use existing config defaults (uncommitted):**
+  Installer reads all existing `config.ini` values and pre-fills them as prompt defaults
+  (display menu choice derived from existing driver/size, color/web/heartbeat/pin/paths),
+  pressing Enter keeps each existing value; writes changes into existing config
+  preserving comments. Fresh install keeps standard defaults.
+- **2026-12-28 — web footer version (uncommitted):** `/api/status` adds `version` from
+  installed wheel metadata (`importlib.metadata`, fallback `__version__`); web UI
+  footer renders `· v<version>` via `renderFooterVersion`.
+- **2026-12-28 — banner version last line (uncommitted):** `render_banner` draws a
+  small regular-weight `v<app_version>` line as the last text below the attribution
+  lines (above bottom stripe), with attribution shifted up to make room; `app_version()`
+  helper in package __init__ reads wheel metadata fallback `__version__`; web footer
+  uses same helper. Tests updated. **232 tests pass**, lint clean.
+- **2026-12-28 — uniform installer/uploader/uninstaller naming (uncommitted):**
+  User-facing names are now consistently `installer.sh`, `uploader.sh`,
+  `uninstaller.sh` (root release installer renamed `install.sh` -> `installer.sh`,
+  source `packaging/installer.sh`), with PATH commands `memorias3-installer`,
+  `memorias3-uploader`, `memorias3-uninstaller`; installed under
+  `/usr/local/lib/memorias3/scripts/`. Docs/release notes/tests updated.

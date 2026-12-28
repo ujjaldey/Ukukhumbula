@@ -13,6 +13,7 @@ from typing import Any
 import qrcode
 from PIL import Image, ImageDraw, ImageFont
 
+from . import app_version
 from .config import DisplayConfig
 from .display import Display
 
@@ -193,10 +194,12 @@ def render_banner(
     *,
     qr_data: str,
     title: str = BANNER_TITLE,
+    version: str | None = None,
 ) -> Image.Image:
     """Render the centred single-column banner in the panel's palette colours.
 
-    Order: header ("Memorias 3") -> QR code -> attribution lines at the bottom.
+    Order: header ("Memorias 3") -> QR code -> attribution lines -> version line.
+    Pass `version=""` to omit the version line (defaults to installed app version).
     """
     width, height = size
     if width <= 0 or height <= 0:
@@ -231,10 +234,17 @@ def render_banner(
     #    ("Designed and Built by Ujjal Dey." with Ujjal Dey bold) at a smaller size.
     line1_size = _fit_rich_size(SUBTITLE_FIRST, inner_width, int(height * 0.043))
     line2_size = _fit_rich_size(SUBTITLE_SECOND, inner_width, max(8, int(line1_size * 0.74)))
-    line2_y = height - stripe_height - max(10, int(height * 0.04))
+    version_text = version if version is not None else app_version()
+    version_size = max(7, int(line2_size * 0.62))
+    version_y = height - stripe_height - max(10, int(height * 0.04))
+    line2_y = version_y - int((line2_size + version_size) * 0.65) if version_text else version_y
     line1_y = line2_y - int((line1_size + line2_size) * 0.68)
     _draw_rich_line(draw, center_x, line1_y, SUBTITLE_FIRST, line1_size, BLACK)
     _draw_rich_line(draw, center_x, line2_y, SUBTITLE_SECOND, line2_size, BLACK)
+    if version_text:
+        version_label = f"v{version_text}"
+        version_font = _fit_font(version_label, inner_width, version_size, NORMAL_WEIGHT)
+        _draw_centered(draw, center_x, version_y, version_label, version_font, BLACK)
 
     return image
 

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Memorias3 (Ukukhumbula) Raspberry Pi installer.
-# Extract the release zip and run:  bash install.sh
+# Extract the release zip and run:  bash installer.sh
 # Installs all dependencies (apt + Waveshare driver + decoders + wheel),
 # initializes the photo library, installs the systemd service (memorias3),
 # enables auto-start on boot and starts it. Also installs the `memorias3`
@@ -74,7 +74,11 @@ run_as_user() {
 
 WHEEL="$(find "$SCRIPT_DIR/wheel" -maxdepth 1 -name 'ukukhumbula-*.whl' -print -quit 2>/dev/null || true)"
 if [[ -z "$WHEEL" || ! -f "$WHEEL" ]]; then
-  fail "wheel not found under $SCRIPT_DIR/wheel"
+  # Installed layout: /usr/local/lib/memorias3/scripts/installer.sh -> /opt/memorias3/wheels/
+  WHEEL="$(find "$INSTALL_DIR/wheels" -maxdepth 1 -name 'ukukhumbula-*.whl' -print -quit 2>/dev/null || true)"
+fi
+if [[ -z "$WHEEL" || ! -f "$WHEEL" ]]; then
+  fail "wheel not found under $SCRIPT_DIR/wheel or $INSTALL_DIR/wheels"
   exit 1
 fi
 WHEEL_VERSION="$(basename "$WHEEL" | sed -E 's/^ukukhumbula-([^-]+)-.*/\1/')"
@@ -119,112 +123,164 @@ config_value() {
   sed -n "/^\[${section}\]/,/^\[/s/^${key}[[:space:]]*=[[:space:]]*//p" "$file" | head -n1 | tr -d '[:space:]'
 }
 
+DEFAULT_DRIVER="epd7in3e"
+DEFAULT_WIDTH="800"
+DEFAULT_HEIGHT="480"
+DEFAULT_DISPLAY_CHOICE="1"
+DEFAULT_COLOR_MODE="auto"
+DEFAULT_WEB_HOST="0.0.0.0"
+DEFAULT_WEB_PORT="80"
+DEFAULT_WEB_HOSTNAME=""
+DEFAULT_HEARTBEAT_ANSWER="Y"
+DEFAULT_HEARTBEAT_PIN="22"
+DEFAULT_PHOTOS_DIR="photos"
+DEFAULT_DB_PATH="data/ukukhumbula.db"
 CONFIG_EXISTS=0
-if [[ -f "$INSTALL_DIR/config.ini" ]]; then
+CONFIG_FILE="$INSTALL_DIR/config.ini"
+if [[ -f "$CONFIG_FILE" ]]; then
   CONFIG_EXISTS=1
-  DRIVER="$(config_value display driver "$INSTALL_DIR/config.ini")"
-  WIDTH="$(config_value display width "$INSTALL_DIR/config.ini")"
-  HEIGHT="$(config_value display height "$INSTALL_DIR/config.ini")"
-  if [[ -z "$DRIVER" || -z "$WIDTH" || -z "$HEIGHT" ]]; then
-    fail "Existing $INSTALL_DIR/config.ini is missing [display] driver/width/height"
+  DEFAULT_DRIVER="$(config_value display driver "$CONFIG_FILE")"
+  DEFAULT_WIDTH="$(config_value display width "$CONFIG_FILE")"
+  DEFAULT_HEIGHT="$(config_value display height "$CONFIG_FILE")"
+  if [[ -z "$DEFAULT_DRIVER" || -z "$DEFAULT_WIDTH" || -z "$DEFAULT_HEIGHT" ]]; then
+    fail "Existing $CONFIG_FILE is missing [display] driver/width/height"
     exit 2
   fi
-  ok "Existing config.ini found; keeping it unchanged ($DRIVER ${WIDTH}x${HEIGHT})"
-else
-  printf '\n%sDevice configuration%s %s(press Enter to accept defaults)%s\n' \
-    "$BOLD" "$RESET" "$DIM" "$RESET"
-  echo "  Select your Waveshare e-Paper display type:"
-  echo "    1) 7.3inch e-Paper (E)               epd7in3e     800x480  [default]"
-  echo "    2) 5.65inch e-Paper Module (F)       epd5in65f    600x448"
-  echo "    3) 7.5inch e-Paper (V2)              epd7in5_V2   800x480"
-  echo "    4) 7.5inch e-Paper (B) V2            epd7in5b_V2  800x480"
-  echo "    5) 2.13inch e-Paper (V3)             epd2in13_V3  122x250"
-  echo "    6) Custom Waveshare driver"
-  read -rp "  ${CYAN}?${RESET} Display type [1]: " DISPLAY_CHOICE || DISPLAY_CHOICE=""
-  DISPLAY_CHOICE="${DISPLAY_CHOICE:-1}"
-  case "$DISPLAY_CHOICE" in
-    1) DRIVER="epd7in3e"; WIDTH=800; HEIGHT=480 ;;
-    2) DRIVER="epd5in65f"; WIDTH=600; HEIGHT=448 ;;
-    3) DRIVER="epd7in5_V2"; WIDTH=800; HEIGHT=480 ;;
-    4) DRIVER="epd7in5b_V2"; WIDTH=800; HEIGHT=480 ;;
-    5) DRIVER="epd2in13_V3"; WIDTH=122; HEIGHT=250 ;;
-    6)
-      prompt "Waveshare driver module name" "epd7in3e" DRIVER
-      prompt "Panel width in pixels" "800" WIDTH
-      prompt "Panel height in pixels" "480" HEIGHT
-      ;;
-    *) fail "Invalid display selection: $DISPLAY_CHOICE"; exit 2 ;;
+  existing_color="$(config_value display color_mode "$CONFIG_FILE")"
+  DEFAULT_COLOR_MODE="${existing_color:-auto}"
+  existing_web_host="$(config_value web host "$CONFIG_FILE")"
+  DEFAULT_WEB_HOST="${existing_web_host:-0.0.0.0}"
+  existing_web_port="$(config_value web port "$CONFIG_FILE")"
+  DEFAULT_WEB_PORT="${existing_web_port:-80}"
+  DEFAULT_WEB_HOSTNAME="$(config_value web hostname "$CONFIG_FILE")"
+  existing_hb="$(config_value heartbeat enabled "$CONFIG_FILE")"
+  case "${existing_hb,,}" in
+    false|0|no|off) DEFAULT_HEARTBEAT_ANSWER="n" ;;
+    *) DEFAULT_HEARTBEAT_ANSWER="Y" ;;
   esac
-  if [[ ! "$DRIVER" =~ ^[A-Za-z0-9_]+$ || ! "$WIDTH" =~ ^[0-9]+$ || ! "$HEIGHT" =~ ^[0-9]+$ ]]; then
-    fail "Invalid display driver/size"
-    exit 2
-  fi
-
-  while true; do
-    prompt "Display color mode (auto/mono/bwr/color/gray4)" "auto" COLOR_MODE
-    COLOR_MODE="${COLOR_MODE,,}"
-    case "$COLOR_MODE" in
-      auto|mono|bwr|color|gray4) break ;;
-      *) fail "Color mode must be auto, mono, bwr, color or gray4" ;;
-    esac
-  done
-
-  while true; do
-    prompt "Web UI bind host" "0.0.0.0" WEB_HOST
-    [[ -n "$WEB_HOST" ]] && break
-    fail "Web UI bind host must not be empty"
-  done
-
-  while true; do
-    prompt "Web UI port" "80" WEB_PORT
-    if [[ "$WEB_PORT" =~ ^(0|[1-9][0-9]*)$ ]] && ((WEB_PORT >= 1 && WEB_PORT <= 65535)); then
-      break
-    fi
-    fail "Port must be an integer between 1 and 65535"
-  done
-
-  while true; do
-    read -rp "  ${CYAN}?${RESET} Web UI hostname [blank = auto: $(hostname).local]: " WEB_HOSTNAME || WEB_HOSTNAME=""
-    WEB_HOSTNAME="$(printf '%s' "$WEB_HOSTNAME" | tr -d '[:space:]')"
-    if [[ -z "$WEB_HOSTNAME" || "$WEB_HOSTNAME" =~ ^[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?$ ]]; then
-      break
-    fi
-    fail "Hostname must be a plain hostname like my-pi.local (no scheme/port)"
-  done
-
-  while true; do
-    prompt "Enable heartbeat status LED? (y/n)" "Y" HEARTBEAT_ANSWER
-    case "${HEARTBEAT_ANSWER,,}" in
-      ""|y|yes|1|true|on) HEARTBEAT_ENABLED="true"; break ;;
-      n|no|0|false|off) HEARTBEAT_ENABLED="false"; break ;;
-      *) fail "Please answer Y or n" ;;
-    esac
-  done
-  HEARTBEAT_PIN="22"
-  if [[ "$HEARTBEAT_ENABLED" == "true" ]]; then
-    while true; do
-      prompt "Heartbeat LED GPIO pin (BCM)" "22" HEARTBEAT_PIN
-      if [[ "$HEARTBEAT_PIN" =~ ^(0|[1-9][0-9]*)$ ]] \
-          && ((HEARTBEAT_PIN >= 0 && HEARTBEAT_PIN <= 27)) \
-          && [[ " 8 10 11 17 18 24 25 " != *" $HEARTBEAT_PIN "* ]]; then
-        break
-      fi
-      fail "Pin must be 0-27 and not a display pin (8, 10, 11, 17, 18, 24, 25)"
-    done
-  fi
-
-  while true; do
-    prompt "Photos folder" "photos" PHOTOS_DIR
-    [[ -n "$PHOTOS_DIR" ]] && break
-    fail "Photos folder must not be empty"
-  done
-  while true; do
-    prompt "Database path" "data/ukukhumbula.db" DB_PATH
-    [[ -n "$DB_PATH" ]] && break
-    fail "Database path must not be empty"
-  done
-  printf '\n'
+  existing_pin="$(config_value heartbeat pin "$CONFIG_FILE")"
+  DEFAULT_HEARTBEAT_PIN="${existing_pin:-22}"
+  existing_photos="$(config_value slideshow photos_dir "$CONFIG_FILE")"
+  DEFAULT_PHOTOS_DIR="${existing_photos:-photos}"
+  existing_db="$(config_value slideshow db_path "$CONFIG_FILE")"
+  DEFAULT_DB_PATH="${existing_db:-data/ukukhumbula.db}"
+  case "$DEFAULT_DRIVER:$DEFAULT_WIDTH:$DEFAULT_HEIGHT" in
+    epd7in3e:800:480) DEFAULT_DISPLAY_CHOICE="1" ;;
+    epd5in65f:600:448) DEFAULT_DISPLAY_CHOICE="2" ;;
+    epd7in5_V2:800:480) DEFAULT_DISPLAY_CHOICE="3" ;;
+    epd7in5b_V2:800:480) DEFAULT_DISPLAY_CHOICE="4" ;;
+    epd2in13_V3:122:250) DEFAULT_DISPLAY_CHOICE="5" ;;
+    *) DEFAULT_DISPLAY_CHOICE="6" ;;
+  esac
+  ok "Existing config.ini found; values pre-filled as defaults ($DEFAULT_DRIVER ${DEFAULT_WIDTH}x${DEFAULT_HEIGHT})"
 fi
+
+printf '\n%sDevice configuration%s %s(press Enter to accept defaults)%s\n' \
+  "$BOLD" "$RESET" "$DIM" "$RESET"
+echo "  Select your Waveshare e-Paper display type:"
+echo "    1) 7.3inch e-Paper (E)               epd7in3e     800x480  [default]"
+echo "    2) 5.65inch e-Paper Module (F)       epd5in65f    600x448"
+echo "    3) 7.5inch e-Paper (V2)              epd7in5_V2   800x480"
+echo "    4) 7.5inch e-Paper (B) V2            epd7in5b_V2  800x480"
+echo "    5) 2.13inch e-Paper (V3)             epd2in13_V3  122x250"
+echo "    6) Custom Waveshare driver"
+if [[ "$DEFAULT_DISPLAY_CHOICE" == "6" ]]; then
+  DISPLAY_DEFAULT_LABEL="6 = custom: $DEFAULT_DRIVER ${DEFAULT_WIDTH}x${DEFAULT_HEIGHT}"
+else
+  DISPLAY_DEFAULT_LABEL="$DEFAULT_DISPLAY_CHOICE = $DEFAULT_DRIVER ${DEFAULT_WIDTH}x${DEFAULT_HEIGHT}"
+fi
+read -rp "  ${CYAN}?${RESET} Display type [$DISPLAY_DEFAULT_LABEL]: " DISPLAY_CHOICE || DISPLAY_CHOICE=""
+DISPLAY_CHOICE="${DISPLAY_CHOICE:-$DEFAULT_DISPLAY_CHOICE}"
+case "$DISPLAY_CHOICE" in
+  1) DRIVER="epd7in3e"; WIDTH=800; HEIGHT=480 ;;
+  2) DRIVER="epd5in65f"; WIDTH=600; HEIGHT=448 ;;
+  3) DRIVER="epd7in5_V2"; WIDTH=800; HEIGHT=480 ;;
+  4) DRIVER="epd7in5b_V2"; WIDTH=800; HEIGHT=480 ;;
+  5) DRIVER="epd2in13_V3"; WIDTH=122; HEIGHT=250 ;;
+  6)
+    prompt "Waveshare driver module name" "$DEFAULT_DRIVER" DRIVER
+    prompt "Panel width in pixels" "$DEFAULT_WIDTH" WIDTH
+    prompt "Panel height in pixels" "$DEFAULT_HEIGHT" HEIGHT
+    ;;
+  *) fail "Invalid display selection: $DISPLAY_CHOICE"; exit 2 ;;
+esac
+if [[ ! "$DRIVER" =~ ^[A-Za-z0-9_]+$ || ! "$WIDTH" =~ ^[0-9]+$ || ! "$HEIGHT" =~ ^[0-9]+$ ]]; then
+  fail "Invalid display driver/size"
+  exit 2
+fi
+
+while true; do
+  prompt "Display color mode (auto/mono/bwr/color/gray4)" "$DEFAULT_COLOR_MODE" COLOR_MODE
+  COLOR_MODE="${COLOR_MODE,,}"
+  case "$COLOR_MODE" in
+    auto|mono|bwr|color|gray4) break ;;
+    *) fail "Color mode must be auto, mono, bwr, color or gray4" ;;
+  esac
+done
+
+while true; do
+  prompt "Web UI bind host" "$DEFAULT_WEB_HOST" WEB_HOST
+  [[ -n "$WEB_HOST" ]] && break
+  fail "Web UI bind host must not be empty"
+done
+
+while true; do
+  prompt "Web UI port" "$DEFAULT_WEB_PORT" WEB_PORT
+  if [[ "$WEB_PORT" =~ ^(0|[1-9][0-9]*)$ ]] && ((WEB_PORT >= 1 && WEB_PORT <= 65535)); then
+    break
+  fi
+  fail "Port must be an integer between 1 and 65535"
+done
+
+while true; do
+  if [[ -n "$DEFAULT_WEB_HOSTNAME" ]]; then
+    read -rp "  ${CYAN}?${RESET} Web UI hostname [$DEFAULT_WEB_HOSTNAME, 'auto' = blank]: " WEB_HOSTNAME || WEB_HOSTNAME=""
+    case "$WEB_HOSTNAME" in
+      "") WEB_HOSTNAME="$DEFAULT_WEB_HOSTNAME" ;;
+      auto|AUTO) WEB_HOSTNAME="" ;;
+    esac
+  else
+    read -rp "  ${CYAN}?${RESET} Web UI hostname [blank = auto: $(hostname).local]: " WEB_HOSTNAME || WEB_HOSTNAME=""
+  fi
+  WEB_HOSTNAME="$(printf '%s' "$WEB_HOSTNAME" | tr -d '[:space:]')"
+  if [[ -z "$WEB_HOSTNAME" || "$WEB_HOSTNAME" =~ ^[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?$ ]]; then
+    break
+  fi
+  fail "Hostname must be a plain hostname like my-pi.local (no scheme/port)"
+done
+
+while true; do
+  prompt "Enable heartbeat status LED? (y/n)" "$DEFAULT_HEARTBEAT_ANSWER" HEARTBEAT_ANSWER
+  case "${HEARTBEAT_ANSWER,,}" in
+    ""|y|yes|1|true|on) HEARTBEAT_ENABLED="true"; break ;;
+    n|no|0|false|off) HEARTBEAT_ENABLED="false"; break ;;
+    *) fail "Please answer Y or n" ;;
+  esac
+done
+HEARTBEAT_PIN="$DEFAULT_HEARTBEAT_PIN"
+if [[ "$HEARTBEAT_ENABLED" == "true" ]]; then
+  while true; do
+    prompt "Heartbeat LED GPIO pin (BCM)" "$DEFAULT_HEARTBEAT_PIN" HEARTBEAT_PIN
+    if [[ "$HEARTBEAT_PIN" =~ ^(0|[1-9][0-9]*)$ ]] \
+        && ((HEARTBEAT_PIN >= 0 && HEARTBEAT_PIN <= 27)) \
+        && [[ " 8 10 11 17 18 24 25 " != *" $HEARTBEAT_PIN "* ]]; then
+      break
+    fi
+    fail "Pin must be 0-27 and not a display pin (8, 10, 11, 17, 18, 24, 25)"
+  done
+fi
+
+while true; do
+  prompt "Photos folder" "$DEFAULT_PHOTOS_DIR" PHOTOS_DIR
+  [[ -n "$PHOTOS_DIR" ]] && break
+  fail "Photos folder must not be empty"
+done
+while true; do
+  prompt "Database path" "$DEFAULT_DB_PATH" DB_PATH
+  [[ -n "$DB_PATH" ]] && break
+  fail "Database path must not be empty"
+done
+printf '\n'
 
 # ---------------------------------------------------------------------------
 # Step 2: System packages
@@ -282,7 +338,41 @@ fi
 if [[ -f "$SCRIPT_DIR/LICENSE" ]]; then
   run_as_user cp -f "$SCRIPT_DIR/LICENSE" "$INSTALL_DIR/LICENSE"
 fi
-ok "Application files installed"
+# Install helper scripts outside /opt under /usr/local, with commands on PATH.
+SCRIPTS_DIR="/usr/local/lib/memorias3/scripts"
+sudo rm -rf "$INSTALL_DIR/scripts"  # remove legacy copies from older installs
+sudo mkdir -p "$SCRIPTS_DIR"
+INSTALLER_SRC="$SCRIPT_DIR/installer.sh"
+if [[ ! -f "$INSTALLER_SRC" ]]; then
+  INSTALLER_SRC="$SCRIPT_DIR/scripts/installer.sh"
+fi
+UPLOADER_SRC="$SCRIPT_DIR/scripts/uploader.sh"
+if [[ ! -f "$UPLOADER_SRC" ]]; then
+  UPLOADER_SRC="$SCRIPT_DIR/uploader.sh"
+fi
+UNINSTALLER_SRC="$SCRIPT_DIR/scripts/uninstaller.sh"
+if [[ ! -f "$UNINSTALLER_SRC" ]]; then
+  UNINSTALLER_SRC="$SCRIPT_DIR/uninstaller.sh"
+fi
+sudo install -m 0755 "$INSTALLER_SRC" "$SCRIPTS_DIR/installer.sh"
+sudo install -m 0755 "$SCRIPT_DIR/memorias3" "$SCRIPTS_DIR/memorias3"
+sudo install -m 0644 "$SCRIPT_DIR/config.ini" "$SCRIPTS_DIR/config.ini"
+if [[ -f "$SCRIPT_DIR/README.md" ]]; then
+  sudo install -m 0644 "$SCRIPT_DIR/README.md" "$SCRIPTS_DIR/README.md"
+fi
+if [[ -f "$SCRIPT_DIR/LICENSE" ]]; then
+  sudo install -m 0644 "$SCRIPT_DIR/LICENSE" "$SCRIPTS_DIR/LICENSE"
+fi
+if [[ -f "$UPLOADER_SRC" ]]; then
+  sudo install -m 0755 "$UPLOADER_SRC" "$SCRIPTS_DIR/uploader.sh"
+fi
+if [[ -f "$UNINSTALLER_SRC" ]]; then
+  sudo install -m 0755 "$UNINSTALLER_SRC" "$SCRIPTS_DIR/uninstaller.sh"
+fi
+sudo ln -sfn "$SCRIPTS_DIR/uploader.sh" /usr/local/bin/memorias3-uploader
+sudo ln -sfn "$SCRIPTS_DIR/installer.sh" /usr/local/bin/memorias3-installer
+sudo ln -sfn "$SCRIPTS_DIR/uninstaller.sh" /usr/local/bin/memorias3-uninstaller
+ok "Scripts installed ($SCRIPTS_DIR; commands: memorias3-installer|uploader|uninstaller)"
 
 # ---------------------------------------------------------------------------
 # Step 5: Waveshare driver + Python dependencies
@@ -353,16 +443,14 @@ install_python_deps
 # Step 6: Configuration
 # ---------------------------------------------------------------------------
 show_progress "Configuration"
-if [[ "$CONFIG_EXISTS" -eq 1 ]]; then
-  echo "==> Existing config.ini found; retaining it unchanged"
-  info "Keeping existing $INSTALL_DIR/config.ini unchanged"
-else
+if [[ "$CONFIG_EXISTS" -eq 0 ]]; then
   run_as_user cp "$SCRIPT_DIR/config.ini" "$INSTALL_DIR/config.ini"
-  run_as_user "$VENV_PY" - "$INSTALL_DIR/config.ini" \
-    "$DRIVER" "$WIDTH" "$HEIGHT" "$COLOR_MODE" \
-    "$WEB_HOST" "$WEB_PORT" "$WEB_HOSTNAME" \
-    "$HEARTBEAT_ENABLED" "$HEARTBEAT_PIN" \
-    "$PHOTOS_DIR" "$DB_PATH" <<'PY'
+fi
+run_as_user "$VENV_PY" - "$INSTALL_DIR/config.ini" \
+  "$DRIVER" "$WIDTH" "$HEIGHT" "$COLOR_MODE" \
+  "$WEB_HOST" "$WEB_PORT" "$WEB_HOSTNAME" \
+  "$HEARTBEAT_ENABLED" "$HEARTBEAT_PIN" \
+  "$PHOTOS_DIR" "$DB_PATH" <<'PY'
 import re
 import sys
 from pathlib import Path
@@ -395,7 +483,11 @@ for index, line in enumerate(lines):
             lines[index] = f"{key} = {value}"
 path.write_text("\n".join(lines) + "\n", encoding="utf-8")
 PY
+if [[ "$CONFIG_EXISTS" -eq 0 ]]; then
   ok "Created $INSTALL_DIR/config.ini"
+else
+  echo "==> Existing config.ini found; retaining your values unless changed"
+  ok "Updated existing $INSTALL_DIR/config.ini from your choices"
 fi
 
 # ---------------------------------------------------------------------------
@@ -488,7 +580,7 @@ LINK_PATH="$RUN_HOME/memorias3"
 CURRENT_DIR="$(pwd -P 2>/dev/null || pwd)"
 EXTRACT_DIR_REAL="$(cd "$EXTRACT_DIR" 2>/dev/null && pwd -P || printf '%s' "$EXTRACT_DIR")"
 if [[ "$EXTRACT_DIR" != "/" && "$EXTRACT_DIR" != "$RUN_HOME" && "$EXTRACT_DIR" != "$INSTALL_DIR" \
-      && -f "$EXTRACT_DIR/install.sh" && -d "$EXTRACT_DIR/wheel" ]]; then
+      && -f "$EXTRACT_DIR/installer.sh" && -d "$EXTRACT_DIR/wheel" ]]; then
   if [[ "$CURRENT_DIR" == "$EXTRACT_DIR_REAL" || "$CURRENT_DIR" == "$EXTRACT_DIR_REAL/"* ]]; then
     info "Extracted installer folder is your current directory; keeping it: $EXTRACT_DIR"
     info "Run 'cd -' and then: rm -rf -- $EXTRACT_DIR memorias3-$WHEEL_VERSION-rpi.zip"

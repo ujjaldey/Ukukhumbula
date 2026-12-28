@@ -27,6 +27,7 @@ from urllib.parse import parse_qs, urlsplit
 
 from PIL import Image, ImageOps
 
+from . import app_version
 from .config import Config
 from .photo_history import PhotoHistory
 from .photo_library import (
@@ -214,6 +215,11 @@ class WebServer:
     def uptime_seconds(self) -> int:
         """Seconds since the application web server started."""
         return max(0, int(time.monotonic() - self._started_at))
+
+    @property
+    def version(self) -> str:
+        """Installed application version (wheel metadata, fallback to package constant)."""
+        return app_version()
 
     @property
     def port(self) -> int:
@@ -645,6 +651,7 @@ class WebRequestHandler(BaseHTTPRequestHandler):
                 "color_mode": self.app.config.display.color_mode,
             },
             "web": {"url": self.app.url},
+            "version": self.app.version,
             "uptime_seconds": self.app.uptime_seconds,
             "slideshow": self.app.control.status(),
             "sleep": {
