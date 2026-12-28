@@ -1,9 +1,10 @@
 """Generic photo uploader/import service (reusable by the CLI and a future web app).
 
 Classes are independent of argparse and the filesystem UI: `PhotoUploader` accepts a
-source directory/file path, raw bytes or a Pillow image, converts each photo to the
-configured e-Paper display's resolution/palette with optional adjustments, writes a
-PNG into the slideshow `photos/` folder and inserts its metadata row in SQLite.
+source directory/file path, raw bytes or a Pillow image, center-crops/resizes each
+photo to the configured e-Paper display resolution, applies optional adjustments and
+writes a full-colour JPEG into the slideshow `photos/` folder with its metadata row
+in SQLite. The panel driver quantizes to its own ink palette at display time.
 """
 
 from __future__ import annotations
@@ -18,6 +19,8 @@ import signal
 import subprocess
 import sys
 import tempfile
+import threading
+import time
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from enum import Enum
@@ -27,15 +30,7 @@ from typing import BinaryIO
 from PIL import Image, ImageEnhance, ImageOps, UnidentifiedImageError
 
 from .config import Config, DisplayConfig
-from .epaper import (
-    DEFAULT_DITHER,
-    SEVEN_COLOR_PALETTE,
-    SIX_COLOR_PALETTE,
-    icc_to_srgb,
-    normalize_dither,
-    quantize_to_device_palette,
-    quantize_to_palette,
-)
+from .epaper import SEVEN_COLOR_PALETTE, SIX_COLOR_PALETTE, icc_to_srgb
 from .panel import BWR_PALETTE as _PANEL_BWR_PALETTE
 from .panel import inspect_driver
 from .photo_library import (
@@ -121,6 +116,14 @@ class VerticalPhotoError(UploadError):
     """A portrait/vertical source photo was intentionally skipped."""
 
 
+class ImageTooSmallError(UploadError):
+    """A source photo smaller than the panel in both dimensions was skipped."""
+
+
+class UploadInterrupted(UploadError):
+    """The upload batch was interrupted by SIGINT/SIGTERM or a stop event."""
+
+
 class DisplayFormat(str, Enum):
     """Target image format derived from the configured display's colour mode."""
 
@@ -135,12 +138,12 @@ class DisplayFormat(str, Enum):
 
 @dataclass(frozen=True)
 class ImageAdjustments:
-    """User-tunable image enhancements applied before saving for the display."""
+    """Pillow enhancement factors: 1.0 = unchanged, 1.1 = +10%, 0.9 = -10%."""
 
-    brightness: float = 1.0
-    contrast: float = 1.0
-    sharpness: float = 1.0
-    saturation: float = 1.0
+    brightness: float = 1.10
+    contrast: float = 1.20
+    sharpness: float = 1.30
+    saturation: float = 1.30
 
     def validate(self) -> None:
         """Raise ValueError unless all factors are finite and >= 0."""
@@ -150,7 +153,12 @@ class ImageAdjustments:
                 raise ValueError(f"{name} must be a finite number >= 0, got {value!r}")
 
     def apply(self, image: Image.Image) -> Image.Image:
-        """Return an RGB copy with colour/brightness/contrast/sharpness applied."""
+        """Return an RGB copy with colour/brightness/contrast/sharpness applied.
+
+        Matches the original Memorias ImageProcessor order: Colour (saturation),
+        Brightness, Contrast, then optional Sharpness. Values are Pillow
+        ImageEnhance factors directly: 1.0 leaves the image unchanged.
+        """
         self.validate()
         result = image.convert("RGB")
         if self.saturation != 1.0:
@@ -322,12 +330,9 @@ class DisplayImageConverter:
         self,
         display: DisplayConfig,
         adjustments: ImageAdjustments | None = None,
-        *,
-        dither: str = DEFAULT_DITHER,
     ) -> None:
         self.display = display
         self.adjustments = adjustments or ImageAdjustments()
-        self.dither = normalize_dither(dither)
         self._capabilities = inspect_driver(display.driver)
         self._format, self._palette = self._resolve_format()
 
@@ -374,7 +379,11 @@ class DisplayImageConverter:
         return self._palette
 
     def convert(self, image: Image.Image) -> Image.Image:
-        """Resize/crop to the panel, apply adjustments and convert to panel colours."""
+        """Center-crop/resize to the panel, then apply optional adjustments.
+
+        The result stays full-colour RGB; the display driver handles the panel's
+        ink palette/dithering when the photo is shown.
+        """
         self.adjustments.validate()
         size = (self.display.width, self.display.height)
         # Center-crop/fit (no stretching): differently sized landscape photos are
@@ -393,43 +402,7 @@ class DisplayImageConverter:
                 fitted = converted
         adjusted = self.adjustments.apply(fitted)
         fitted.close()
-        target = self.format
-        if target is DisplayFormat.MONO:
-            return (
-                adjusted.convert("L")
-                .convert("1", dither=Image.Dither.FLOYDSTEINBERG)
-                .convert("RGB")
-            )
-        if target is DisplayFormat.BWR:
-            result = quantize_to_palette(adjusted, self.BWR_PALETTE, dither="floyd", metric="rgb")
-            adjusted.close()
-            return result
-        if target is DisplayFormat.GRAY4:
-            result = quantize_to_palette(adjusted, self.GRAY4_PALETTE, dither="floyd", metric="rgb")
-            adjusted.close()
-            return result
-        if target in (DisplayFormat.COLOR6, DisplayFormat.COLOR7, DisplayFormat.PALETTE):
-            palette = self._palette or self.COLOR7_PALETTE
-            metric = "e6" if len(palette) <= 6 else "rgb"
-            result = quantize_to_device_palette(
-                adjusted, palette, dither=self.dither, metric=metric
-            )
-            adjusted.close()
-            return result
         return adjusted
-
-    @staticmethod
-    def _quantize_palette(
-        image: Image.Image, rgb_palette: tuple[tuple[int, int, int], ...]
-    ) -> Image.Image:
-        flat = [channel for colour in rgb_palette for channel in colour]
-        palette = Image.new("P", (1, 1))
-        palette.putpalette(flat + [0, 0, 0] * (256 - len(rgb_palette)))
-        return (
-            image.convert("RGB")
-            .quantize(palette=palette, dither=Image.Dither.FLOYDSTEINBERG)
-            .convert("RGB")
-        )
 
     @staticmethod
     def detect_two_plane_driver(driver: str) -> bool:
@@ -471,6 +444,7 @@ class UploadReport:
     skipped: tuple[UploadSkipped, ...] = ()
     ignored: tuple[str, ...] = ()
     failed: tuple[UploadFailure, ...] = ()
+    cancelled: bool = False
 
     @property
     def uploaded_count(self) -> int:
@@ -490,7 +464,7 @@ class UploadReport:
 
     @property
     def success(self) -> bool:
-        return not self.failed and bool(self.uploaded or self.skipped)
+        return not self.cancelled and not self.failed and bool(self.uploaded or self.skipped)
 
 
 class PhotoUploader:
@@ -512,7 +486,7 @@ class PhotoUploader:
         loader: SourceImageLoader | None = None,
         isolate_files: bool = False,
         fresh: bool = False,
-        dither: str = DEFAULT_DITHER,
+        stop_event: threading.Event | None = None,
     ) -> None:
         self.display = display
         self.photos_dir = Path(photos_dir)
@@ -521,9 +495,9 @@ class PhotoUploader:
         self.recursive = recursive
         self.isolate_files = isolate_files
         self.fresh = fresh
-        self.dither = normalize_dither(dither)
+        self.stop_event = stop_event
         self.loader = loader or SourceImageLoader()
-        self.converter = DisplayImageConverter(display, adjustments, dither=self.dither)
+        self.converter = DisplayImageConverter(display, adjustments)
 
     @classmethod
     def from_config(
@@ -535,7 +509,7 @@ class PhotoUploader:
         recursive: bool = False,
         isolate_files: bool = False,
         fresh: bool = False,
-        dither: str = DEFAULT_DITHER,
+        stop_event: threading.Event | None = None,
     ) -> PhotoUploader:
         return cls(
             display=config.display,
@@ -546,7 +520,7 @@ class PhotoUploader:
             recursive=recursive,
             isolate_files=isolate_files,
             fresh=fresh,
-            dither=dither,
+            stop_event=stop_event,
         )
 
     def reset_library(self) -> int:
@@ -558,6 +532,9 @@ class PhotoUploader:
             connection.close()
         log.info("uploader: reset photo library (removed %d existing photo files)", removed)
         return removed
+
+    def _stop_requested(self) -> bool:
+        return self.stop_event is not None and self.stop_event.is_set()
 
     def upload_path(
         self,
@@ -576,11 +553,17 @@ class PhotoUploader:
             return self.upload_directory(path, progress=progress)
         if not path.is_file():
             raise UploadSourceError(f"source path is not a file or directory: {path}")
+        if self._stop_requested():
+            return UploadReport(cancelled=True)
         if progress is not None:
             progress(1, 1, path.name)
         if self.fresh:
             self.reset_library()
-        outcome = self._attempt_file(path)
+        try:
+            outcome = self._attempt_file(path)
+        except UploadInterrupted:
+            log.info("uploader: interrupted")
+            return UploadReport(cancelled=True)
         if isinstance(outcome, UploadedPhoto):
             return UploadReport(uploaded=(outcome,))
         if isinstance(outcome, UploadSkipped):
@@ -597,6 +580,8 @@ class PhotoUploader:
         root = Path(directory)
         if not root.is_dir():
             raise UploadSourceError(f"source directory not found: {root}")
+        if self._stop_requested():
+            return UploadReport(cancelled=True)
         if self.fresh:
             self.reset_library()
         candidates = self._scan_directory(root)
@@ -604,14 +589,23 @@ class PhotoUploader:
         skipped: list[UploadSkipped] = []
         ignored: list[str] = []
         failed: list[UploadFailure] = []
+        cancelled = False
         total = len(candidates)
         for index, path in enumerate(candidates, start=1):
+            if self._stop_requested():
+                cancelled = True
+                break
             if progress is not None:
                 progress(index, total, path.name)
             if not ImageFormatSupport.is_supported(path.name):
                 ignored.append(str(path))
                 continue
-            outcome = self._attempt_file(path)
+            try:
+                outcome = self._attempt_file(path)
+            except UploadInterrupted:
+                log.info("uploader: interrupted")
+                cancelled = True
+                break
             if isinstance(outcome, UploadedPhoto):
                 uploaded.append(outcome)
             elif isinstance(outcome, UploadSkipped):
@@ -624,14 +618,17 @@ class PhotoUploader:
             skipped=tuple(skipped),
             ignored=tuple(ignored),
             failed=tuple(failed),
+            cancelled=cancelled,
         )
 
     def _attempt_file(self, path: Path) -> UploadedPhoto | UploadSkipped | UploadFailure:
+        if self._stop_requested():
+            raise UploadInterrupted("upload interrupted")
         if self.isolate_files and self.loader.__class__ is SourceImageLoader:
             return self._attempt_file_isolated(path)
         try:
             return self.upload_file(path)
-        except VerticalPhotoError as exc:
+        except (VerticalPhotoError, ImageTooSmallError) as exc:
             return UploadSkipped(str(path), str(exc))
         except Exception as exc:
             error = _failure_reason(exc)
@@ -657,46 +654,96 @@ class PhotoUploader:
                 "saturation": adjustments.saturation,
             },
             "overwrite": self.overwrite,
-            "dither": self.dither,
         }
 
-    def _attempt_file_isolated(self, path: Path) -> UploadedPhoto | UploadSkipped | UploadFailure:
-        payload = self._worker_payload(path)
+    def _run_worker(
+        self, payload: dict[str, object], source_label: str
+    ) -> dict[str, object] | UploadFailure:
+        """Run one isolated worker process and return its JSON result or failure."""
         try:
-            completed = subprocess.run(
+            process = subprocess.Popen(
                 [sys.executable, "-m", "ukukhumbula.uploader"],
-                input=json.dumps(payload),
+                stdin=subprocess.PIPE,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
                 text=True,
-                capture_output=True,
-                timeout=300,
-                check=False,
             )
-        except subprocess.TimeoutExpired:
-            error = "processing timed out after 300 seconds"
-            log.info("uploader: failed %s: %s", path, error)
-            return UploadFailure(str(path), error)
         except Exception as exc:
             error = _failure_reason(exc)
-            log.info("uploader: failed %s: %s", path, error)
-            return UploadFailure(str(path), error)
-        if completed.returncode != 0:
-            error = _worker_exit_reason(completed.returncode, completed.stderr)
-            log.info("uploader: failed %s: %s", path, error)
-            return UploadFailure(str(path), error)
-        output = completed.stdout.strip()
+            log.info("uploader: failed %s: %s", source_label, error)
+            return UploadFailure(source_label, error)
+        deadline = time.monotonic() + 300
+        timed_out = False
+        try:
+            if process.stdin is not None:
+                try:
+                    process.stdin.write(json.dumps(payload))
+                    process.stdin.close()
+                except BrokenPipeError:
+                    pass
+            while True:
+                if self._stop_requested():
+                    process.terminate()
+                    try:
+                        process.wait(timeout=2)
+                    except subprocess.TimeoutExpired:
+                        process.kill()
+                        process.wait()
+                    raise UploadInterrupted("upload interrupted")
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    process.kill()
+                    process.wait()
+                    timed_out = True
+                    break
+                try:
+                    process.wait(timeout=min(0.2, remaining))
+                    break
+                except subprocess.TimeoutExpired:
+                    continue
+            if timed_out:
+                error = "processing timed out after 300 seconds"
+                log.info("uploader: failed %s: %s", source_label, error)
+                return UploadFailure(source_label, error)
+            stdout = process.stdout.read() if process.stdout is not None else ""
+            stderr = process.stderr.read() if process.stderr is not None else ""
+        finally:
+            if process.stdin is not None and not process.stdin.closed:
+                process.stdin.close()
+            if process.stdout is not None:
+                process.stdout.close()
+            if process.stderr is not None:
+                process.stderr.close()
+            if process.poll() is None:
+                process.kill()
+                process.wait()
+        if process.returncode != 0:
+            error = _worker_exit_reason(process.returncode, stderr)
+            log.info("uploader: failed %s: %s", source_label, error)
+            return UploadFailure(source_label, error)
+        output = stdout.strip()
         try:
             result = json.loads(output.splitlines()[-1] if output else "")
         except (ValueError, IndexError):
             error = "worker returned invalid result"
-            if completed.stderr.strip():
-                error = f"{error}: {completed.stderr.strip()[-200:]}"
-            log.info("uploader: failed %s: %s", path, error)
-            return UploadFailure(str(path), error)
-        status = result.get("status") if isinstance(result, dict) else None
+            if stderr.strip():
+                error = f"{error}: {stderr.strip()[-200:]}"
+            log.info("uploader: failed %s: %s", source_label, error)
+            return UploadFailure(source_label, error)
+        if not isinstance(result, dict):
+            error = "worker returned invalid result"
+            log.info("uploader: failed %s: %s", source_label, error)
+            return UploadFailure(source_label, error)
+        return result
+
+    def _worker_outcome(
+        self, result: dict[str, object], source_label: str
+    ) -> UploadedPhoto | UploadSkipped | UploadFailure:
+        status = result.get("status")
         if status == "uploaded":
             photo = UploadedPhoto(
                 photo_id=int(result["photo_id"]),
-                source=str(path),
+                source=source_label,
                 filename=str(result["filename"]),
                 row_inserted=bool(result["row_inserted"]),
             )
@@ -709,14 +756,36 @@ class PhotoUploader:
             )
             return photo
         if status == "skipped":
-            return UploadSkipped(str(path), str(result.get("reason", "skipped")))
-        error = (
-            str(result.get("error", "worker failed"))
-            if isinstance(result, dict)
-            else "worker failed"
-        )
-        log.info("uploader: failed %s: %s", path, error)
-        return UploadFailure(str(path), error)
+            return UploadSkipped(source_label, str(result.get("reason", "skipped")))
+        error = str(result.get("error", "worker failed"))
+        log.info("uploader: failed %s: %s", source_label, error)
+        return UploadFailure(source_label, error)
+
+    def _attempt_file_isolated(self, path: Path) -> UploadedPhoto | UploadSkipped | UploadFailure:
+        outcome = self._run_worker(self._worker_payload(path), str(path))
+        if isinstance(outcome, UploadFailure):
+            return outcome
+        return self._worker_outcome(outcome, str(path))
+
+    def _upload_bytes_isolated(self, data: bytes, filename: str) -> UploadedPhoto:
+        with tempfile.TemporaryDirectory(prefix="ukk-upload-") as temp_dir:
+            safe_name = Path(filename).name or "upload"
+            temp_path = Path(temp_dir) / safe_name
+            temp_path.write_bytes(data)
+            outcome = self._run_worker(self._worker_payload(temp_path), filename)
+        if isinstance(outcome, UploadFailure):
+            raise UploadError(outcome.error)
+        result = self._worker_outcome(outcome, filename)
+        if isinstance(result, UploadedPhoto):
+            return result
+        if isinstance(result, UploadSkipped):
+            reason = result.reason
+            if "vertical photo skipped" in reason:
+                raise VerticalPhotoError(reason)
+            if "dimensions too small" in reason:
+                raise ImageTooSmallError(reason)
+            raise UploadError(reason)
+        raise UploadError(result.error)
 
     def upload_file(self, path: str | Path) -> UploadedPhoto:
         """Convert and upload one file; raises UploadError on failure.
@@ -727,32 +796,38 @@ class PhotoUploader:
         source = Path(path)
         image = self.loader.load(source)
         try:
-            self._reject_vertical(image, source.name)
+            self._validate_source(image, source.name)
             return self._store_converted(image, source.name, str(source))
         finally:
             image.close()
 
     def upload_bytes(self, data: bytes, filename: str) -> UploadedPhoto:
         """Convert/upload raw bytes with a filename (e.g. from a web upload form)."""
+        if self.isolate_files and self.loader.__class__ is SourceImageLoader:
+            return self._upload_bytes_isolated(data, filename)
         image = self.loader.load(data, filename=filename)
         try:
-            self._reject_vertical(image, filename)
+            self._validate_source(image, filename)
             return self._store_converted(image, filename, filename)
         finally:
             image.close()
 
     def upload_image(self, image: Image.Image, filename: str) -> UploadedPhoto:
         """Convert/upload an already-decoded Pillow image (e.g. from a web worker)."""
-        self._reject_vertical(image, filename)
+        self._validate_source(image, filename)
         return self._store_converted(image, filename, filename)
 
-    @staticmethod
-    def _reject_vertical(image: Image.Image, name: str) -> None:
-        """Skip portrait/vertical photos (height > width) with a clear message."""
+    def _validate_source(self, image: Image.Image, name: str) -> None:
+        """Skip portrait photos and images smaller than the panel in both dimensions."""
         if image.height > image.width:
             raise VerticalPhotoError(
                 f"vertical photo skipped: {name} ({image.width}x{image.height}); "
                 "only landscape (width >= height) photos are supported"
+            )
+        if image.width < self.display.width and image.height < self.display.height:
+            raise ImageTooSmallError(
+                f"image dimensions too small: {name} ({image.width}x{image.height}); "
+                f"minimum required: {self.display.width}x{self.display.height}"
             )
 
     def _scan_directory(self, root: Path) -> list[Path]:
@@ -774,7 +849,7 @@ class PhotoUploader:
         connection = ensure_library(self.db_path, self.photos_dir)
         try:
             target_name = self._choose_target_name(original_name)
-            self._save_bmp(converted, self.photos_dir / target_name)
+            self._save_jpeg(converted, self.photos_dir / target_name)
             inserted = register_photo(connection, target_name)
             photo_id = get_photo_id(connection, target_name)
         finally:
@@ -797,13 +872,13 @@ class PhotoUploader:
 
     def _choose_target_name(self, original_name: str) -> str:
         stem = self._sanitise_stem(original_name)
-        candidate = f"{stem}.bmp"
+        candidate = f"{stem}.jpg"
         if self.overwrite or not (self.photos_dir / candidate).exists():
             return candidate
         index = 2
-        while (self.photos_dir / f"{stem}_{index}.bmp").exists():
+        while (self.photos_dir / f"{stem}_{index}.jpg").exists():
             index += 1
-        return f"{stem}_{index}.bmp"
+        return f"{stem}_{index}.jpg"
 
     @staticmethod
     def _sanitise_stem(filename: str) -> str:
@@ -812,14 +887,15 @@ class PhotoUploader:
         return cleaned[:80] or "photo"
 
     @staticmethod
-    def _save_bmp(image: Image.Image, target: Path) -> None:
+    def _save_jpeg(image: Image.Image, target: Path) -> None:
         target.parent.mkdir(parents=True, exist_ok=True)
-        fd, temp_name = tempfile.mkstemp(dir=target.parent, prefix=".upload-", suffix=".bmp.tmp")
+        fd, temp_name = tempfile.mkstemp(dir=target.parent, prefix=".upload-", suffix=".jpg.tmp")
         os.close(fd)
         temp_path = Path(temp_name)
         try:
-            # Save as 24-bit RGB BMP, matching Waveshare's photo production workflow.
-            image.convert("RGB").save(temp_path, format="BMP")
+            # Full-colour JPEG like the original ImageProcessor script; the panel
+            # driver quantizes/dithers to its own ink palette when displaying.
+            image.convert("RGB").save(temp_path, format="JPEG", quality=95)
             os.replace(temp_path, target)
             target.chmod(0o644)
         finally:
@@ -883,11 +959,10 @@ def _run_worker() -> None:
             db_path=str(payload["db_path"]),
             adjustments=adjustments,
             overwrite=bool(payload.get("overwrite", False)),
-            dither=str(payload.get("dither", DEFAULT_DITHER)),
         )
         try:
             photo = uploader.upload_file(source)
-        except VerticalPhotoError as exc:
+        except (VerticalPhotoError, ImageTooSmallError) as exc:
             result: dict[str, object] = {
                 "status": "skipped",
                 "source": source,

@@ -128,22 +128,22 @@ memorias3-uninstaller                   # same as: memorias3 uninstall
 ```
 
 `memorias3-uploader` uses `/opt/memorias3/config.ini` automatically; pass `--config`
-or `--recursive`/`--overwrite`/`--fresh`/adjustment/Dither options as needed. It adapts
-automatically to the configured panel (EPD7IN3E -> 6-color E6, EPD5IN65F -> 7-color,
-B/W and B/W/Red panels -> mono/BWR, custom drivers detected from their source/palette);
-you only choose the display once during installation/config. Running
-`memorias3-uploader` with no path in a terminal opens an interactive bordered setup
-wizard that asks for:
+or `--recursive`/`--overwrite`/`--fresh`/adjustment options as needed. It detects the
+configured panel automatically (EPD7IN3E -> 6-color E6, EPD5IN65F -> 7-color, B/W and
+B/W/Red panels -> mono/BWR, custom drivers from their source); you only choose the
+display once during installation/config. Converted photos are saved as **full-colour
+JPEG** files resized to the panel (the display driver handles palette quantization).
+Running `memorias3-uploader` with no path in a terminal opens an interactive bordered
+setup wizard that asks for:
 
 - **Input path** (photo file or folder)
 - **Include subfolders recursively?** (when the input is a folder)
 - **Upload mode:** `Append` (keep existing photos; collisions use `_2`, `_3`, ...),
   `Overwrite` (replace matching filenames), or `Fresh` (delete **all** existing photos
   and photo database entries, keep settings, then upload fresh; asks for confirmation)
-- **Brightness / Contrast / Sharpness / Saturation** factors (defaults `1.0` / `1.2` /
-  `1.3` / `1.3`, tuned for the muted e-ink gamut)
-- **Dithering:** `atkinson` (default, cleaner/less noisy), `floyd` (Waveshare manual
-  Floyd–Steinberg) or `none`
+- **Brightness / Contrast / Sharpness / Saturation** factors (defaults `1.10` /
+  `1.20` / `1.30` / `1.30`; up to two decimals; `1.00` = unchanged, `1.10` = +10%,
+  `0.90` = -10%)
 
 The setup screen and upload TUI show the **Output** folder (default
 `/opt/memorias3/photos` from the installed config); the upload header/summary also
@@ -203,26 +203,33 @@ journalctl -u memorias3 -f
   timer), then reverts to the normal slideshow. It is in-memory only (not persisted
   across app restarts).
 - **Uploader CLI (`memorias3-uploader`):** on a terminal it shows a bordered TUI with a
-  progress bar, current file, output folder, mode, dithering, elapsed time, summary and
-  a list of all failed filenames; piped/non-TTY output remains the plain text report.
-  Each file is processed in its own isolated worker process (low-memory safety on Pi
-  Zero 2 W); a killed/out-of-memory or failed image is reported and the batch continues
-  with the remaining photos. Non-interactive usage supports `--recursive`,
-  `--overwrite`, `--fresh`, `--dither atkinson|floyd|none`, and the four image
-  adjustment flags. Photos are colour-managed to sRGB, resized to the panel, enhanced
-  with the defaults above, dithered onto the exact Waveshare **`6-color.act`** E6 palette
-  (black, white, yellow, red, blue, green) and saved as **24-bit BMP** files.
+  progress bar, current file, output folder, mode, elapsed time, summary and a list of
+  all failed filenames; piped/non-TTY output remains the plain text report. Each file is
+  processed in its own isolated worker process (low-memory safety on Pi Zero 2 W); a
+  killed/out-of-memory or failed image is reported and the batch continues with the
+  remaining photos. Non-interactive usage supports `--recursive`, `--overwrite`,
+  `--fresh`, and the four image adjustment flags (defaults Brightness `1.10` /
+  Contrast `1.20` / Sharpness `1.30` / Saturation `1.30`; up to two decimals; `1.00` =
+  unchanged). Photos
+  are colour-managed to sRGB, center-cropped/resized to the panel, enhanced in the
+  script order (saturation -> brightness -> contrast -> optional sharpness) and saved
+  as **full-colour JPEG** files.
 - **Upload Photos:** drag/drop or choose photos; the same options as the uploader CLI
   are available: Brightness / Contrast / Sharpness / Saturation sliders (defaults
-  `1.00` / `1.20` / `1.30` / `1.30`), Dithering select (Atkinson default / Floyd–Steinberg
-  / None), upload mode
-  **Append** (default, keeps existing photos and adds `_2`/`_3` on collisions),
-  **Overwrite** (replaces matching filenames), or **Fresh start** (confirmation modal,
-  then deletes all existing photos and DB photo entries before uploading; settings are
-  preserved). The upload card shows the Output folder (`/opt/memorias3/photos` on the
-  Pi) and the final progress text summarizes uploaded/skipped/failed counts. Supported
-  formats include JPG, PNG, WEBP, HEIC/HEIF and RAW/DNG; converted photos are saved as
-  24-bit BMP on the 6-color E6 palette. Vertical photos are skipped with a message.
+  `1.10` / `1.20` / `1.30` / `1.30`, up to two decimals; `1.00` = unchanged), upload
+  mode **Append** (default, keeps existing photos and
+  adds `_2`/`_3` on collisions), **Overwrite** (replaces matching filenames), or
+  **Fresh start** (confirmation modal, then deletes all existing photos and DB photo
+  entries before uploading; settings are preserved). The upload card shows the Output
+  folder (`/opt/memorias3/photos` on the Pi) and the final progress text summarizes
+  uploaded/skipped/failed counts. Supported formats include JPG, PNG, WEBP, HEIC/HEIF
+  and RAW/DNG; converted photos are saved as **full-colour JPEG** resized to the panel.
+  Vertical photos and photos too small in both dimensions are skipped with a message.
+  Each web upload runs in an isolated per-file worker process with the same failure/
+  OOM reporting and timeout as the CLI uploader, and the backend accepts `fresh=1` on
+  `/api/upload` for fresh-reset parity.
+  **Cancel upload** aborts the active upload cleanly, keeps completed files and the
+  current selection; CLI Ctrl-C/SIGTERM does the same and shows an interrupted summary.
 - **List Photos:** search/paginate photos (up to 60 per page in a responsive 3/4/6-column
   grid), open a photo for details, mark favorites, hide/unhide photos, or click
   **Show now**.
@@ -268,7 +275,7 @@ new one to change it.
   `echo "127.0.1.1 $(hostname)" | sudo tee -a /etc/hosts`.
 - **`/dev/spidev0.0` not found:** enable SPI with `sudo raspi-config` and reboot.
 - **No photos / "No photos found":** upload photos through the web UI or copy
-  display-ready 24-bit BMPs (6-color E6 palette on EPD7IN3E) into
+  display-ready JPEG photos (resized to the panel resolution) into
   `/opt/memorias3/photos/`.
 - **Web UI not reachable by hostname:** ensure mDNS/Avahi is working or use the Pi's
   IP address; check `hostname` in `/opt/memorias3/config.ini`.

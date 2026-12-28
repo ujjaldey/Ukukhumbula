@@ -84,12 +84,16 @@ def cli(argv: Sequence[str] | None = None) -> int:
         log.warning("%s; exiting", exc)
         return 3
 
+    received_signal: list[str] = []
+
     def _request_stop(signum: int, _frame: object) -> None:
+        # Signal handlers can interrupt logging while it holds its lock; do not
+        # log or call non-reentrant code here, just record and wake the loop.
         try:
-            signal_name = signal.Signals(signum).name
+            name = signal.Signals(signum).name
         except ValueError:
-            signal_name = str(signum)
-        log.info("received %s; cleaning up and exiting", signal_name)
+            name = str(signum)
+        received_signal.append(name)
         stop.set()
         control.notify_all()
 
@@ -118,6 +122,8 @@ def cli(argv: Sequence[str] | None = None) -> int:
         finally:
             for sig, handler in previous_handlers.items():
                 signal.signal(sig, handler)
+            for name in received_signal:
+                log.info("received %s; cleaning up and exiting", name)
         return 0
     finally:
         lock.release()

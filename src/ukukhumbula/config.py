@@ -38,14 +38,14 @@ class ConfigError(ValueError):
 class DisplayConfig:
     """The Waveshare e-Paper panel selected in config.ini."""
 
-    driver: str = "epd5in65f"
-    width: int = 600
-    height: int = 448
+    driver: str = "epd7in3e"
+    width: int = 800
+    height: int = 480
     color_mode: str = "auto"
 
     @property
     def module(self) -> str:
-        """Python module path of the Waveshare driver (e.g. waveshare_epd.epd5in65f)."""
+        """Python module path of the Waveshare driver (e.g. waveshare_epd.epd7in3e)."""
         return f"waveshare_epd.{self.driver}"
 
 
@@ -137,7 +137,7 @@ def load_config(path: str | Path | None = None, env: Mapping[str, str] | None = 
     if not _DRIVER_NAME_RE.match(driver):
         raise ConfigError(
             f"[{DISPLAY_SECTION}] driver must be a Waveshare module name like "
-            f"'epd5in65f', got {driver!r} in {file_path}"
+            f"'epd7in3e', got {driver!r} in {file_path}"
         )
     try:
         width = section.getint("width")

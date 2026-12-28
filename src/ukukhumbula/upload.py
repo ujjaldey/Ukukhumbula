@@ -3,8 +3,11 @@
 from __future__ import annotations
 
 import argparse
+import contextlib
 import math
+import signal
 import sys
+import threading
 import time
 from collections.abc import Sequence
 from dataclasses import replace
@@ -23,11 +26,8 @@ from .config import (
 from .epaper import (
     DEFAULT_BRIGHTNESS,
     DEFAULT_CONTRAST,
-    DEFAULT_DITHER,
     DEFAULT_SATURATION,
     DEFAULT_SHARPNESS,
-    DITHER_METHODS,
-    normalize_dither,
 )
 from .photos import scan_photos
 from .uploader import (
@@ -53,7 +53,6 @@ class _UploaderTui:
         self.display_label = ""
         self.mode_label = "append"
         self.recursive_label = "no"
-        self.dither_label = DEFAULT_DITHER
         self.adjustments_label = (
             f"Brightness {DEFAULT_BRIGHTNESS:.2f}  Contrast {DEFAULT_CONTRAST:.2f}  "
             f"Sharpness {DEFAULT_SHARPNESS:.2f}  Saturation {DEFAULT_SATURATION:.2f}"
@@ -92,8 +91,7 @@ class _UploaderTui:
             self._line(f"Output: {self.output_dir}", "\x1b[2m"),
             self._line(f"Display: {self.display_label}", "\x1b[2m"),
             self._line(
-                f"Mode: {self.mode_label}   Recursive: {self.recursive_label}   "
-                f"Dither: {self.dither_label}",
+                f"Mode: {self.mode_label}   Recursive: {self.recursive_label}",
                 "\x1b[2m",
             ),
             self._line(self.adjustments_label, "\x1b[2m"),
@@ -128,14 +126,12 @@ class _UploaderTui:
         mode_label: str,
         recursive: bool,
         adjustments: ImageAdjustments,
-        dither_label: str,
     ) -> None:
         self.source = source
         self.output_dir = output_dir
         self.display_label = display_label
         self.mode_label = mode_label
         self.recursive_label = "yes" if recursive else "no"
-        self.dither_label = dither_label
         self.adjustments_label = (
             f"Brightness {adjustments.brightness:.2f}  Contrast {adjustments.contrast:.2f}  "
             f"Sharpness {adjustments.sharpness:.2f}  Saturation {adjustments.saturation:.2f}"
@@ -168,11 +164,17 @@ class _UploaderTui:
         self.stdout.write("\x1b[2J\x1b[H")
         border = self._border()
         ok = report.success
-        color = "\x1b[32m" if ok else "\x1b[31m"
-        title = "Memorias3 upload complete" if ok else "Memorias3 upload finished with errors"
+        if report.cancelled:
+            color = "\x1b[33m"
+            title = "Memorias3 upload interrupted"
+            title_style = "\x1b[1;33m"
+        else:
+            color = "\x1b[32m" if ok else "\x1b[31m"
+            title = "Memorias3 upload complete" if ok else "Memorias3 upload finished with errors"
+            title_style = f"\x1b[1;{32 if ok else 31}m"
         lines = [
             f"{color}{border}\x1b[0m",
-            self._line(title, f"\x1b[1;{32 if ok else 31}m"),
+            self._line(title, title_style),
             self._line(
                 f"Summary: {report.uploaded_count} uploaded · {report.skipped_count} skipped · "
                 f"{report.ignored_count} ignored · {report.failed_count} failed",
@@ -182,11 +184,13 @@ class _UploaderTui:
             self._line(f"Output: {self.output_dir}", "\x1b[2m"),
             self._line(
                 f"Mode: {self.mode_label}   Recursive: {self.recursive_label}   "
-                f"Dither: {self.dither_label}   Elapsed: {self._elapsed(self.start)}",
+                f"Elapsed: {self._elapsed(self.start)}",
                 "\x1b[2m",
             ),
             self._line(self.adjustments_label, "\x1b[2m"),
         ]
+        if report.cancelled:
+            lines.append(self._line("Stopped by user; completed files were kept.", "\x1b[33m"))
         for skipped in report.skipped[:3]:
             lines.append(self._line(f"Skipped: {skipped.source}: {skipped.reason}", "\x1b[33m"))
         if report.skipped_count > 3:
@@ -223,10 +227,10 @@ class UploadCommand:
         parser = argparse.ArgumentParser(
             prog="python -m ukukhumbula.upload",
             description="Upload/convert photos for the configured e-Paper display: "
-            "resizes/crops to the panel, applies optional enhancements, converts to the "
-            "display palette and writes PNGs into the slideshow photos folder with DB "
-            "metadata rows. Run with no path in a terminal for interactive prompts "
-            "(input, recursion, append/overwrite/fresh mode, adjustments).",
+            "center-crops/resizes to the panel, applies optional enhancements, writes "
+            "full-colour JPEG photos into the slideshow folder with DB metadata rows. "
+            "Run with no path in a terminal for interactive prompts (input, recursion, "
+            "append/overwrite/fresh mode, adjustments).",
         )
         parser.add_argument(
             "source",
@@ -246,8 +250,8 @@ class UploadCommand:
             default=DEFAULT_BRIGHTNESS,
             metavar="FACTOR",
             help=(
-                "brightness factor (1.0 = unchanged, >1 brighter, 0 = black; "
-                f"default {DEFAULT_BRIGHTNESS:g})"
+                "brightness factor (1.0 = unchanged, 1.1 = brighter, 0.9 = darker, 0 = black; "
+                f"default {DEFAULT_BRIGHTNESS:.2f})"
             ),
         )
         parser.add_argument(
@@ -256,7 +260,8 @@ class UploadCommand:
             default=DEFAULT_CONTRAST,
             metavar="FACTOR",
             help=(
-                f"contrast factor (1.0 = unchanged, >1 more contrast; default {DEFAULT_CONTRAST:g})"
+                "contrast factor (1.0 = unchanged, 1.1 = stronger, 0.9 = softer; "
+                f"default {DEFAULT_CONTRAST:.2f})"
             ),
         )
         parser.add_argument(
@@ -264,7 +269,10 @@ class UploadCommand:
             type=float,
             default=DEFAULT_SHARPNESS,
             metavar="FACTOR",
-            help=f"sharpness factor (1.0 = unchanged, >1 sharper; default {DEFAULT_SHARPNESS:g})",
+            help=(
+                "sharpness factor (1.0 = unchanged, 1.1 = sharper, 0.9 = softer; "
+                f"default {DEFAULT_SHARPNESS:.2f})"
+            ),
         )
         parser.add_argument(
             "--saturation",
@@ -272,8 +280,8 @@ class UploadCommand:
             default=DEFAULT_SATURATION,
             metavar="FACTOR",
             help=(
-                "saturation/colour factor (1.0 = unchanged, 0 = grayscale; "
-                f"default {DEFAULT_SATURATION:g})"
+                "saturation/colour factor (1.0 = unchanged, 1.1 = stronger, 0.9 = weaker, "
+                f"0 = grayscale; default {DEFAULT_SATURATION:.2f})"
             ),
         )
         parser.add_argument(
@@ -291,15 +299,6 @@ class UploadCommand:
             "--fresh",
             action="store_true",
             help="delete all existing photos and DB photo rows before uploading (fresh start)",
-        )
-        parser.add_argument(
-            "--dither",
-            default=DEFAULT_DITHER,
-            choices=DITHER_METHODS,
-            help=(
-                "colour dithering: atkinson (cleaner photos, default), floyd "
-                "(Waveshare Floyd-Steinberg) or none"
-            ),
         )
         return parser
 
@@ -341,7 +340,7 @@ class UploadCommand:
 
     def _ask_float(self, label: str, default: float) -> float:
         while True:
-            raw = self._ask(label, f"{default:g}")
+            raw = self._ask(label, f"{default:.2f}")
             try:
                 value = float(raw)
             except ValueError:
@@ -415,20 +414,10 @@ class UploadCommand:
                 self.stdout.write("  Upload cancelled.\n")
                 return False
 
-        while True:
-            raw_dither = self._ask("Dithering (atkinson/floyd/none)", normalize_dither(args.dither))
-            try:
-                dither = normalize_dither(raw_dither)
-            except ValueError:
-                self.stdout.write("  ! Please choose atkinson, floyd or none\n")
-                continue
-            break
-
         args.source = source
         args.recursive = recursive
         args.overwrite = overwrite
         args.fresh = fresh
-        args.dither = dither
         args.brightness = self._ask_float("Brightness (1.0 = unchanged)", args.brightness)
         args.contrast = self._ask_float("Contrast (1.0 = unchanged)", args.contrast)
         args.sharpness = self._ask_float("Sharpness (1.0 = unchanged)", args.sharpness)
@@ -513,6 +502,7 @@ class UploadCommand:
             else:
                 print(f"ERROR: {message}", file=self.stderr)
             return 2
+        stop_event = threading.Event()
         uploader = PhotoUploader.from_config(
             config,
             adjustments=adjustments,
@@ -520,10 +510,9 @@ class UploadCommand:
             recursive=args.recursive,
             isolate_files=True,
             fresh=args.fresh,
-            dither=args.dither,
+            stop_event=stop_event,
         )
         mode_label = self._mode_label(args.overwrite, args.fresh)
-        dither_label = normalize_dither(args.dither)
         if tui is not None:
             tui.start_screen(
                 str(args.source),
@@ -532,7 +521,6 @@ class UploadCommand:
                 mode_label,
                 bool(args.recursive),
                 adjustments,
-                dither_label,
             )
         else:
             print(
@@ -544,26 +532,40 @@ class UploadCommand:
             print(f"Photos folder: {config.slideshow.photos_dir}", file=self.stdout)
             print(f"Mode: {mode_label}", file=self.stdout)
             print(f"Recursive: {'yes' if args.recursive else 'no'}", file=self.stdout)
-            print(f"Dither: {dither_label}", file=self.stdout)
             print(
-                f"Adjustments: brightness={adjustments.brightness:g} "
-                f"contrast={adjustments.contrast:g} sharpness={adjustments.sharpness:g} "
-                f"saturation={adjustments.saturation:g}",
+                f"Adjustments: brightness={adjustments.brightness:.2f} "
+                f"contrast={adjustments.contrast:.2f} sharpness={adjustments.sharpness:.2f} "
+                f"saturation={adjustments.saturation:.2f}",
                 file=self.stdout,
             )
+        previous_handlers: dict[int, object] = {}
+
+        def handle_signal(signum: int, _frame: object) -> None:
+            stop_event.set()
+
+        for sig in (signal.SIGINT, signal.SIGTERM):
+            with contextlib.suppress(ValueError, OSError):
+                previous_handlers[sig] = signal.getsignal(sig)
+                signal.signal(sig, handle_signal)
         try:
             report = uploader.upload_path(args.source, progress=tui.progress if tui else None)
+        except KeyboardInterrupt:
+            report = UploadReport(cancelled=True)
         except UploadSourceError as exc:
             if tui is not None:
                 tui.fail(str(exc))
             else:
                 print(f"ERROR: {exc}", file=self.stderr)
             return 1
+        finally:
+            for sig, handler in previous_handlers.items():
+                with contextlib.suppress(ValueError, OSError):
+                    signal.signal(sig, handler)
         if tui is not None:
             tui.finish(report)
         else:
             self._print_report(report)
-        return 0 if report.success else 1
+        return 0 if (report.success or report.cancelled) else 1
 
     def _print_report(self, report: UploadReport) -> None:
         for photo in report.uploaded:
@@ -576,6 +578,8 @@ class UploadCommand:
             print(f"--> skipped: {skipped.source}: {skipped.reason}", file=self.stdout)
         for item in report.ignored:
             print(f"--> skipped (not a supported image): {item}", file=self.stdout)
+        if report.cancelled:
+            print("--> interrupted: completed files were kept", file=self.stdout)
         print(
             f"Summary: {report.uploaded_count} uploaded, {report.skipped_count} skipped, "
             f"{report.ignored_count} ignored, {report.failed_count} failed",
