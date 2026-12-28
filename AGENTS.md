@@ -992,3 +992,8 @@ All development code must follow these rules (tracked as `R-CODE-1..5` in
   counts uploaded/skipped/failed. `test_config` shipped-config assertion allows local
   user port edits (checks valid range + default `WebConfig().port == 80`). Docs updated
   everywhere. **244 tests pass**, lint clean.
+- **2026-12-28 — installer sudo pre-auth + keepalive (uncommitted):** Installer now
+  runs `sudo -v` before enabling the fixed-screen TUI (visible password prompt) and a
+  background keepalive refreshes the sudo timestamp during long installs; fixes hang at
+  Step 3 `sudo mkdir -p /opt/memorias3` with a hidden password prompt. **244 tests
+  pass**, lint clean.

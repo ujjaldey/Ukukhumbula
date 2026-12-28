@@ -86,7 +86,9 @@ make service-install  # install/update the memorias3 systemd unit
   (single status line + progress bar + elapsed timer, command output captured to log and
   shown on failure; plain linear output when piped). Ends with success/failure box,
   `Reboot now? [y/N]` prompt, and an **Available commands** table (service, uploader,
-  uninstaller, reinstall). Bundled drivers are verified after copy and retained under
+  uninstaller, reinstall). Authenticates sudo before entering the fixed-screen TUI
+  (so password prompts are visible) and keeps the sudo timestamp alive during a long
+  install. Bundled drivers are verified after copy and retained under
   `wheels/waveshare_epd/` so reinstall/repair works even without the extracted zip;
   driver verification reports a clean error instead of a traceback. Fixes a missing
   `/etc/hosts` hostname entry first if needed (removes
