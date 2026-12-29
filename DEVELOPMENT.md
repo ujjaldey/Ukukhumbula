@@ -476,8 +476,10 @@ before exiting cleanly.
   (raw body -> `PhotoUploader.upload_bytes`; same adjustments/overwrite as CLI),
   `POST /api/library/reset` (web Fresh-start upload: clears all photo files + DB rows,
   keeps settings, clears image cache/history), `/api/status` includes `photos_dir`;
-  `PATCH /api/photos/<id>`
-  (`visible`/`favorite` flags via `update_photo_metadata`). Browser UI uses Bootstrap 5
+  `PATCH /api/photos/<id>` (`visible`/`favorite` flags via `update_photo_metadata`),
+  `DELETE /api/photos/<id>` (physical delete: `delete_photo` unlinks the photo file and
+  deletes its SQLite row, clears matching image-cache entries, removes the photo from
+  `PhotoHistory`, clears current display reference if it was displayed; 404 if missing). Browser UI uses Bootstrap 5
   dark theme + Font Awesome (CDN) with primary-blue/neutral accent (no yellow default),
   mobile-first responsive CSS, menus Status / Upload Photos / List Photos / Settings;
   Status shows six equal-height responsive 3/2/1 cards, first Current photo with
@@ -494,10 +496,10 @@ before exiting cleanly.
   aspect ratio (`--panel-ratio`, refined from image natural size on load), mode badge `Banner`/`Sleeping`
   etc., controls Previous(primary) / Pause(warning)/Resume(info) / Next(success),
   Sleep now (danger) / Wake up now (info) / Favorites only (outline-warning, active
-  warning with countdown; label uses configured `favorites_only_hours`); clicking a history thumbnail sends
-  `show_history` with the oldest-based `index` (UI computes `len-1-listIndex`) and
-  `_show_history_at_index` moves the PhotoHistory cursor there and displays it; status
-  exposes `history_index` for settling polls — button enabled/disabled from status
+  warning with countdown; label uses configured `favorites_only_hours`); clicking a
+  history thumbnail opens the shared photo-details modal after fetching
+  `/api/photos/<id>` (Show now disabled for the currently displayed photo; favorite /
+  visibility / delete available) — button enabled/disabled from status
   (`updateControlButtonStates`: Slideshow -> Previous[if history]/Pause-Resume/Next/
   Sleep now/Show now; Sleeping -> only Wake up now; paused -> Previous/Next disabled;
   Banner/Idle/No photos/Single photo -> playback controls disabled) and during an
@@ -507,7 +509,10 @@ before exiting cleanly.
   overlay, one-line filename; responsive 3/4/6-column grid, max 60 photos per page with
   pagination controls, no page-size selector)
   + click modal with preview, Visible/Favorite/Display count
-  as pill badges, Show now + visible/favorite toggles; Upload Photos shows Output folder
+  as pill badges, Show now (disabled for currently displayed photo) + visible/favorite
+  toggles + Delete photo with Bootstrap confirmation modal (physical file + DB row
+  delete); toast notifications render top-right below the navbar with status colours
+  success/error/warning/info; Upload Photos shows Output folder
   (`status.photos_dir`), four adjustment sliders, Upload mode radio group Append
   (default, `_2`/`_3` on collisions) / Overwrite / Fresh start (confirmation modal
   calling `/api/library/reset` once before batch), progress summary counts

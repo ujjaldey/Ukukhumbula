@@ -298,6 +298,30 @@ def reset_photo_library(connection: sqlite3.Connection, photos_dir: str | Path) 
     return removed
 
 
+def delete_photo(
+    connection: sqlite3.Connection, photo_id: int, photos_dir: str | Path
+) -> PhotoItem | None:
+    """Physically delete one photo file and its DB row; return the deleted row or None.
+
+    If the file cannot be removed, the DB row is left intact so the library stays
+    consistent and the error propagates to the caller.
+    """
+    row = connection.execute(
+        "SELECT id, filename, visible, favorite, display_count, created_at, updated_at "
+        "FROM photos WHERE id = ?",
+        (photo_id,),
+    ).fetchone()
+    if row is None:
+        return None
+    item = _row_to_photo(row)
+    path = Path(photos_dir) / item.filename
+    if path.is_file():
+        path.unlink()
+    with connection:
+        connection.execute("DELETE FROM photos WHERE id = ?", (photo_id,))
+    return item
+
+
 def ensure_library(db_path: str | Path, photos_dir: str | Path) -> sqlite3.Connection:
     """Create DB + tables and an empty photos folder on first run; sync photo rows.
 

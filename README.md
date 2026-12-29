@@ -2,7 +2,7 @@
 
 <p align="center">
   <a href="https://github.com/ujjaldey/Ukukhumbula/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/ujjaldey/Ukukhumbula/ci.yml?branch=develop&label=build" alt="Build passing"></a>
-  <a href="https://github.com/ujjaldey/Ukukhumbula/actions/workflows/ci.yml"><img src="https://img.shields.io/badge/tests-255%20passed-brightgreen" alt="Tests passing"></a>
+  <a href="https://github.com/ujjaldey/Ukukhumbula/actions/workflows/ci.yml"><img src="https://img.shields.io/badge/tests-257%20passed-brightgreen" alt="Tests passing"></a>
   <a href="https://github.com/ujjaldey/Ukukhumbula/actions/workflows/release.yml"><img src="https://img.shields.io/github/actions/workflow/status/ujjaldey/Ukukhumbula/release.yml?label=release%20build" alt="Release build"></a>
   <a href="https://github.com/ujjaldey/Ukukhumbula/releases/latest"><img src="https://img.shields.io/github/v/release/ujjaldey/Ukukhumbula?display_name=tag&label=release" alt="Release tag"></a>
   <a href="https://github.com/ujjaldey/Ukukhumbula/releases"><img src="https://img.shields.io/github/downloads/ujjaldey/Ukukhumbula/total?label=downloads" alt="Release downloads"></a>
@@ -148,7 +148,11 @@ make service-install  # install/update the memorias3 systemd unit
   Overwrite / Fresh start modes (fresh uses a Bootstrap confirmation modal and
   `POST /api/library/reset` to clear photos + DB rows while preserving settings),
   output folder display, and final uploaded/skipped/failed count text; `/api/status`
-  includes `photos_dir`. Web uploads use the exact same `PhotoUploader` pipeline as
+  includes `photos_dir`. Photo modals (from List Photos, Status current photo, or a
+  history thumbnail) include a **Delete photo** button with a Bootstrap confirmation
+  modal that physically deletes both the photo file and its SQLite row (clearing
+  caches/history); toasts appear top-right below the navbar with success/error/warning/
+  info colours. Web uploads use the exact same `PhotoUploader` pipeline as
   the CLI (full-colour JPEG conversion, collision/overwrite handling, vertical and
   too-small skips, per-file failure messages), run each file in an isolated worker
   subprocess with the same 300s timeout/OOM reporting, and accept `fresh=1` on

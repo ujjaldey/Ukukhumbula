@@ -102,6 +102,30 @@ class PhotoHistory:
             return None
         return self._entries[-1 - steps]
 
+    def remove(self, photo_id: int) -> int:
+        """Drop all history entries for `photo_id`; return the number removed."""
+        old_entries = list(self._entries)
+        old_cursor = self._cursor
+        current_entry = (
+            old_entries[old_cursor]
+            if old_cursor is not None and 0 <= old_cursor < len(old_entries)
+            else None
+        )
+        new_entries = [entry for entry in old_entries if entry.photo_id != photo_id]
+        removed = len(old_entries) - len(new_entries)
+        if removed == 0:
+            return 0
+        if current_entry is None or current_entry.photo_id == photo_id:
+            self._cursor = None
+        else:
+            removed_before = sum(
+                1 for entry in old_entries[:old_cursor] if entry.photo_id == photo_id
+            )
+            new_cursor = old_cursor - removed_before
+            self._cursor = min(new_cursor, len(new_entries) - 1) if new_entries else None
+        self._entries = deque(new_entries, maxlen=self._entries.maxlen)
+        return removed
+
     def clear(self) -> None:
         """Release all stored images."""
         self._entries.clear()

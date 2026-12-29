@@ -41,6 +41,7 @@ from .photo_library import (
     SLIDESHOW_ORDERS,
     PhotoSelectionError,
     count_photos,
+    delete_photo,
     ensure_library,
     get_banner_seconds,
     get_favorites_only_hours,
@@ -356,6 +357,15 @@ class WebRequestHandler(BaseHTTPRequestHandler):
             log.exception("web: PATCH failed: %s", exc)
             self._send_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": str(exc)})
 
+    def do_DELETE(self) -> None:
+        try:
+            self._handle_delete()
+        except ValueError as exc:
+            self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+        except Exception as exc:
+            log.exception("web: DELETE failed: %s", exc)
+            self._send_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": str(exc)})
+
     def _handle_get(self) -> None:
         route = urlsplit(self.path).path
         if route in ("/", "/index.html"):
@@ -454,6 +464,38 @@ class WebRequestHandler(BaseHTTPRequestHandler):
             self._send_json(HTTPStatus.NOT_FOUND, {"error": f"photo not found: {photo_id}"})
             return
         self._send_json(HTTPStatus.OK, {"photo": self._photo_dict(item)})
+
+    def _handle_delete(self) -> None:
+        route = urlsplit(self.path).path
+        match = _PHOTO_ITEM_RE.match(route)
+        if match is None:
+            self._send_json(HTTPStatus.NOT_FOUND, {"error": f"not found: {route}"})
+            return
+        photo_id = int(match.group(1))
+        connection = open_library(self.app.config.slideshow.db_path)
+        try:
+            deleted = delete_photo(connection, photo_id, self.app.config.slideshow.photos_dir)
+        finally:
+            connection.close()
+        if deleted is None:
+            self._send_json(HTTPStatus.NOT_FOUND, {"error": f"photo not found: {photo_id}"})
+            return
+        with self.app._image_cache_lock:
+            stale = [key for key in self.app._image_cache if key[0] == photo_id]
+            for key in stale:
+                self.app._image_cache.pop(key, None)
+        self.app.history.remove(photo_id)
+        current_id = self.app.control.status().get("current_photo_id")
+        if current_id is not None and int(current_id) == photo_id:
+            self.app.control.set_current(None, None)
+        log.info("web: deleted photo id=%d filename=%s", deleted.id, deleted.filename)
+        self._send_json(
+            HTTPStatus.OK,
+            {
+                "ok": True,
+                "deleted": {"id": deleted.id, "filename": deleted.filename},
+            },
+        )
 
     def _handle_patch(self) -> None:
         route = urlsplit(self.path).path

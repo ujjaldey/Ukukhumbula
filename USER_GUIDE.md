@@ -198,7 +198,8 @@ journalctl -u memorias3 -f
   an image is loading/refreshing (Previous, Pause/Resume, Next,
   Sleep now, Wake up now, **Favorites only** — its label shows the configured
   favorites-only duration in hours, default 6h**) and photo history (click any history
-  thumbnail to show that photo again). **Favorites only** shows only visible favorite
+  thumbnail to open its photo-details modal with the same actions as List Photos;
+  Show now is disabled for the currently displayed photo). **Favorites only** shows only visible favorite
   photos for the configured duration (countdown on the button; click again resets the
   timer), then reverts to the normal slideshow. It is in-memory only (not persisted
   across app restarts).
@@ -231,8 +232,9 @@ journalctl -u memorias3 -f
   **Cancel upload** aborts the active upload cleanly, keeps completed files and the
   current selection; CLI Ctrl-C/SIGTERM does the same and shows an interrupted summary.
 - **List Photos:** search/paginate photos (up to 60 per page in a responsive 3/4/6-column
-  grid), open a photo for details, mark favorites, hide/unhide photos, or click
-  **Show now**.
+  grid), open a photo for details, mark favorites, hide/unhide photos, click
+  **Show now**, or permanently **Delete photo** (Bootstrap confirmation modal; deletes
+  both the photo file and its database record).
 - **Settings:** configure the startup banner, sleep schedule, slide interval,
   **Slideshow order** (Bootstrap dropdown: Fair random / Random / Sequential filename
   A–Z / Newest first), **Favorites-only duration** (in hours; decimals supported, e.g.
