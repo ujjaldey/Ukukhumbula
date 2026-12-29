@@ -288,6 +288,25 @@ def test_slideshow_records_loaded_photos_in_fifo_history(tmp_path: Path, recordi
     assert history.rewind(2) is None
 
 
+def test_photo_history_remove_updates_entries_and_cursor() -> None:
+    history = PhotoHistory(4)
+    first = HistoryEntry(1, "first.png", Image.new("RGB", (5, 5)))
+    second = HistoryEntry(2, "second.png", Image.new("RGB", (5, 5)))
+    third = HistoryEntry(3, "third.png", Image.new("RGB", (5, 5)))
+    history.add(first)
+    history.add(second)
+    history.add(third)
+    history.select_index(1)  # second is current
+    assert history.remove(first.photo_id) == 1
+    assert [entry.photo_id for entry in history.entries()] == [2, 3]
+    assert history.current() == second
+    assert history.current_index() == 0
+    assert history.remove(second.photo_id) == 1
+    assert [entry.photo_id for entry in history.entries()] == [3]
+    assert history.current() is None
+    assert history.remove(999) == 0
+
+
 def test_slideshow_history_disabled_when_limit_zero(tmp_path: Path, recording_display) -> None:
     config = _make_config(tmp_path, names=("a.png",))
     _set_interval(config, 0.001)

@@ -456,6 +456,7 @@
               <button class="btn btn-primary fw-semibold" id="btn-show-now"><i class="fa-solid fa-display me-2"></i>Show now</button>
               <button class="btn btn-outline-warning" id="btn-toggle-fav"><i class="fa-regular fa-star me-2"></i>Favorite</button>
               <button class="btn btn-outline-info" id="btn-toggle-visible"><i class="fa-solid fa-eye me-2"></i>Visibility</button>
+              <button class="btn btn-outline-danger" id="btn-delete-photo"><i class="fa-solid fa-trash-can me-2"></i>Delete photo</button>
             </div>
           </div>
         </div>
@@ -502,8 +503,27 @@
   </div>
 </div>
 
-<div class="toast-container position-fixed bottom-0 end-0 p-3">
-  <div class="toast align-items-center text-bg-dark border-secondary" id="app-toast" role="status" aria-live="polite">
+<!-- DELETE PHOTO CONFIRM MODAL -->
+<div class="modal fade" id="delete-photo-modal" tabindex="-1" aria-labelledby="delete-photo-modal-title" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered modal-sm">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title" id="delete-photo-modal-title"><i class="fa-solid fa-trash-can me-2 text-danger"></i>Delete photo?</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body">
+        <p class="mb-0 small text-secondary">This permanently deletes <strong id="delete-photo-name"></strong> from the photos folder and the database. This cannot be undone.</p>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-danger fw-semibold" id="btn-confirm-delete-photo"><i class="fa-solid fa-trash-can me-2"></i>Delete photo</button>
+        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="toast-container position-fixed end-0 p-3" style="top: 4rem;">
+  <div class="toast align-items-center text-bg-dark" id="app-toast" role="status" aria-live="polite">
     <div class="d-flex">
       <div class="toast-body" id="toast-body"></div>
       <button type="button" class="btn-close btn-close-white me-2 m-auto" data-bs-dismiss="toast"></button>
@@ -537,11 +557,23 @@
     activeSection: "status"
   };
 
-  function toast(message, isError) {
-    $("toast-body").textContent = message;
+  const TOAST_COLOR_CLASSES = [
+    "text-bg-success", "text-bg-danger", "text-bg-warning", "text-bg-info", "text-bg-dark"
+  ];
+  function toast(message, kind) {
+    let type = kind;
+    if (kind === true) type = "error";
+    else if (kind === false || kind === undefined) type = "success";
+    const color = {
+      success: "text-bg-success",
+      error: "text-bg-danger",
+      warning: "text-bg-warning",
+      info: "text-bg-info"
+    }[type] || "text-bg-success";
     const el = $("app-toast");
-    el.classList.toggle("text-bg-danger", !!isError);
-    el.classList.toggle("text-bg-dark", !isError);
+    $("toast-body").textContent = message;
+    for (const cls of TOAST_COLOR_CLASSES) el.classList.remove(cls);
+    el.classList.add(color);
     bootstrap.Toast.getOrCreateInstance(el, { delay: 3000 }).show();
   }
 
@@ -613,7 +645,8 @@
 
   const ACTION_BUTTON_IDS = [
     "btn-prev", "btn-pause", "btn-next", "btn-sleep-now", "btn-wake-now",
-    "btn-favorites-only", "btn-show-now", "btn-toggle-fav", "btn-toggle-visible"
+    "btn-favorites-only", "btn-show-now", "btn-toggle-fav", "btn-toggle-visible",
+    "btn-delete-photo"
   ];
   let busyButton = null;
   let busyIcon = null;
@@ -1107,7 +1140,7 @@
           const favHours = favoritesOnlyHoursSetting(state.status);
           toast(favHours === null
             ? "Showing only favorite photos"
-            : "Showing only favorite photos for " + formatFavoritesHours(favHours) + " hours");
+            : "Showing only favorite photos for " + formatFavoritesHours(favHours) + " hours", "info");
         }
       }
     } catch (err) {
@@ -1136,7 +1169,7 @@
         }
       } catch (_) { /* service still restarting */ }
     }
-    toast("Restart is taking longer than expected; reload manually.", true);
+    toast("Restart is taking longer than expected; reload manually.", "warning");
     state.restarting = false;
     const button = $("btn-restart-app");
     const icon = button.querySelector("i");
@@ -1159,7 +1192,7 @@
     updateControlButtonStates();
     try {
       await api("/api/restart", { method: "POST" });
-      toast("Restarting Memorias3…");
+      toast("Restarting Memorias3…", "info");
       await waitForRestartAndReload();
     } catch (err) {
       toast(err.message, true);
@@ -1288,7 +1321,7 @@
   async function uploadSelected() {
     if (state.uploading) return;
     const files = Array.from(fileInput.files || []);
-    if (!files.length) { toast("Select or drop photos first", true); return; }
+    if (!files.length) { toast("Select or drop photos first", "warning"); return; }
     const modeInput = document.querySelector('input[name="upload-mode"]:checked');
     const mode = modeInput ? modeInput.value : "append";
     if (mode === "fresh") {
@@ -1356,7 +1389,7 @@
       }
       if (state.uploadCancelled) {
         $("upload-progress").textContent = "Cancelled: " + uploaded + " uploaded, " + skippedCount + " skipped, " + failed + " failed";
-        toast("Upload cancelled");
+        toast("Upload cancelled", "warning");
       } else {
         fileInput.value = ""; renderUploadPreviews();
         $("upload-progress").textContent = "Finished: " + uploaded + " uploaded, " + skippedCount + " skipped, " + failed + " failed";
@@ -1517,6 +1550,32 @@
   });
   $("btn-toggle-visible").addEventListener("click", () => {
     if (activePhoto) patchPhoto({ visible: !activePhoto.visible });
+  });
+  const deletePhotoModal = new bootstrap.Modal($("delete-photo-modal"));
+  $("btn-delete-photo").addEventListener("click", () => {
+    if (!activePhoto || state.actionBusy) return;
+    $("delete-photo-name").textContent = activePhoto.filename;
+    deletePhotoModal.show();
+  });
+  $("btn-confirm-delete-photo").addEventListener("click", async () => {
+    if (!activePhoto || state.actionBusy) return;
+    const photo = activePhoto;
+    deletePhotoModal.hide();
+    startAction("delete_photo", $("btn-delete-photo"));
+    try {
+      await api("/api/photos/" + photo.id, { method: "DELETE" });
+      activePhoto = null;
+      state.modalPhotoId = null;
+      photoModal.hide();
+      toast("Deleted photo #" + photo.id);
+      if (state.activeSection === "photos") await loadPhotos();
+      await refreshStatus();
+    } catch (err) {
+      toast(err.message, true);
+      await refreshStatus();
+    } finally {
+      finishAction();
+    }
   });
 
   async function openCurrentPhotoModal() {

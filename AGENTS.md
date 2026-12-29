@@ -22,7 +22,7 @@ _Last updated: 2026-12-26_
   selection, dependencies, the **banner screen** and the **photo slideshow + SQLite
   photo library** are implemented. Hardware/banner were verified on the Pi earlier
   (Pi 4 Model B Rev 1.4, Debian 13 trixie, Python 3.13.5, SPI enabled, user in
-  `spi`/`gpio` groups); slideshow/library/no-photos/uploader changes are covered by **255 local tests**
+  `spi`/`gpio` groups); slideshow/library/no-photos/uploader changes are covered by **257 local tests**
   and need a final Pi run.
   - **Banner** (only shown when DB setting `show_banner` is true; first-run seed is
     currently false for now though intended seed is true): centred single-column in
@@ -1114,3 +1114,13 @@ All development code must follow these rules (tracked as `R-CODE-1..5` in
   parser/wizard/TUI, `ImageAdjustments`, Web UI sliders, Web server defaults) while
   still allowing two-decimal factors and `1.00` = unchanged. Docs/tests updated.
   **255 tests pass**, lint clean.
+- **2026-12-30 — physical photo delete + toast/modal polish (uncommitted):** Added
+  `delete_photo()` in `photo_library.py` (unlink photo file then delete SQLite row;
+  missing file still removes row, unlink failure leaves row), `PhotoHistory.remove()`
+  (drops entries preserving cursor), and `DELETE /api/photos/<id>` (physical delete,
+  cache/history cleanup, clears current display reference if deleted). Photo modal has
+  Bootstrap **Delete photo** button + confirmation modal (`#delete-photo-modal`,
+  `#btn-confirm-delete-photo`), refreshes list/status after delete. Toast container
+  moved top-right below navbar (`top: 4rem`) and `toast()` now applies Bootstrap status
+  colours (success/error/warning/info; legacy bool still supported). Tests/docs updated.
+  **257 tests pass**, lint clean.

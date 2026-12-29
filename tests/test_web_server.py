@@ -200,6 +200,17 @@ def test_web_server_starts_on_ephemeral_port_and_serves_ui(web) -> None:
     assert 'id="val-contrast">1.20<' in html
     assert 'id="val-sharpness">1.30<' in html
     assert 'id="val-saturation">1.30<' in html
+    assert 'id="btn-delete-photo"' in html
+    assert 'id="delete-photo-modal"' in html and 'id="btn-confirm-delete-photo"' in html
+    assert "This permanently deletes" in html and "cannot be undone" in html
+    assert 'api("/api/photos/" + photo.id, { method: "DELETE" })' in html
+    assert 'class="toast-container position-fixed end-0 p-3" style="top: 4rem;"' in html
+    assert "bottom-0 end-0 p-3" not in html
+    assert "TOAST_COLOR_CLASSES" in html
+    assert 'success: "text-bg-success"' in html
+    assert 'error: "text-bg-danger"' in html
+    assert 'warning: "text-bg-warning"' in html
+    assert 'info: "text-bg-info"' in html
     assert 'id="btn-cancel-upload"' in html and "Cancelling…" in html
     assert "AbortController" in html and "uploadCancelled" in html
     assert "Cancelled: " in html
@@ -620,6 +631,58 @@ def test_web_reset_photo_library_clears_photos_and_rows(web) -> None:
     assert status == 200
     assert status_payload["photos_dir"] == config.slideshow.photos_dir
     assert status_payload["photos_count"] == 1
+
+
+def test_web_delete_photo_physically_removes_file_row_cache_and_history(web) -> None:
+    config, control, server = web
+    from ukukhumbula.photo_history import HistoryEntry, PhotoHistory
+    from ukukhumbula.photo_library import list_photos, open_library
+    from ukukhumbula.uploader import PhotoUploader
+
+    uploader = PhotoUploader.from_config(config)
+    first = uploader.upload_image(Image.new("RGB", (60, 40), "red"), "one")
+    second = uploader.upload_image(Image.new("RGB", (60, 40), "blue"), "two")
+    first_path = Path(config.slideshow.photos_dir) / first.filename
+    second_path = Path(config.slideshow.photos_dir) / second.filename
+    assert first_path.is_file() and second_path.is_file()
+
+    status, _, _ = _request(server, "GET", f"/api/photos/{first.photo_id}/thumbnail")
+    assert status == 200
+    history = PhotoHistory(4)
+    history.add(HistoryEntry(first.photo_id, first.filename, Image.new("RGB", (5, 5))))
+    history.add(HistoryEntry(second.photo_id, second.filename, Image.new("RGB", (5, 5))))
+    history.select_index(0)
+    server.history = history
+    control.set_current(first.photo_id, first.filename)
+
+    status, data, _ = _request(server, "DELETE", f"/api/photos/{first.photo_id}")
+    payload = json.loads(data.decode("utf-8"))
+    assert status == 200
+    assert payload == {
+        "ok": True,
+        "deleted": {"id": first.photo_id, "filename": first.filename},
+    }
+    assert not first_path.exists()
+    assert second_path.is_file()
+    connection = open_library(config.slideshow.db_path)
+    try:
+        rows = list_photos(connection)
+    finally:
+        connection.close()
+    assert [row.id for row in rows] == [second.photo_id]
+    status, error = _json(server, "GET", f"/api/photos/{first.photo_id}")
+    assert status == 404 and "photo not found" in error["error"]
+    status, _, _ = _request(server, "GET", f"/api/photos/{first.photo_id}/thumbnail")
+    assert status == 404
+    assert [entry.photo_id for entry in history.entries()] == [second.photo_id]
+    assert history.current() is None
+    assert control.status()["current_photo_id"] is None
+    status, status_payload = _json(server, "GET", "/api/status")
+    assert status == 200
+    assert status_payload["photos_count"] == 1
+    assert [item["id"] for item in status_payload["history"]] == [second.photo_id]
+    status, error = _json(server, "DELETE", f"/api/photos/{first.photo_id}")
+    assert status == 404 and "photo not found" in error["error"]
 
 
 def test_web_not_found_and_method_routes(web) -> None:
